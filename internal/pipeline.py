@@ -8,6 +8,8 @@ import json
 import sys
 from datetime import datetime
 
+import yaml
+
 from . import checks, draft as draftmod, fingerprint, glossary as glossmod, events as ev_mod, fit as fit_mod, metrics, render, review as rv, score as sc_mod
 from . import select as sel
 from .common import add_flag
@@ -533,8 +535,60 @@ class Pipeline:
 
     # 발송 확인 -------------------------------------------------------------------------
 
+    # 경쟁사 레이더 입력(설계서 9.8): 편집자가 기사별 영역·단계를 적는 파일 ------------------------------------
+
+    def radar_path(self):
+        return self.s.review_path(self.week, "radar.yaml")
+
+    def theme_has_overview(self):
+        return bool(render.load_themes().get(self.cfg.get("newsletter_theme", "A"), {}).get("overview"))
+
+    def write_radar_template(self, d):
+        """레이더를 쓰는 테마(S6 등)이고 입력 파일이 없으면, 게재 기사마다 빈 칸과 채점 성숙도를 적은 틀을 만든다. 반환: 경로 또는 None."""
+        path = self.radar_path()
+        if not self.theme_has_overview() or path.exists():
+            return path if path.exists() else None
+        by_id = {e["event_id"]: e for e in self.state["events"]}
+        codes = " · ".join(f"{k} {n}" for k, n in render.AREAS + (render.AREA_FABWIDE,))
+        stages = " · ".join(f"{k} {v[0]}({v[3]})" for k, v in render.STAGES.items())
+        lines = ["# 경쟁사 레이더 입력(설계서 9.8). 칩메이커 기사(chipmaker: true)만 레이더에 나온다.",
+                 "# area·stage를 채우고 발송 확인에서 1을 고르면 발송본에 반영된다. 비워 두면 그 기사는 레이더에서 빠진다.",
+                 f"# area: {codes} (기본에 없는 영역이면 이름을 글로, 예: 환경·안전)",
+                 f"# stage: {stages}. 채점 성숙도(아래 주석)와 어긋나지 않게 정한다.",
+                 "# company: 표에 보일 이름(비우면 경쟁사 목록 이름 → 사건 주체). 기사 본문 표기와 맞춘다(예: SK하이닉스)."]
+        n = 0
+        for a in d["articles"]:
+            if a["slot"] not in ("core", "brief"):
+                continue
+            n += 1
+            ev = by_id.get(a["event_id"], {})
+            chip = bool(ev.get("competitor")) or ev.get("primary_topic") == "T1_CHIPMAKER"
+            mat = (ev.get("score") or {}).get("maturity") or "-"
+            lines += ["", f"# {n:02d} {a['title']}", f"# 채점 성숙도: {mat}",
+                      f"{a['event_id']}:", f"  chipmaker: {'true' if chip else 'false'}", "  area: ", "  stage: ", "  company: "]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def apply_radar(self, d):
+        """입력 파일의 값(빈 칸 제외)을 원고 기사에 입힌다(원고 파일은 고치지 않는다). 알 수 없는 단계 코드는 오류."""
+        path = self.radar_path()
+        if not path.exists():
+            return d
+        over = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for a in d["articles"]:
+            for k, v in (over.get(a["event_id"]) or {}).items():
+                if k in ("area", "stage", "company", "chipmaker") and v not in (None, ""):
+                    if k == "stage" and v not in render.STAGES:
+                        raise ValueError(f"{path.name}: {a['event_id']}의 stage '{v}'는 {'/'.join(render.STAGES)} 가운데 하나여야 합니다")
+                    a[k] = v
+        return d
+
     def step_R3(self):
         d = load_draft(self.s.draft_path(self.week))
+        radar = self.write_radar_template(d)
+        if radar:
+            self.io.write(f"경쟁사 레이더 입력: {radar} — 기사별 area·stage를 채운 뒤 아래에서 1을 고르면 반영됩니다(비우면 레이더 없이 발송).")
         sources = len({c for a in d["articles"] for c in a["credits"]})
         placeholders = checks.placeholder_hits(d)
 
@@ -606,7 +660,8 @@ class Pipeline:
                "theme": self.cfg.get("newsletter_theme", "A"),
                "period_short": render.period_short(self.pkg.doc["window_start"], self.pkg.doc["window_end_exclusive"]),
                "issue_no": metrics.issue_number(self.s.pilot_csv, self.week), "n_docs": len(self.records)}
-        ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]     # B7 레이더: 이번 주 소식 없는 경쟁사
+        ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]     # 레이더: 이번 주 소식 없는 경쟁사
+        d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
         ctx.update(image_loader=self.load_image, image_max_kb=self.cfg["image_max_kb"], newsletter_from=self.cfg.get("newsletter_from", ""),
                    read_chars_per_min=self.cfg.get("read_chars_per_min", 500))
         built = render.build_all(d, ctx)

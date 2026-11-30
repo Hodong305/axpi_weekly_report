@@ -7,9 +7,9 @@
 
 - [ ] **Python 3.11 이상**: `python --version`으로 확인한다.
 - [ ] **Git**: `git --version`으로 확인한다.
-- [ ] **저장소 받기**: 작업 브랜치는 `main`이 아니라 `ccr-c705cfec-1w8uo7`이다.
+- [ ] **저장소 받기**: 기본 브랜치 `main`을 쓴다.
   ```
-  git clone -b ccr-c705cfec-1w8uo7 https://github.com/Hodong305/axpi_weekly_report
+  git clone https://github.com/Hodong305/axpi_weekly_report
   cd axpi_weekly_report
   ```
 - [ ] **가상환경과 패키지**:
@@ -88,4 +88,4 @@
   - Python 버전
   - 사내에서 pip 설치가 되는지
 - [ ] **사내 모델 서버 연결**: `config.yaml`의 `internal.llm`(`base_url`, `model`)에 사내 서버 정보를 넣고 실제 모델로 한 번 실행한다.
-- [ ] **소식지 디자인 확정**: A(현재)와 B(초안) 중 방향을 정하고 템플릿에 반영한다.
+- [x] **소식지 디자인 확정**: 기본 레이아웃은 S6 레이더 매거진(2026-11-28). 바꿀 때는 `AGENTS.md` 3부를 따른다.

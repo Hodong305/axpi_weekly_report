@@ -38,7 +38,7 @@ def main():
     if a.overlay:
         over = yaml.safe_load(Path(a.overlay).read_text(encoding="utf-8")) or {}
         for art in d["articles"]:
-            art.update(over.get(art["event_id"]) or {})
+            art.update({k: v for k, v in (over.get(art["event_id"]) or {}).items() if v not in (None, "")})   # 빈 칸은 건너뛴다(레이더 입력 틀과 같은 규칙)
     state = json.loads(s.state_path(week).read_text(encoding="utf-8"))
     pkg = load_package(state["package_dir"], s.lead_min_chars, s.intake_min, week)
     recs = pkg.records

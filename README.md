@@ -1,29 +1,133 @@
 # axpi_weekly_report
-MTC AX/PI팀의 제조 AI관련 주간 소식지 발간을 위한 리포
 
-## 구성
-- `docs/SETUP-home.md` — 집 PC 설정 체크리스트(사외 수집 운영 준비)
-- `docs/MTC-AX-Unified-Design-v4.7.md` — 통합 설계서(현행 기준)
-- `schema/MTC-AX-collection-v4.6.schema.json` — 사외 수집 JSON 스키마(Draft 2020-12)
-- `AGENTS.md` — 사외 수집 주간 절차(사람·Claude·GPT·Gemini 공통)
-- `collector/` — 사외 수집기, `config.yaml`·`sources.yaml`·`queries.yaml` — 설정
-- `prompts/` — LLM 후보 탐색 프롬프트, 사내 운영·단계 프롬프트
-- `collector/media.py` — 공식 발표 이미지 후보 추출·내려받기·축소(설계서 4.4), `internal/templates/newsletter.html`·`newsletter-b3.html`·`newsletter-b4.html`·`newsletter-b5.html`·`newsletter-e.html`·`newsletter-s.html`, `themes.yaml` — 발송본 HTML 템플릿(표 기반·인라인 스타일, 링크·원격 이미지 없음)과 테마 A·B·C·B3·B4·B5·E·S(`internal.newsletter_theme`, 기본 B4 요점 카드, E 에디토리얼·S 스위스 볼드는 시안)
-- `tools/render_sample.py`, `docs/samples/` — 견본 원고로 테마별 발송본을 만들어 비교(`python tools/render_sample.py --png` → `out_internal/samples/`), v4.7 결정 사항은 `docs/samples/v4.7-결정과-비교.md`
-- `glossary.yaml` — 소식지 약어·용어 풀이(이번 호 첫 등장에 괄호 풀이, 새 용어는 검토 요청 ②의 [G]에서 확정되면 발송 때 추가)
-- `tools/compare_runs.py` — 이전 수집 결과와 새 수집 결과 비교(`python tools/compare_runs.py OLD.json NEW.json --out report.md`)
-- `internal/` — 사내 파이프라인(`python -m internal run --package DIR`, 설계서 9장). `--llm-backend file`이면 요청·응답 파일로 사람·에이전트가 모델 역할을 하고(종료 코드 3), `resume --answer "1"`로 검토 요청에 비대화형으로 답한다(종료 코드 4). `--answer`를 여러 번 쓰면 상한 확인·C 재수정 확인 같은 이어지는 질문에 차례로 답하고, 질문에서 멈추면 다음 `resume --answer`가 그 질문에 이어서 답한다
-- `tools/combine_prompts.py` — 탐색 프롬프트 5개를 GPT·Gemini 앱용 통합 프롬프트 하나로 합치고(`combine`), 받은 통합 답을 주제별 후보 파일로 나눔(`split`, 잘린 답 이어받기 지원)
-- `tools/migrate_v42.py` — v4.2 수집 결과를 v4.6으로 이관(`python tools/migrate_v42.py OLD.json --issue-week 2026-W48`)
-- `tests/` — 오프라인 통합 시험
-- `docs/archive/` — 이전 버전 설계서
+MTC AX/PI팀이 매주 내는 **제조 AI 동향 소식지 "MTC AX Tech Brief"**를 만드는 저장소입니다.
+공개 기사를 사외에서 모으고(일요일), 사내에서 고르고 써서(월요일), 메일로 발송합니다(화요일).
 
-## 빠른 시작(사외)
+- 기준 문서: [`docs/MTC-AX-Unified-Design-v4.7.md`](docs/MTC-AX-Unified-Design-v4.7.md) (설계서, 모든 규칙의 원본)
+- 에이전트(Claude Code·Codex·Gemini CLI)용 작업 규칙: [`AGENTS.md`](AGENTS.md)
+- 비개발자용 설명(그림 포함): [`docs/process/소식지-발간-프로세스.md`](docs/process/소식지-발간-프로세스.md)
+- 기본 브랜치는 `main`입니다.
+
+## 전체 흐름
+
 ```
+[일요일·사외 PC]                                  [월요일·사내 PC]                         [화요일]
+python -m collector window/prompt                  python -m internal run --package DIR     newsletter.eml
+ → LLM(Claude·GPT·Gemini)이 후보 URL만 찾음          S1 반입 검증 → S2 적합도 → S3 사건 묶음     → 편집자가 받는 사람을
+ → python -m collector run (원문 수집·검증)          → S4 채점 → S5 편성 → [검토 ①]             넣어 발송
+ → python -m collector package --send ──메일──▶      → S6 원고 → S7 검사 → [검토 ②]
+                                                    → [발송 확인 + 경쟁사 레이더 입력] → S8
+```
+
+사외와 사내를 나눈 이유: 사내망은 인터넷 검색이 막혀 있고, 우리 팀의 판단·원고는 외부 AI로 내보내지 않습니다. 자료는 사외 → 사내 한 방향으로만 흐릅니다.
+
+## 1. 설치 (처음 한 번)
+
+Python 3.11 이상(개발은 3.14에서 확인)이 필요합니다.
+
+```bash
+git clone https://github.com/Hodong305/axpi_weekly_report
+cd axpi_weekly_report
+python -m venv .venv
+. .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m collector check-sources          # 선택: 발행처 피드 접속 점검
-python -m collector window                 # 이번 주차·기간 확인
-python -m collector prompt                 # LLM 탐색 프롬프트 5개 생성 → 결과를 candidates/에 저장
-python -m collector run                    # 수집·추출·검증·리포트
-python -m collector package --send         # 사내 발송 파일 생성 + 사내 메일 발송(첫 주는 send --dry-run으로 확인)
+python -m pytest -q           # 모두 passed면 설치 완료
 ```
+
+선택 설치:
+- 봇 차단·자바스크립트 페이지 재시도: `pip install playwright && playwright install chromium`
+- PDF 본문은 `markitdown[pdf]`(requirements에 포함)로 읽습니다.
+
+설정 파일:
+
+| 파일 | 할 일 |
+|---|---|
+| `mail.local.yaml` | `mail.local.example.yaml`을 복사해 SMTP 정보와 받는 사내 주소를 채웁니다(저장소에 올리지 않음). 비밀번호는 파일에 쓰지 않고 환경변수 `MTCAX_SMTP_PASSWORD`에 넣습니다. Gmail은 앱 비밀번호를 씁니다 |
+| `config.yaml` → `internal.llm` | 사내 모델 서버(`base_url`, `model`, API 키 환경변수 이름 `INTERNAL_LLM_API_KEY`). 사내 모델 없이 시험하려면 `--llm-backend file` |
+| `config.yaml` → `internal.newsletter_theme` | 소식지 레이아웃. 현재 기본은 `S6`(레이더 매거진) |
+
+자세한 사외 PC 준비 체크리스트는 [`docs/SETUP-home.md`](docs/SETUP-home.md)에 있습니다.
+
+## 2. 일요일: 사외 수집
+
+```bash
+python -m collector window                                   # 이번 issue_week(예: 2026-W49)와 기간 확인
+python -m collector prompt --issue-week 2026-W49             # work/2026-W49/prompts/ 에 T1~T4·B 탐색 프롬프트
+```
+
+1. 프롬프트 파일을 **수정 없이** Claude·GPT·Gemini(웹 검색 켜기)에 넣고, 답을 그대로 `work/2026-W49/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`에 저장합니다. 모델 앱에 한 번만 넣으려면 `python tools/combine_prompts.py combine --issue-week 2026-W49`로 만든 `ALL.txt`를 쓰고, 답은 `split`으로 나눕니다.
+2. 사람이 찾은 URL은 `work/2026-W49/manual/urls.txt`에 한 줄씩 적습니다.
+3. 수집과 발송:
+
+```bash
+python -m collector run --issue-week 2026-W49                # 원문 수집·추출·검증 → out/2026-W49/ 리포트
+python -m collector package --issue-week 2026-W49 --send     # 압축 intake·리포트·manifest(·이미지 묶음)를 사내 메일로
+```
+
+- 리포트(`out/2026-W49/mtc-ax-2026W49-report-r{n}.md`)에 "재조사 필요"가 있으면 `prompt --resurvey`로 다시 찾고 `run`을 다시 합니다.
+- 첫 발송 전에는 `python -m collector send --issue-week 2026-W49 --dry-run`으로 확인합니다.
+- 지난주를 건너뛰었을 때만 모든 명령에 `--weeks 2`를 붙입니다.
+
+에이전트가 할 때의 규칙(결과 JSON을 직접 고치지 않기 등)은 [`AGENTS.md`](AGENTS.md)를 따릅니다.
+
+## 3. 월요일: 사내 편집
+
+메일로 받은 첨부를 한 폴더(예: `package/`)에 두고 실행합니다.
+
+```bash
+python -m internal run --package package/          # S1~S8. 검토 지점에서 멈추고 답을 기다린다
+python -m internal resume --answer "1"             # 멈춘 검토 요청에 답하고 이어서(비대화형)
+python -m internal status                          # 진행 상태
+```
+
+편집자가 답하는 곳은 세 군데입니다(형식은 설계서 9.2).
+
+| 지점 | 보는 것 | 흔한 답 |
+|---|---|---|
+| 검토 ① 선정 | 자동 편성표(핵심·단신·대기) | `1`(그대로 승인), `2) 3=핵심, 4=빼기` |
+| 검토 ② 머리부·제목 | 헤드라인·한 줄 요약·제목 후보, 남은 경고 | `승인`, `A2 B1 C1 …` |
+| 발송 확인 | 분량·출처·경고 요약 | `1`(발송본 생성), `2`(검토 ②로) |
+
+**경쟁사 레이더 입력(S6 기본 레이아웃)**: 발송 확인 직전에 `review/{주차}-radar.yaml` 틀이 생깁니다. 게재 기사마다 `area`(팹 영역)·`stage`(계획·실증·적용·확대)를 채우고 발송 확인에서 `1`을 고르면 발송본 레이더에 반영됩니다. 비워 두면 레이더 없이 나갑니다. 단계는 틀에 적힌 채점 성숙도와 어긋나지 않게 정합니다.
+
+결과물은 `out_internal/{주차}/`에 생깁니다.
+- `newsletter.eml`: 발송 파일. 메일 프로그램으로 열어 받는 사람을 넣고 보냅니다
+- `newsletter.html`: 미리 보기(이미지 내장)
+- `newsletter.txt`: 텍스트본
+
+사내 모델 없이 사람·에이전트가 모델 역할을 하려면 `--llm-backend file`을 씁니다. 요청은 `review/{주차}-llm/NNNN-단계.request.json`에 쓰이고, 같은 번호의 `.response.json`을 쓰면 `resume --llm-backend file`로 이어 갑니다(종료 코드 3).
+
+## 4. 소식지 디자인
+
+- 레이아웃은 `internal/templates/newsletter-*.html`과 `internal/templates/themes.yaml`의 테마로 정합니다. 현재 기본은 **S6 레이더 매거진**입니다.
+- S6 구성: 머리띠 → 헤드라인·한 줄 요약 → 이번 주 브리핑 → **경쟁사 레이더** → 숫자로 보는 이번 주(맨 앞에 가장 놀라운 숫자) → 이번 주 핵심 → 단신 → 더 볼 거리 → 이번 호 용어 사전.
+- 메일 호환을 위해 표 기반 배치와 인라인 스타일만 씁니다. 외부 링크·원격 이미지·스크립트는 넣지 않습니다(코드가 검사).
+- 이미 만든 호를 다른 레이아웃이나 원고 사본으로 다시 그려 보기:
+
+```bash
+python tools/preview_issue.py --issue-week 2026-W48 --theme S6 --overlay review/2026-W48-radar.yaml   # → out_internal/2026-W48-preview/
+python tools/render_sample.py --themes S6 B6                                                          # 견본 원고로 테마 비교
+```
+
+## 5. 원고 문체
+
+사내 모델의 원고 작성 프롬프트(`prompts/internal-steps.md`)는 마지막 단계에서 AI 글투를 걷어내도록 되어 있습니다(humanizer 기준). 사실·수치·이름·근거는 그대로 두고, 무게만 싣는 대비, "~로 볼 만하다" 같은 맺음말, 같은 틀의 반복 같은 버릇만 고칩니다. 규칙은 설계서 9.6 "독자 맞춤 작성 기준" 11번에 있습니다.
+
+## 6. 폴더 구성
+
+| 경로 | 내용 |
+|---|---|
+| `collector/` | 사외 수집기(`window`·`prompt`·`run`·`package`·`send`·`check-sources`) |
+| `internal/` | 사내 파이프라인 S1~S8, 렌더러(`render.py`), 템플릿(`templates/`) |
+| `prompts/` | 탐색 프롬프트(`discovery.md`), 사내 운영·단계 프롬프트(`internal-*.md`) |
+| `config.yaml`, `sources.yaml`, `queries.yaml`, `glossary.yaml` | 설정, 발행처, 검색어·경쟁사 목록, 용어 풀이 |
+| `schema/` | 사외 수집 결과 JSON 스키마 |
+| `tools/` | 통합 프롬프트, 미리 보기, 견본 렌더, 수집 결과 비교 등 보조 도구 |
+| `tests/` | 오프라인 시험(`python -m pytest -q`) |
+| `docs/` | 설계서, 설치 체크리스트, 프로세스 설명, 견본, 이전 버전 |
+| `work/`, `out/`, `review/`, `ledger/`, `log/`, `out_internal/` | 실행 중 생기는 작업·결과 폴더(일부는 저장소에 올리지 않음) |
+
+## 7. 고칠 때
+
+- 규칙을 바꾸면 설계서를 먼저 고치고, 코드와 테스트를 맞춘 뒤 `python -m pytest -q`가 모두 통과하는지 확인합니다.
+- `config.yaml`·`sources.yaml`·`queries.yaml`·`prompts/`는 운영 책임자의 승인을 받고 바꿉니다.

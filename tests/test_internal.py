@@ -1292,3 +1292,25 @@ def test_event_key_numbering_by_representative_date_then_doc_id(tmp_path):
     keys = [(e["event_id"], recs[e["rep_doc_id"]]["published_date"], e["rep_doc_id"]) for e in state["events"]]
     assert [k[0] for k in keys] == [f"EVT-2026W49-{i:02d}" for i in range(1, len(keys) + 1)]
     assert [(k[1], k[2]) for k in keys] == sorted((k[1], k[2]) for k in keys)     # 보류·제외 사건도 같은 순서로 번호를 받는다
+
+
+def test_s6_radar_input_file_written_at_send_check_and_applied(tmp_path):
+    """S6(레이더 테마): 발송 확인 직전에 review/{week}-radar.yaml 틀을 만들고, 편집자가 채운 영역·단계가 발송본 레이더에 반영된다."""
+    pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1", "승인"])
+    assert pipe.start(pkg) in (2, 4)                                         # 발송 확인에서 멈춤(답 대기·중단)
+    radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
+    assert radar.exists() and "경쟁사 레이더 입력" in io.text
+    tpl = yaml.safe_load(radar.read_text(encoding="utf-8"))
+    d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
+    pub = [a["event_id"] for a in d["articles"] if a["slot"] in ("core", "brief")]
+    assert list(tpl) == pub and all(v["area"] is None and v["stage"] is None for v in tpl.values())
+    first = pub[0]
+    tpl[first].update(area="defect", stage="deployed", company="표시 이름", chipmaker=True)
+    radar.write_text(yaml.safe_dump(tpl, allow_unicode=True), encoding="utf-8")
+    st = settings_mod.load(data_root=tmp_path)
+    p2 = Pipeline(st, Judge(client), FakeIO(["1"]))
+    assert p2.resume(WEEK) == 0
+    html = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    assert "경쟁사 레이더" in html and "표시 이름" in html and ">적용</span>" in html
+    d2 = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
+    assert "area" not in d2["articles"][0]                                   # 원고 파일은 고치지 않는다
