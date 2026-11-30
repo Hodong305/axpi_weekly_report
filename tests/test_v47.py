@@ -279,3 +279,11 @@ def test_s6_is_default_and_radar_cell_puts_article_number_badge_above_stage():
     badge = f'color:{th["S6"]["accent"]};'                        # 브리핑 번호와 같은 색(강조색 숫자)
     assert badge in radar and radar.index(">01</span>") < radar.index(">적용</span>")   # 번호 위, 단계 아래
     assert "칸의 숫자는 기사 번호" in h and h.index("이번 주 핵심") < h.index(core[0]["title"])
+
+
+def test_radar_sample_input_uses_valid_codes_and_doc_has_criteria():
+    sample_in = yaml.safe_load((ROOT / "docs" / "samples" / "radar-2026-W48.yaml").read_text(encoding="utf-8"))
+    assert sample_in and all(v["stage"] in render.STAGES and v["area"] in render.AREA_NAME for v in sample_in.values())
+    doc = (ROOT / "docs" / "MTC-AX-Unified-Design-v4.7.md").read_text(encoding="utf-8")
+    for must in ("설계 의도(왜 이렇게 만들었나)", "영역 판정 기준", "단계 판정 기준", "한 기사는 한 칸", "W48 판정 예"):
+        assert must in doc, must
