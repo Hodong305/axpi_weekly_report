@@ -12,7 +12,7 @@ MTC AX/PI팀이 매주 내는 **제조 AI 동향 소식지 "MTC AX Tech Brief"**
 
 ```
 [일요일·사외 PC]                                  [월요일·사내 PC]                         [화요일]
-python -m collector window/prompt                  python -m internal run --package DIR     newsletter.eml
+python -m collector window/prompt                  python -m internal run --package DIR     소식지 HTML·메일 초안
  → LLM(Claude·GPT·Gemini)이 후보 URL만 찾음          S1 반입 검증 → S2 적합도 → S3 사건 묶음     → 편집자가 받는 사람을
  → python -m collector run (원문 수집·검증)          → S4 채점 → S5 편성 → [검토 ①]             넣어 발송
  → python -m collector package --send ──메일──▶      → S6 원고 → S7 검사 → [검토 ②]
@@ -91,8 +91,8 @@ python -m internal status                          # 진행 상태
 **경쟁사 레이더 입력(S6 기본 레이아웃)**: 발송 확인 직전에 `review/{주차}-radar.yaml` 틀이 생깁니다. 게재 기사마다 `area`(팹 영역)·`stage`(계획·실증·적용·확대)를 채우고 발송 확인에서 `1`을 고르면 발송본 레이더에 반영됩니다. 비워 두면 레이더 없이 나갑니다. 단계는 틀에 적힌 채점 성숙도와 어긋나지 않게 정합니다. 레이더의 설계 의도와 영역·단계 판정 기준(한 기사는 한 칸, 가장 앞선 단계 하나 등)은 설계서 9.8 '경쟁사 레이더'에 있고, 실제로 채운 예시는 [`docs/samples/radar-2026-W48.yaml`](docs/samples/radar-2026-W48.yaml)입니다.
 
 결과물은 `out_internal/{주차}/`에 생깁니다.
-- `newsletter.eml`: 발송 파일. 메일 프로그램으로 열어 받는 사람을 넣고 보냅니다
-- `newsletter.html`: 미리 보기(이미지 내장)
+- `MTC AX／PI팀 뉴스_W49.html`: 소식지(이미지 내장, 브라우저로 열림). 이름은 `config.yaml`의 `internal.newsletter_file_name`으로 정합니다. 파일 이름에 '/'를 쓸 수 없어 전각 '／'를 씁니다
+- `newsletter.eml`: 소식지를 메일 본문으로 바로 보낼 때의 초안. 메일 프로그램으로 열어 받는 사람을 넣고 보냅니다
 - `newsletter.txt`: 텍스트본
 
 사내 모델 없이 사람·에이전트가 모델 역할을 하려면 `--llm-backend file`을 씁니다. 요청은 `review/{주차}-llm/NNNN-단계.request.json`에 쓰이고, 같은 번호의 `.response.json`을 쓰면 `resume --llm-backend file`로 이어 갑니다(종료 코드 3).

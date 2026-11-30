@@ -328,7 +328,7 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     assert "http" not in bare and "<a " not in bare and "<script" not in html_doc.lower()
     assert re.search(r'width="6[12]\d"', html_doc) and "max-width:100%" in html_doc and "이미지 · Lam Research" in html_doc
     assert html_doc.index("<img") > html_doc.index("핵심") and "기사의 핵심 장면을 보여 주는 도식" in html_doc
-    preview = (out / "newsletter.html").read_text(encoding="utf-8")
+    preview = (out / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert re.search(r'<img src="data:image/jpeg;base64,[A-Za-z0-9+/=]+"', preview) and "cid:" not in preview
     assert "<a " not in strip_allowed_links(preview).lower() and "http" not in re.sub(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]+", "", strip_allowed_links(preview)).lower()
     text = (out / "newsletter.txt").read_text(encoding="utf-8")
@@ -343,7 +343,7 @@ def test_no_images_without_zip_or_for_non_policy_sources(tmp_path):
     assert not any("[이미지 후보]" in u for n, u in client.calls)
     out = tmp_path / "out_internal" / WEEK
     eml = email.message_from_bytes((out / "newsletter.eml").read_bytes(), policy=email.policy.default)
-    assert not [p for p in eml.walk() if p.get_content_maintype() == "image"] and "<img" not in (out / "newsletter.html").read_text(encoding="utf-8")
+    assert not [p for p in eml.walk() if p.get_content_maintype() == "image"] and "<img" not in (out / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "[I 대표 이미지]   (없음)" in io_.text
 
 
@@ -363,7 +363,7 @@ def test_image_not_in_candidates_is_rejected_and_dropped(tmp_path):
     assert code == 0
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     assert all(a.get("image") is None for a in d["articles"] if a["slot"] == "core")
-    assert "<img" not in (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    assert "<img" not in (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
 
 
 def test_caption_checks_length_url_and_verbatim():
@@ -432,11 +432,11 @@ def test_pipeline_review_swaps_and_removes_images(tmp_path):
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     img = next(a["image"] for a in d["articles"] if a.get("image"))
     assert img == {"media_ref": f"{lam['doc_id']}#M2", "caption": "바꾼 이미지를 새로 설명한 문장"} and client.steps().count("s6_image_caption") == 1
-    html_doc = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "바꾼 이미지를 새로 설명한 문장" in html_doc and html_doc.count("<img") == 1
     tmp2 = tmp_path / "second"
     code, client, io_, recs, files = run_internal(tmp2, ["1", "승인 I1=빼기", "1"])
-    assert code == 0 and "<img" not in (tmp2 / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    assert code == 0 and "<img" not in (tmp2 / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
 
 
 def test_prepare_image_respects_width_and_size():

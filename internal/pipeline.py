@@ -674,7 +674,8 @@ class Pipeline:
                                + ", ".join(f"{h['scope']} '{h['quote']}'" for h in left[:10]))
         out = self.s.out_dir(self.week)
         out.mkdir(parents=True, exist_ok=True)
-        (out / "newsletter.html").write_text(built["html_preview"], encoding="utf-8")       # 미리 보기: 이미지를 data URI로 내장
+        html_name = render.html_file_name(self.week, self.cfg.get("newsletter_file_name"))
+        (out / html_name).write_text(built["html_preview"], encoding="utf-8")       # 소식지 HTML(이미지를 data URI로 내장). 이름 예: MTC AX／PI팀 뉴스_W48.html
         (out / "newsletter.txt").write_text(built["text"], encoding="utf-8")
         (out / "newsletter.eml").write_bytes(render.build_eml(d, ctx, built).as_bytes())     # 기본 발송 파일: 편집자가 열어 수신자를 넣고 보낸다
         # 발송 확정: 이번 호에서 확정한 새 용어(모델 제안·편집자 입력)를 glossary.yaml에 덧붙인다(주석·순서 보존)
@@ -687,4 +688,4 @@ class Pipeline:
         row.update({"fp_" + k: v for k, v in self.state["fingerprint"].items()})
         metrics.upsert_row(self.s.pilot_csv, row)
         self.goto("DONE")
-        self.io.write(f"발송본: {out / 'newsletter.eml'} (미리 보기 {out / 'newsletter.html'})")
+        self.io.write(f"소식지: {out / html_name} (메일 초안 {out / 'newsletter.eml'})")

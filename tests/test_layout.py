@@ -395,7 +395,7 @@ def test_pipeline_more_section_end_to_end(tmp_path):
     assert len(d["more"]) == 1 and d["more"][0]["topic"] == "T2_EQUIPMENT" and d["more"][0]["line"].endswith(" (보도)")
     assert d["more"][0]["credit"].startswith("Example News(Lee Reporter), 「Foundry tests") and d["excluded_count"] == 1
     assert "F1 장비사 · 더 볼 거리 한 줄 요약이다. (보도)" in io.text
-    html_doc = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "더 볼 거리" in html_doc and "ISSUE" in html_doc and "http" not in strip_allowed_links(html_doc)       # S6 머리띠: 호수는 큰 숫자 + ISSUE
     txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
     assert "[더 볼 거리]" in txt and "[이번 주 핵심]" in txt
@@ -409,7 +409,7 @@ def test_pipeline_f_removal(tmp_path):
     assert code == 0
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     assert d["more"] == []
-    assert "더 볼 거리" not in (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    assert "더 볼 거리" not in (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))["metrics"]["r2"]["f_removed"] == 1
 
 

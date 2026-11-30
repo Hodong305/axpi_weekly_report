@@ -426,6 +426,18 @@ def overview_text(items, competitors=(), with_map=True):
     return L + [""]
 
 
+HTML_NAME_DEFAULT = "MTC AX／PI팀 뉴스_{week}"    # 소식지 HTML 파일 이름(2026-11-30). 파일 이름에 쓸 수 없는 '/'는 전각 '／'로 쓴다
+
+
+def html_file_name(issue_week, pattern=None):
+    """소식지 HTML 파일 이름: 설정 newsletter_file_name(기본 'MTC AX／PI팀 뉴스_{week}', week = W48) + .html.
+    운영체제가 파일 이름에 못 쓰는 글자(/ \\ : * ? " < > |)는 전각으로 바꾼다."""
+    from .common import short_week
+    name = (pattern or HTML_NAME_DEFAULT).format(week=short_week(issue_week), issue_week=issue_week)
+    name = name.translate(str.maketrans({"/": "／", "\\": "＼", ":": "：", "*": "＊", "?": "？", '"': "＂", "<": "＜", ">": "＞", "|": "｜"}))
+    return name + ".html"
+
+
 def build(draft, ctx):
     """미리 보기용 HTML(이미지는 data URI)과 텍스트본. 반환: (html, text)"""
     r = build_all(draft, ctx)

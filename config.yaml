@@ -94,6 +94,7 @@ internal:
   newsletter_from: ""           # newsletter.eml의 From. 비우면 헤더를 넣지 않는다(편집자가 메일 프로그램에서 정한다)
   newsletter_theme: S6                               # S6 레이더 매거진(기본, S4 + 경쟁사 레이더) / B6 브리핑 리포트 / S4 매거진 / B4·S·S2·S3·B5·E 이전 시안 / B3 / A·B·C(v4.4 구조)
   newsletter_source_links: true                      # 기사 출처에 원문 링크(2026-11-30 사용자 요청). 사내 보안 점검 전 임시: 문제 링크가 있으면 false로 끄면 링크 없이 발송본을 만든다
+  newsletter_file_name: "MTC AX／PI팀 뉴스_{week}"     # 소식지 HTML 파일 이름({week} = W48). '/'는 파일 이름에 못 써 전각 '／'로 쓴다
   # 사내 모델 접속(OpenAI 호환 /v1/chat/completions, 예: vLLM·Ollama). 모든 LLM 단계가 같은 모델을 쓴다.
   llm:
     backend: http                         # http(OpenAI 호환 서버) | file(요청·응답 파일을 주고받음, 사람·에이전트가 모델 역할)

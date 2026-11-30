@@ -1,7 +1,7 @@
 """파일 모드 모델 백엔드와 비대화형 검토 응답(--answer) 시험."""
 import json
 
-from internal import settings as settings_mod
+from internal import render, settings as settings_mod
 from internal.cli import build_parser, main
 from internal.filellm import FileClient
 from internal.llm import Judge
@@ -57,7 +57,7 @@ def test_file_mode_pending_answer_and_continue(tmp_path):
         codes.append(file_pipeline(tmp_path, io).resume())
         rounds += 1
     assert codes[-1] == 0 and codes[0] == 3
-    assert (tmp_path / "out_internal" / WEEK / "newsletter.html").exists()
+    assert (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).exists()
     state = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
     assert state["fingerprint"]["model"] == "file"
     cache = (tmp_path / "review" / f"{WEEK}-llm-cache.jsonl").read_text(encoding="utf-8")
@@ -128,7 +128,7 @@ def test_answer_flow_exit_codes(tmp_path, capsys):
     assert noninteractive(tmp_path, client, ["승인"]).resume() == 4
     assert "━━ 발송 확인" in capsys.readouterr().out
     assert noninteractive(tmp_path, client, ["1"]).resume() == 0
-    assert (tmp_path / "out_internal" / WEEK / "newsletter.html").exists()
+    assert (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).exists()
 
 
 def test_main_resume_with_answer(tmp_path, capsys):

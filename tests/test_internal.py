@@ -14,7 +14,7 @@ import yaml
 from collector import ref
 from collector.settings import ROOT
 from collector.validate import check
-from internal import checks, draft as draftmod, events as ev_mod, fit as fit_mod, intake, metrics, review as rv
+from internal import render, checks, draft as draftmod, events as ev_mod, fit as fit_mod, intake, metrics, review as rv
 from internal import score as sc_mod, select as sel, settings as settings_mod
 from internal.llm import AutoJudgeFailed, Judge, LLMClient, LLMError, extract_json, source_block
 from internal.pipeline import Interrupted, Pipeline
@@ -1041,7 +1041,7 @@ def test_full_run_outputs(tmp_path):
     assert d["articles"][0]["credits"][0].startswith("Lam Research, 「Lam expands fleet analytics」, 2026-11-24 (영문)")
     assert [r["review"] for r in d["review_log"]] == ["①", "②", "발송 확인"]
     # 발송본
-    html = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     bare = strip_allowed_links(html).lower()                                 # 출처 원문 링크(newsletter_source_links)·기사 이동 링크만 허용
     assert "http" not in bare and "<a " not in bare and "<script" not in html.lower() and "<img" not in html.lower()
     assert 'class="src"' in html and 'href="#art-01"' in html
@@ -1078,7 +1078,7 @@ def test_follow_up_label_and_ledger_with_prior_issue(tmp_path):
     pipe, client, io, pkg = make_pipeline(tmp_path, client=c, inputs=["1", "승인", "1"])
     assert pipe.start(pkg) == 0
     assert "후속(W47)" in io.text
-    assert "2026-W47 보도 후속" in (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    assert "2026-W47 보도 후속" in (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     led = {e["event_key"]: e for e in ev_mod.load_ledger(st.ledger_path)}
     assert led["EVT-2026W47-01"]["issues"] == ["2026-W47", WEEK] and led["EVT-2026W47-01"]["claim"] == "Lam Research 대표 주장"
     assert len(led) == 5
@@ -1135,7 +1135,7 @@ def test_resume_after_interruption(tmp_path):
     io3 = FakeIO(["1"])
     p3 = Pipeline(st, Judge(client), io3)
     assert p3.resume(WEEK) == 0 and len(client.calls) == n2                   # 모델 호출 없이 S8만 실행
-    assert (tmp_path / "out_internal" / WEEK / "newsletter.html").exists()
+    assert (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).exists()
     assert Pipeline(st, Judge(client), FakeIO()).resume(WEEK) == 0
     assert [r[:2] for r in Pipeline(st, None).statuses()] == [(WEEK, "DONE")]
 
@@ -1152,7 +1152,7 @@ def test_empty_intake_status_issue_skips_llm(tmp_path):
     pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["승인", "1"], records=[])
     assert pipe.start(pkg) == 0
     assert client.calls == []
-    html = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "네 분야 조사 결과" in html and "완결된 자료가 없었습니다" in html and "http" not in html
     assert "S2 1단계 적합도 … 생략(반입 자료 0건)" in io.out
     assert not any(l.startswith("━━ 검토 요청 ① ") for l in io.out)
@@ -1164,7 +1164,7 @@ def test_abbreviated_issue_when_few_events(tmp_path):
     recs = [r for r in sample_records() if r["publisher"] in ("Lam Research", "Example News") and "Lam" in r["title"]]
     pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1", "승인", "1"], records=recs)
     assert pipe.start(pkg) == 0
-    html = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "축약호: 최종 통과 문서 2건, 게재 사건 1건." in html
 
 
@@ -1313,7 +1313,7 @@ def test_s6_radar_input_file_written_at_send_check_and_applied(tmp_path):
     st = settings_mod.load(data_root=tmp_path)
     p2 = Pipeline(st, Judge(client), FakeIO(["1"]))
     assert p2.resume(WEEK) == 0
-    html = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "경쟁사 레이더" in html and "표시 이름" in html and ">적용</span>" in html
     d2 = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     assert "area" not in d2["articles"][0]                                   # 원고 파일은 고치지 않는다

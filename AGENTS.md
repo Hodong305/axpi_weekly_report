@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 일요일 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send` | 재조사, 수동 보완 |
 | 월요일 | 사내 PC(사내 모델) | `python -m internal run --package DIR` → `resume --answer …` | 검토 ① 선정, 검토 ② 머리부·제목 |
-| 화요일 | 사내 | 발송 확인 → `out_internal/{주차}/newsletter.eml` 발송 | 경쟁사 레이더 입력, 최종 발송 |
+| 화요일 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 입력, 최종 발송 |
 
 - 자료는 사외 → 사내 한 방향으로만 흐른다. 사내의 판단·원고·팀 관점은 사외 설정이나 외부 AI에 넣지 않는다.
 - 기본 브랜치는 `main`이다. 설치: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`, 확인: `python -m pytest -q`.
@@ -99,7 +99,7 @@
 4. **[검토 요청 ②] 머리부·제목**(S7 뒤): 헤드라인·한 줄 요약·제목 후보와 남은 경고를 보여 주고 답을 받는다. 예: `승인`, `A2 B1 C1 E4=수정 …`.
 5. **[발송 확인]**: 분량·출처·경고 요약과 함께 `review/{주차}-radar.yaml` 경로가 나온다. 9번 규칙대로 레이더 입력을 채우거나 비워 둔 채 사용자가 `1`(발송본 생성) 또는 `2`(검토 ②로)를 고른다.
    - 답은 `python -m internal resume --answer "응답"`으로 넘긴다. 이어지는 질문(상한 확인 등)은 `--answer`를 여러 번 쓴다.
-6. 결과: `out_internal/{주차}/newsletter.eml`(발송 파일), `newsletter.html`(미리 보기), `newsletter.txt`(텍스트본). 사용자가 `.eml`을 열어 받는 사람을 넣고 보낸다. 같은 단계에서 사건 대장(`ledger/events.jsonl`)과 용어 사전(`glossary.yaml`)이 갱신된다.
+6. 결과: `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지 HTML, 이름은 설정 `newsletter_file_name`), `newsletter.eml`(메일 본문으로 보낼 때의 초안), `newsletter.txt`(텍스트본). 사용자가 `.eml`을 열어 받는 사람을 넣고 보낸다. 같은 단계에서 사건 대장(`ledger/events.jsonl`)과 용어 사전(`glossary.yaml`)이 갱신된다.
 
 ## 원고 문체(사내 모델 프롬프트)
 

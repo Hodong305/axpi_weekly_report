@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from collector.settings import ROOT
-from internal import checks, common, draft as draftmod, glossary as gl, review as rv, select as sel, settings as settings_mod
+from internal import checks, common, draft as draftmod, glossary as gl, render, review as rv, select as sel, settings as settings_mod
 from internal.llm import Judge
 from internal.pipeline import Pipeline
 from internal.s7 import run_s7, update_glossary
@@ -115,7 +115,7 @@ def test_s7_proposes_glossary_for_unknown_acronym_and_pipeline_appends(tmp_path)
     gfile = (tmp_path / "glossary.yaml").read_text(encoding="utf-8")
     assert "  QWXZ: 직접 고친 풀이" in gfile and "검토 요청 ②에서 확정" in gfile
     assert "  # 제조·공정" in gfile and (ROOT / "glossary.yaml").read_text(encoding="utf-8").count("QWXZ") == 0        # 저장소 파일은 건드리지 않았다
-    html_doc = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
+    html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     # 기본 B6는 툴팁: 용어에 title로 풀이를 단다. 용어 사전에도 싣는다
     assert '<span title="직접 고친 풀이" style="border-bottom:1px dotted #8a94a6;cursor:help;">QWXZ</span>' in html_doc
     assert "이번 호 용어 사전" in html_doc and "시험용" not in html_doc
@@ -336,8 +336,7 @@ def test_pipeline_renders_selected_theme(tmp_path, theme):
     st.config["internal"]["newsletter_name"] = name
     io = FakeIO(["1", "승인", "1"])
     assert Pipeline(st, Judge(FakeClient()), io).start(make_package(tmp_path, sample_records())) == 0
-    html_doc = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
-    from internal import render
+    html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     th = render.load_themes()[theme]
     assert th["bg"] in html_doc and "http" not in html_doc.lower() and "<a " not in html_doc.lower()
     assert ("Tech Brief</span>" if theme == "B3" else "FAB<span") in html_doc and "제1호" in html_doc and "공개 자료 6건을 검토해 3건을 골랐고" in html_doc

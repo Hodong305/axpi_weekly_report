@@ -314,3 +314,9 @@ def test_s6_briefing_numbers_jump_to_articles_and_source_links_follow_setting():
         render.verify_static('<a href="https://evil.example">x</a>', allow_source_links=True)
     with pytest.raises(ValueError):
         render.verify_static('<a href="https://example.org" class="src">x</a>', allow_source_links=False)
+
+
+def test_newsletter_html_file_name_follows_setting():
+    assert CFG["newsletter_file_name"] == "MTC AX／PI팀 뉴스_{week}"
+    assert render.html_file_name("2026-W48", CFG["newsletter_file_name"]) == "MTC AX／PI팀 뉴스_W48.html"
+    assert render.html_file_name("2026-W49", "MTC AX/PI팀 뉴스_{week}") == "MTC AX／PI팀 뉴스_W49.html"   # '/'는 전각으로

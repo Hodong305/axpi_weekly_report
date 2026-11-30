@@ -4,7 +4,7 @@
 
 --overlay: 기사별로 덮어쓸 값. 예) {EVT-2026W48-32: {area: maintenance, stage: scaled}, EVT-2026W48-40: {company: Lam Research}}
   area: process·metrology·defect·logistics·maintenance·test·fabwide / stage: plan·pilot·deployed·scaled (internal/render.py AREAS·STAGES)
-결과: {out}/{week}-{theme}.html(미리 보기, 이미지 내장)과 .txt, --eml이면 .eml(메일 프로그램으로 열 수 있는 초안, 이미지 cid 내장)
+결과: {out}/MTC AX／PI팀 뉴스_W48.html(설정 newsletter_file_name, 기본이 아닌 테마는 이름 뒤에 _테마)과 같은 이름의 .txt, --eml이면 .eml(메일 프로그램으로 열 수 있는 초안, 이미지 cid 내장)
 발송본과 같은 마지막 검사(가상·견본 데이터 흔적)를 거친다.
 """
 import argparse
@@ -66,7 +66,10 @@ def main():
         raise SystemExit("가상·견본 데이터 흔적이 있어 만들지 않았습니다: " + ", ".join(f"{h['scope']} '{h['quote']}'" for h in left[:10]))
     out = Path(a.out) if a.out else s.out_dir(week).parent / f"{week}-preview"
     out.mkdir(parents=True, exist_ok=True)
-    html_path = out / f"{week}-{a.theme}{a.suffix}.html"
+    base = render.html_file_name(week, cfg.get("newsletter_file_name"))[:-5]        # 예: MTC AX／PI팀 뉴스_W48
+    if a.theme != cfg.get("newsletter_theme"):
+        base += f"_{a.theme}"                                                        # 기본이 아닌 레이아웃은 이름 뒤에 테마
+    html_path = out / f"{base}{a.suffix}.html"
     html_path.write_text(built["html_preview"], encoding="utf-8")
     html_path.with_suffix(".txt").write_text(built["text"], encoding="utf-8")
     if a.eml:
