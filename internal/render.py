@@ -533,7 +533,10 @@ def _build(draft, ctx, imgs, mode):
                                                      "gloss_top", "numbers_panel", "footer", "gloss_mode", "overview", "core_layout",
                                                      "stage_colors", "stage_radius", "ov_grid", "ov_line", "ov_num", "ov_pin_border", "punch_in_numbers", "radar_cell")},
          "has_overview": bool(radar or fabmap), "has_radar": bool(radar), "radar_html": radar, "has_fabmap": bool(fabmap), "fabmap_html": fabmap,
-         "stage_legend_html": stage_legend_html(th), "overview_text": overview_text(ov_items, competitors, bool(fabmap)),
+         "stage_legend_html": stage_legend_html(th),
+         # 레이더 안내 문구 속 예시: 칸과 같은 모양의 번호 배지(01)·단계 꼬리표(확대)를 글줄 안에 둔다
+         "radar_num_example_html": f'<span style="display:inline-block;vertical-align:middle;">{num_badge("01", th, box=True)}</span>',
+         "radar_stage_example_html": f'<span style="display:inline-block;vertical-align:middle;">{stage_chip("scaled", th=th, box=True)}</span>', "overview_text": overview_text(ov_items, competitors, bool(fabmap)),
          "overview_both": bool(radar and fabmap), "overview_title": "이번 주 판도" if (radar and fabmap) else "경쟁사 레이더",
          "semaform": th.get("core_layout") == "semaform",
          "show_footer": th.get("footer", True),
