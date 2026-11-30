@@ -663,6 +663,8 @@ class Pipeline:
                "issue_no": metrics.issue_number(self.s.pilot_csv, self.week), "n_docs": len(self.records)}
         ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]     # 레이더: 이번 주 소식 없는 경쟁사
         d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
+        ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
+        ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}
         ctx.update(image_loader=self.load_image, image_max_kb=self.cfg["image_max_kb"], newsletter_from=self.cfg.get("newsletter_from", ""),
                    read_chars_per_min=self.cfg.get("read_chars_per_min", 500))
         built = render.build_all(d, ctx)

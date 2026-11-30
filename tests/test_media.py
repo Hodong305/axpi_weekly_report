@@ -324,12 +324,13 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     related = [p for p in parts[1].iter_parts() if p.get_content_maintype() == "image"]
     assert len(cids) == len(related) == 1 and related[0]["Content-ID"] == f"<{cids[0]}>"
     assert len(related[0].get_content()) <= 300 * 1024
-    assert "http" not in html_doc.lower() and "<a " not in html_doc.lower() and "<script" not in html_doc.lower()
+    bare = strip_allowed_links(html_doc).lower()
+    assert "http" not in bare and "<a " not in bare and "<script" not in html_doc.lower()
     assert re.search(r'width="6[12]\d"', html_doc) and "max-width:100%" in html_doc and "이미지 · Lam Research" in html_doc
     assert html_doc.index("<img") > html_doc.index("핵심") and "기사의 핵심 장면을 보여 주는 도식" in html_doc
     preview = (out / "newsletter.html").read_text(encoding="utf-8")
     assert re.search(r'<img src="data:image/jpeg;base64,[A-Za-z0-9+/=]+"', preview) and "cid:" not in preview
-    assert "<a " not in preview.lower() and "http" not in re.sub(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]+", "", preview).lower()
+    assert "<a " not in strip_allowed_links(preview).lower() and "http" not in re.sub(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]+", "", strip_allowed_links(preview)).lower()
     text = (out / "newsletter.txt").read_text(encoding="utf-8")
     assert "[이미지] 기사의 핵심 장면을 보여 주는 도식 · 이미지 · Lam Research" in text
     assert "[이미지]" in parts[0].get_content()
@@ -456,3 +457,10 @@ def test_verify_static_allows_only_embedded_images():
     for bad in ('<img src="https://x/y.jpg">', '<img src="/local.jpg">', '<a href="x">', "http://x"):
         with pytest.raises(ValueError):
             render.verify_static(bad)
+
+
+def strip_allowed_links(doc):
+    """발송본에서 허용된 링크(기사 이동 #art-NN, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
+    import re as _re
+    doc = _re.sub(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', "", doc)
+    return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)

@@ -396,7 +396,7 @@ def test_pipeline_more_section_end_to_end(tmp_path):
     assert d["more"][0]["credit"].startswith("Example News(Lee Reporter), 「Foundry tests") and d["excluded_count"] == 1
     assert "F1 장비사 · 더 볼 거리 한 줄 요약이다. (보도)" in io.text
     html_doc = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
-    assert "더 볼 거리" in html_doc and "ISSUE" in html_doc and "http" not in html_doc       # S6 머리띠: 호수는 큰 숫자 + ISSUE
+    assert "더 볼 거리" in html_doc and "ISSUE" in html_doc and "http" not in strip_allowed_links(html_doc)       # S6 머리띠: 호수는 큰 숫자 + ISSUE
     txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
     assert "[더 볼 거리]" in txt and "[이번 주 핵심]" in txt
     assert client.steps().count("s6_more") == 1
@@ -427,3 +427,10 @@ def test_step_prompts_change_does_not_invalidate_other_steps(tmp_path):
     c2 = FakeClient()
     assert Pipeline(st, Judge(c2, steps={**steps, "s6_article": "바뀐 문구"}), FakeIO([])).start(pkg, restart=True) == 2
     assert c2.calls == []                                                           # S2~S4는 저장된 응답을 그대로 쓴다
+
+
+def strip_allowed_links(doc):
+    """발송본에서 허용된 링크(기사 이동 #art-NN, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
+    import re as _re
+    doc = _re.sub(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', "", doc)
+    return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)

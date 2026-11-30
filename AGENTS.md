@@ -113,7 +113,7 @@
 - 기본 레이아웃은 **S6 레이더 매거진**(`config.yaml`의 `internal.newsletter_theme: S6`)이다. 사용자가 다른 버전을 요청하기 전까지 레이아웃 수정은 S6(`internal/templates/newsletter-s6.html`, `themes.yaml`의 `S6`)에 적용한다. B 계열(B6·B7·B8)은 요청이 있을 때만 만든다.
 - S6 구성: 머리띠 → 헤드라인·한 줄 요약 → 이번 주 브리핑 → 경쟁사 레이더 → 숫자로 보는 이번 주(맨 앞에 가장 놀라운 숫자, 같은 값의 타일은 한 번만) → 이번 주 핵심 → 단신 → 더 볼 거리 → 이번 호 용어 사전 → 정정.
 - 경쟁사 레이더: 행은 그 주에 게재한 칩메이커 기사의 회사만(누적하지 않음), 열은 기본 7개 영역(고정 순서) + 그 주에만 나온 새 영역. 칸에는 위에 기사 번호 배지(브리핑 번호와 같은 검정 사각·노랑 숫자), 아래에 단계 꼬리표. 둘은 같은 크기 상자(46×24px). 단계 색은 계획 흰색 → 실증 연노랑 → 적용 노랑 → 확대 짙은 금색 + 굵은 검정 테두리(`themes.yaml`의 `stage_colors`).
-- 발송본은 메일용이다. 표 기반 배치와 인라인 스타일만 쓰고, `<style>` 블록을 쓰지 않는다. 외부 링크·원격 이미지·스크립트는 `render.verify_static`이 막는다. 그라데이션은 못 그리는 메일 프로그램을 생각해 바탕색·테두리만으로도 구분되게 한다.
+- 발송본은 메일용이다. 표 기반 배치와 인라인 스타일만 쓰고, `<style>` 블록을 쓰지 않는다. 링크는 두 가지만 허용된다: 브리핑 번호 → 기사 이동(`#art-NN`), 출처 원문 링크(`class="src"`, 설정 `internal.newsletter_source_links`가 `true`일 때만). 출처 원문 링크는 사내 보안 점검 전 임시 조치다. 점검에서 문제가 나오면 설정을 `false`로 바꾼다(설계서 9.8 '링크'). 그 밖의 외부 링크·원격 이미지·스크립트는 `render.verify_static`이 막는다. 그라데이션은 못 그리는 메일 프로그램을 생각해 바탕색·테두리만으로도 구분되게 한다.
 - 시안은 확정 원고를 건드리지 않고 만든다.
   - 이미 만든 호: `python tools/preview_issue.py --issue-week YYYY-Www --theme S6 [--overlay review/YYYY-Www-radar.yaml] [--draft 원고사본.yaml --suffix=-이름] [--eml]` → `out_internal/YYYY-Www-preview/`
   - 견본 원고: `python tools/render_sample.py --themes S6`

@@ -1,6 +1,8 @@
 """v4.7 요약층과 작성 수준(설계서 9.6·9.8): 한 줄 핵심(deck)·요점 4개(points)·숫자의 의미(why)·브리핑·숫자로 보는 이번 주·MTC AX Insight·중언부언 지양,
 B6(브리핑 리포트)·S4(매거진) 후보 레이아웃과 이전 시안(B4·B5·E·S·S2·S3)."""
 import copy
+
+import pytest
 import re
 from pathlib import Path
 
@@ -290,3 +292,25 @@ def test_radar_sample_input_uses_valid_codes_and_doc_has_criteria():
     doc = (ROOT / "docs" / "MTC-AX-Unified-Design-v4.7.md").read_text(encoding="utf-8")
     for must in ("설계 의도(왜 이렇게 만들었나)", "영역 판정 기준", "단계 판정 기준", "한 기사는 한 칸", "W48 판정 예"):
         assert must in doc, must
+
+
+def test_s6_briefing_numbers_jump_to_articles_and_source_links_follow_setting():
+    d = sample()
+    rep = {a["event_id"]: a["evidence_ids"][0].split("/")[0] for a in d["articles"]}
+    c = ctx("S6")
+    c["doc_urls"] = {doc: f"https://example.org/{doc}" for doc in rep.values()}
+    c["source_links"] = True
+    out = render.build_all(d, c)
+    h, t = out["html_preview"], out["text"]
+    n = len([a for a in d["articles"] if a["slot"] in ("core", "brief")])
+    for k in range(1, n + 1):                                                 # 브리핑 번호마다 같은 번호의 기사 자리가 있다
+        assert f'href="#art-{k:02d}"' in h and f'id="art-{k:02d}"' in h and f'name="art-{k:02d}"' in h
+    assert h.count('class="src"') >= n and "원문" in h
+    assert any(l.startswith("  원문 · https://example.org/") for l in t.splitlines())
+    c["source_links"] = False                                                 # 끄면 원문 링크가 없다(기사 이동 링크는 남는다)
+    h2 = render.build_all(d, c)["html_preview"]
+    assert 'class="src"' not in h2 and "https://example.org" not in h2 and 'href="#art-01"' in h2
+    with pytest.raises(ValueError):                                          # 허용한 모양 밖의 링크는 여전히 막는다
+        render.verify_static('<a href="https://evil.example">x</a>', allow_source_links=True)
+    with pytest.raises(ValueError):
+        render.verify_static('<a href="https://example.org" class="src">x</a>', allow_source_links=False)

@@ -1042,10 +1042,13 @@ def test_full_run_outputs(tmp_path):
     assert [r["review"] for r in d["review_log"]] == ["①", "②", "발송 확인"]
     # 발송본
     html = (tmp_path / "out_internal" / WEEK / "newsletter.html").read_text(encoding="utf-8")
-    assert "http" not in html.lower() and "<a " not in html.lower() and "<script" not in html.lower() and "<img" not in html.lower()
+    bare = strip_allowed_links(html).lower()                                 # 출처 원문 링크(newsletter_source_links)·기사 이동 링크만 허용
+    assert "http" not in bare and "<a " not in bare and "<script" not in html.lower() and "<img" not in html.lower()
+    assert 'class="src"' in html and 'href="#art-01"' in html
     assert "<style" not in html.lower() and 'style="' in html and "이번 주 헤드라인" in html and "한 줄 요약" in html and "출처 · " in html
     assert html.index("이번 주 핵심") < html.index(">단신<") and "이 메일을 받는 이유" not in html          # 기본 S6: 꼬리말 없음
-    assert "http" not in (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
+    txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
+    assert all(l.startswith("  원문 · ") for l in txt.splitlines() if "http" in l)       # 텍스트본의 URL은 원문 줄에만
     # 대장
     led = [json.loads(l) for l in (tmp_path / "ledger" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert len(led) == 5 and all(list(e) == ev_mod.LEDGER_FIELDS for e in led)
@@ -1314,3 +1317,10 @@ def test_s6_radar_input_file_written_at_send_check_and_applied(tmp_path):
     assert "경쟁사 레이더" in html and "표시 이름" in html and ">적용</span>" in html
     d2 = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     assert "area" not in d2["articles"][0]                                   # 원고 파일은 고치지 않는다
+
+
+def strip_allowed_links(doc):
+    """발송본에서 허용된 링크(기사 이동 #art-NN, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
+    import re as _re
+    doc = _re.sub(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', "", doc)
+    return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)

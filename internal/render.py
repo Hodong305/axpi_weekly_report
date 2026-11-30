@@ -72,8 +72,16 @@ _IMG = re.compile(r"<img\b[^>]*>", re.I)
 _IMG_SRC = re.compile(r'\bsrc="(cid:[^"]+|data:image/(?:jpeg|png);base64,[A-Za-z0-9+/=]+)"')
 
 
-def verify_static(doc):
-    """외부 스크립트·원격 이미지·링크 금지. 이미지는 cid: 또는 data: 주소로 내장된 것만 허용한다(base64 안에는 어떤 글자열이든 우연히 나올 수 있어 검사에서 뺀다)."""
+_ANCHOR_LINK = re.compile(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', re.I)       # 브리핑 번호 → 기사(같은 문서 안)
+_SOURCE_LINK = re.compile(r'<a href="https?://[^"<>\s]+" class="src"[^>]*>', re.I)       # 출처 원문 링크(source_links를 켰을 때만)
+
+
+def verify_static(doc, allow_source_links=False):
+    """외부 스크립트·원격 이미지·링크 금지. 이미지는 cid: 또는 data: 주소로 내장된 것만 허용한다(base64 안에는 어떤 글자열이든 우연히 나올 수 있어 검사에서 뺀다).
+    예외: 같은 문서 안 기사로 가는 링크(#art-NN)는 늘 허용하고, 출처 원문 링크(class="src")는 allow_source_links일 때만 허용한다(설정 newsletter_source_links)."""
+    doc = _ANCHOR_LINK.sub("", doc)
+    if allow_source_links:
+        doc = _SOURCE_LINK.sub("", doc)
     for tag in _IMG.findall(doc):
         if not _IMG_SRC.search(tag):
             raise ValueError(f"발송본의 이미지는 cid: 또는 data: 로 내장된 것만 허용됩니다: {tag[:60]}")
@@ -469,6 +477,31 @@ def _build(draft, ctx, imgs, mode):
     def code_of(a):
         return LABEL_CODE.get((a.get("tags") or [""])[0], "B")
 
+    doc_urls = ctx.get("doc_urls") or {}
+    links_on = bool(ctx.get("source_links")) and bool(doc_urls)
+
+    def credit_parts(a):
+        """출처 문구와 원문 주소 짝. 순서는 draft.build_credits와 같다(근거 ID에 나온 자료 순서, 없으면 대표 자료)."""
+        docs = []
+        for e in a.get("evidence_ids") or []:
+            d = e.split("/")[0]
+            if d in doc_urls and d not in docs:
+                docs.append(d)
+        if not docs:
+            rep = (by_id.get(a["event_id"]) or {}).get("rep_doc_id")
+            docs = [rep] if rep in doc_urls else []
+        urls = [doc_urls[d] for d in docs]
+        return [(c, urls[k] if k < len(urls) and len(urls) == len(a["credits"]) else "") for k, c in enumerate(a["credits"])]
+
+    def credit_html(a):
+        if not links_on:
+            return html.escape(_s(" / ".join(a["credits"])))
+        out = []
+        for c, u in credit_parts(a):
+            t = html.escape(_s(c))
+            out.append(f'{t} <a href="{html.escape(u, quote=True)}" class="src" style="color:#555555;text-decoration:underline;">원문</a>' if u.startswith(("http://", "https://")) else t)
+        return " / ".join(out)
+
     def art(i, a):
         code = code_of(a)
         fg, bg = th["topic"][code]
@@ -491,7 +524,8 @@ def _build(draft, ctx, imgs, mode):
                 "title": a["title"], "followup": _followup(by_id.get(a["event_id"])), "topic_chip": chip(th, code), "topic_fg": fg, "topic_bg": bg,
                 "tags": [{"text": t} for t in (a.get("tags") or [])[1:]], "body_html": to_html(segs[("articles", i, "body")], gmode),
                 "watch_html": to_html(segs[("articles", i, "watch")], gmode) if ("articles", i, "watch") in segs else "",
-                "credit": " / ".join(a["credits"]), "has_figures": bool(figs),
+                "credit": " / ".join(a["credits"]), "credit_html": credit_html(a), "has_figures": bool(figs),
+                "source_urls": [u for _, u in credit_parts(a) if u] if links_on else [],
                 "terms_text": ("🔎 검색어 · " + " · ".join(a["search_terms"])) if a.get("search_terms") else "",
                 "figures": [{"value": k["value"], "label": k["label"], "why": k.get("why") or "", "w": w, "vsize": value_size(k["value"])} for k in figs],
                 "fig_value": fig["value"] if fig else "", "fig_label": fig["label"] if fig else "", "fig_why": (fig or {}).get("why", ""),
@@ -572,7 +606,7 @@ def _build(draft, ctx, imgs, mode):
          "has_more": bool(groups), "more": groups, "has_gloss": bool(gl), "glossary": [{"term": g["term"], "meaning": g["meaning"]} for g in gl],
          "has_corr": bool(corr), "corrections": [{"text": c} for c in corr], "excluded_count": draft.get("excluded_count", 0)}
     out_html = fill((TEMPLATE_DIR / th.get("template", "newsletter.html")).read_text(encoding="utf-8"), t)
-    verify_static(out_html)
+    verify_static(out_html, allow_source_links=links_on)
     return out_html, build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs, b3, show_body)
 
 
@@ -631,6 +665,8 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
         if ("articles", i, "watch") in segs:
             L.append(f"  MTC AX Insight · {to_plain(segs[('articles', i, 'watch')])}")
         L.append(f"  출처 · {tc['credit']}")
+        if tc.get("source_urls"):
+            L.append(SRC_MARK + "  원문 · " + " / ".join(tc["source_urls"]))
         if a.get("search_terms"):
             L.append("  검색어 · " + ", ".join(a["search_terms"]))
         L.append("")
@@ -657,12 +693,19 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
     if t["has_corr"]:
         L += ["[정정]"] + [c["text"] for c in t["corrections"]] + [""]
     if not t.get("show_footer", True):      # B6·S4: 꼬리말(받는 이유·만드는 방식·링크·의견)을 싣지 않는다(9.8 중언부언 지양)
-        return "\n".join(_s(x) for x in L).rstrip() + "\n"
+        return "\n".join(_line(x) for x in L).rstrip() + "\n"
     L += [f"{ctx['newsletter_name']}는 {ctx['newsletter_team']}이 매주 화요일 보내는 제조 AI 동향 소식지입니다. 이번 호는 공개 자료 {ctx['n_docs']}건을 검토해 "
           f"{ctx['counts']['published']}건을 골랐고, 사내 AI가 초안을 쓰고 편집자가 검토했습니다. 원문 링크는 보안 정책상 싣지 않으니 출처의 발행처·제목으로 검색해 보세요."
           + (" 이미지는 각 발행처의 공개 자료이며 저작권은 발행처에 있습니다." if imgs else ""),
           f"이 밖에 검토했으나 싣지 않은 자료는 {t['excluded_count']}건입니다.", "의견·제보·정정은 이 메일에 회신해 주세요."]
-    return "\n".join(_s(x) for x in L) + "\n"
+    return "\n".join(_line(x) for x in L) + "\n"
+
+
+SRC_MARK = "\x00src\x00"      # 텍스트본의 원문 주소 줄 표시: 이 줄만 URL 거르기를 건너뛴다(source_links를 켰을 때만 생긴다)
+
+
+def _line(x):
+    return x[len(SRC_MARK):] if x.startswith(SRC_MARK) else _s(x)
 
 
 def build_eml(draft, ctx, built):
