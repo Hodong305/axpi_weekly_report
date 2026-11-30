@@ -278,9 +278,10 @@ def test_s6_is_default_and_radar_cell_puts_article_number_badge_above_stage():
     radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
     badge = f'color:{th["S6"]["accent"]};'                        # 브리핑 번호와 같은 색(강조색 숫자)
     assert badge in radar and radar.index(">01</span>") < radar.index(">적용</span>")   # 번호 위, 단계 아래
-    assert "는 기사 번호(브리핑·본문 번호와 같음)" in h and h.index("이번 주 핵심") < h.index(core[0]["title"])
-    cap = h[h.index("칸의 숫자"):h.index("가장 앞선 단계")]
-    assert ">01</span>" in cap and ">확대</span>" in cap                  # 안내 문구 속 예시 배지·꼬리표
+    assert "기사 번호(브리핑·본문 번호와 같음)" in h and h.index("이번 주 핵심") < h.index(core[0]["title"])
+    guide = render.radar_guide_html(th["S6"])
+    assert guide in h and guide.index(">01</span>") < guide.index("기사 번호") < guide.index(">확대</span>") < guide.index("가장 앞선 단계")
+    assert "width:34px;height:18px" in guide                             # 글 높이에 맞춘 작은 예시 상자
 
 
 def test_radar_sample_input_uses_valid_codes_and_doc_has_criteria():

@@ -245,14 +245,14 @@ STAGES = {"plan": ("계획", "#eceef2", "#3f4652", "발표·계획·연구 소�
 RADAR_BOX = (46, 24)      # 레이더 칸의 번호 배지·단계 꼬리표 공통 상자(가로, 세로 px)
 
 
-def _box_css(border_css):
+def _box_css(border_css, dims=None):
     """고정 상자 스타일: 테두리 두께를 빼고 글자를 세로 가운데에 둔다(테두리가 굵어도 바깥 크기는 같다)."""
     bw = max([int(x) for x in re.findall(r"(\d+)px solid", border_css)] or [0])
-    w, h = RADAR_BOX
+    w, h = dims or RADAR_BOX
     return f"box-sizing:border-box;width:{w}px;height:{h}px;line-height:{h - 2 * bw}px;padding:0;text-align:center;"
 
 
-def stage_chip(stage, num="", th=None, box=False):
+def stage_chip(stage, num="", th=None, box=False, dims=None, fsize="12.5px"):
     """단계 꼬리표. 테마의 stage_colors({단계: [바탕, 글자, 테두리, 그라데이션 끝 색(선택)]})가 있으면 그 색을 쓴다(S 계열 흑백·노랑)."""
     lab, bg, fg, _ = STAGES[stage]
     sc = ((th or {}).get("stage_colors") or {}).get(stage)
@@ -265,17 +265,17 @@ def stage_chip(stage, num="", th=None, box=False):
         if len(sc) > 3 and sc[3]:      # 4번째 값이 있으면 왼쪽→오른쪽 그라데이션(그라데이션을 못 그리는 메일 프로그램은 바탕색만)
             grad = f"background-image:linear-gradient(90deg,{sc[0]},{sc[3]});"
     n = f' <span style="font-weight:normal;opacity:.8;">{html.escape(num)}</span>' if num else ""
-    size = _box_css(border) + "font-size:12.5px;" if box else "font-size:11.5px;padding:2px 7px;"
+    size = _box_css(border, dims) + f"font-size:{fsize};" if box else "font-size:11.5px;padding:2px 7px;"
     return (f'<span style="display:inline-block;background:{bg};color:{fg};{size}font-weight:bold;'
             f'border-radius:{(th or {}).get("stage_radius", "5px")};white-space:nowrap;margin:1px 0;{border}{grad}">{lab}{n}</span>')
 
 
-def num_badge(num, th, size="14px", box=False):
+def num_badge(num, th, size="14px", box=False, dims=None):
     """기사 번호 배지: 이번 주 브리핑의 번호와 같은 색(진한 바탕에 강조색 굵은 숫자), 모서리는 테마 stage_radius(S6은 사각)."""
     ink = th.get("ink", "#111111")
-    dims = _box_css(f"1px solid {ink}") + f"border:1px solid {ink};" if box else "line-height:1.25;padding:2px 7px;"
+    css = _box_css(f"1px solid {ink}", dims) + f"border:1px solid {ink};" if box else "line-height:1.25;padding:2px 7px;"
     return (f'<span style="display:inline-block;background:{ink};color:{th.get("accent", "#ffd60a")};font-size:{size};'
-            f'font-weight:900;{dims}border-radius:{th.get("stage_radius", "5px")};white-space:nowrap;'
+            f'font-weight:900;{css}border-radius:{th.get("stage_radius", "5px")};white-space:nowrap;'
             f'letter-spacing:-0.3px;">{html.escape(num)}</span>')
 
 
@@ -299,6 +299,19 @@ def radar_cell(x, th):
         return (f'<div style="background:{bg};color:{fg};{border}font-size:17px;font-weight:900;line-height:28px;height:28px;'
                 f'text-align:center;letter-spacing:-0.3px;">{html.escape(x["num"])}</div>')
     return stage_chip(x["stage"], x["num"], th)
+
+
+GUIDE_BOX = (34, 18)      # 안내 문구 속 예시 상자(글 높이에 맞춘 작은 크기)
+
+
+def radar_guide_html(th):
+    """레이더 표 위 읽는 법: [01] 기사 번호… / [확대] 가장 앞선 단계… 두 줄. 상자는 칸과 같은 모양을 작게."""
+    rows = [(num_badge("01", th, "11.5px", box=True, dims=GUIDE_BOX), "기사 번호(브리핑·본문 번호와 같음)"),
+            (stage_chip("scaled", th=th, box=True, dims=GUIDE_BOX, fsize="11px"), "진행 단계: 공개 자료로 확인된 가장 앞선 단계(아래 범례)")]
+    trs = "".join(f'<tr><td width="40" valign="middle" style="padding:2px 0;">{b}</td>'
+                  f'<td valign="middle" style="padding:2px 0;font-size:12.5px;line-height:18px;color:{th.get("muted", "#777777")};">{html.escape(t)}</td></tr>'
+                  for b, t in rows)
+    return f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 10px 0;">{trs}</table>'
 
 
 def overview_items(draft, nums, by_id=None):
@@ -534,9 +547,8 @@ def _build(draft, ctx, imgs, mode):
                                                      "stage_colors", "stage_radius", "ov_grid", "ov_line", "ov_num", "ov_pin_border", "punch_in_numbers", "radar_cell")},
          "has_overview": bool(radar or fabmap), "has_radar": bool(radar), "radar_html": radar, "has_fabmap": bool(fabmap), "fabmap_html": fabmap,
          "stage_legend_html": stage_legend_html(th),
-         # 레이더 안내 문구 속 예시: 칸과 같은 모양의 번호 배지(01)·단계 꼬리표(확대)를 글줄 안에 둔다
-         "radar_num_example_html": f'<span style="display:inline-block;vertical-align:middle;">{num_badge("01", th, box=True)}</span>',
-         "radar_stage_example_html": f'<span style="display:inline-block;vertical-align:middle;">{stage_chip("scaled", th=th, box=True)}</span>', "overview_text": overview_text(ov_items, competitors, bool(fabmap)),
+         # 레이더 안내: 두 줄, 줄마다 맨 앞에 글 높이만 한 예시 상자(칸과 같은 모양) + 설명
+         "radar_guide_html": radar_guide_html(th), "overview_text": overview_text(ov_items, competitors, bool(fabmap)),
          "overview_both": bool(radar and fabmap), "overview_title": "이번 주 판도" if (radar and fabmap) else "경쟁사 레이더",
          "semaform": th.get("core_layout") == "semaform",
          "show_footer": th.get("footer", True),
