@@ -52,7 +52,10 @@ flowchart TD
 |---|---|---|
 | 패키지 | 메일로 사내에 반입 | 사외에서 그대로 사용 |
 | 판정·작성 모델 | 사내 모델 서버 | 에이전트 또는 사외 모델 |
-| 1단계 '분야 판정 불가' 자료 | 검토 ①에서 물음 | 묻지 않음(관련 단서가 있으면 '더 볼 거리' 후보) |
+| AI가 분야를 정하지 못한 기사 | 검토 ①에서 사람이 판단 | **보강 수집 1회**: 본문 속 링크·1차 출처를 수집기로 더 모아 다시 판정, 그래도 못 정하면 '더 볼 거리' 후보 또는 제외 |
+| 재채점 확인·검토 ① 선정 | 필요할 때만 물음 | 묻지 않음(1차 편성·자동 편성안대로, 넘긴 내용은 화면·수정 이력에 기록) |
+| 수집 단계 재조사·수동 보완 | 필요할 때 물음 | 묻지 않음(재조사는 바로 1회 실행, 수동 보완은 건너뜀) |
+| 매주 사람이 답하는 곳 | 검토 ②·발송 확인 + 필요할 때 재채점 확인·검토 ① | 검토 ②·발송 확인만 |
 | 모델 응답의 형식 오류 | 다시 요청 | 코드가 형식만 고침(근거는 만들지 않음) |
 | 편성 판단 기록 | 사내 PC 안(`log/`) | 지정한 폴더(예: 개인 기록 저장소) |
 | 결과물 | 사내에서 바로 발송 | 소식지 HTML·메일 초안만 사내로 가져가 발송 |
@@ -134,7 +137,11 @@ python -m internal status                          # 진행 상태
 - `newsletter.eml`: 소식지를 메일 본문으로 바로 보낼 때의 초안. 메일 프로그램으로 열어 받는 사람을 넣고 보냅니다
 - `newsletter.txt`: 텍스트본
 
-**사내·사외 구분**: 이 PC에서 처음 `run`을 하면 "이 PC는 사내 PC입니까?"를 묻습니다. `1`이면 사내 프로세스, `2`나 Enter면 사외 전체 진행(결과물만 사내로 반입)이고, 답은 PC에 기억됩니다(`.mtcax-local.yaml`, 보기·바꾸기 `python -m internal where [--set internal|external | --clear]`). `resume`은 시작한 환경을 따릅니다. 따로 설정할 것은 없습니다. 사람이 답할 수 없는 자동 실행에서만 `--profile internal|external`을 붙입니다. 사외에서는 `config.external.yaml`이 덮어써져 1단계 '분야 판정 불가' 보류는 묻지 않고, 모델 응답의 형식 오류는 코드가 고칩니다. 사내 기본 실행은 바뀌지 않습니다(설계서 9.12).
+**사내·사외 구분**: 이 PC에서 처음 `run`을 하면 "이 PC는 사내 PC입니까?"를 묻습니다. `1`이면 사내 프로세스, `2`나 Enter면 사외 전체 진행(결과물만 사내로 반입)이고, 답은 PC에 기억됩니다(`.mtcax-local.yaml`, 보기·바꾸기 `python -m internal where [--set internal|external | --clear]`). `resume`은 시작한 환경을 따릅니다. 따로 설정할 것은 없습니다. 사람이 답할 수 없는 자동 실행에서만 `--profile internal|external`을 붙입니다. 사외에서는 `config.external.yaml`이 덮어써져 사람 확인이 검토 ②·발송 확인으로 줄고, 모델 응답의 형식 오류는 코드가 고칩니다. 사내 기본 실행은 바뀌지 않습니다(설계서 9.12).
+
+**보강 수집(사외, 종료 코드 5)**: AI가 분야를 정하지 못한 기사가 있으면 `work/{주차}/manual/supplement.json`을 남기고 멈춥니다. `python -m collector prompt --issue-week {주차} --supplement`(보강 탐색 프롬프트, 답은 `candidates/{claude|gpt|gemini}-supplement.json`) → `python -m collector run` → `python -m collector package` → `python -m internal resume` 순서로 한 번 진행합니다. 기사 본문 속 링크는 수집기가 자동으로 따라갑니다. 바로 `resume`하면 보강 없이 진행합니다.
+
+**원문 링크**: 수집 레코드는 원문 주소(`source_url`, 필수)와 본문 속 링크(`links[]`, 최대 30개)를 함께 남깁니다.
 
 사내 모델 없이 사람·에이전트가 모델 역할을 하려면 `--llm-backend file`을 씁니다. 요청은 `review/{주차}-llm/NNNN-단계.request.json`에 쓰이고, 같은 번호의 `.response.json`을 쓰면 `resume --llm-backend file`로 이어 갑니다(종료 코드 3).
 

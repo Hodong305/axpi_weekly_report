@@ -5,7 +5,8 @@ AGENTS = ["claude", "gpt", "gemini", "script", "manual"]
 
 COLUMNS = (["issue_week", "issue_type", "profile", "config_version", "collected", "intake_complete", "intake_partial", "intake_drop",
             "intake_paywall", "resurvey_run", "manual_attempts", "pass_docs", "events", "published", "core", "brief",
-            "core_eligible", "r1_approved_as_is", "r1_auto_approved", "rescore_checked", "rescore_crossed", "r1_changed", "r1_change_ratio", "r1_lifted", "r1_lowered",
+            "core_eligible", "r1_approved_as_is", "r1_auto_approved", "rescore_checked", "rescore_crossed",
+            "supplement_targets", "supplement_added", "supplement_promoted", "r1_changed", "r1_change_ratio", "r1_lifted", "r1_lowered",
             "r1_ledger_changes", "r1_invalid_responses", "r2_A_custom", "r2_B_custom", "r2_B_revisions", "r2_d_changed",
             "r2_d_total", "r2_title_replace_rate", "warnings_total", "warnings_fix_chosen", "review1_sec", "review2_sec",
             "review3_sec", "review_sec_total"]
@@ -39,6 +40,9 @@ def build_row(state, doc, log, config_version):
            "published": len(pub), "core": sum(e["slot"] == "core" for e in pub), "brief": sum(e["slot"] == "brief" for e in pub),
            "core_eligible": state["counts"]["core_eligible"],
            "r1_approved_as_is": r1.get("approved_as_is", ""), "r1_auto_approved": r1.get("auto_approved", ""),
+           "supplement_targets": m.get("supplement", {}).get("targets", ""),
+           "supplement_added": m.get("supplement", {}).get("added", ""),
+           "supplement_promoted": m.get("supplement", {}).get("promoted", ""),
            "rescore_checked": m.get("rescore", {}).get("checked", ""), "rescore_crossed": m.get("rescore", {}).get("crossed", ""),
            "r1_changed": r1.get("changed", ""),
            "r1_change_ratio": (round(r1["changed"] / max(1, len(pub)), 3) if "changed" in r1 else ""),

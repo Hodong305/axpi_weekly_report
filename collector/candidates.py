@@ -10,7 +10,10 @@ from pathlib import Path
 from .competitors import complete_counts
 from .settings import LLM_AGENTS, PROMPT_TOPICS, TOPIC_CODES, TOPIC_SHORT
 
-FILE_RE = re.compile(r"^(?P<agent>claude|gpt|gemini)-(?P<resurvey>resurvey-)?(?P<topic>T1|T2|T3|T4|B)\.(json|txt|md)$")
+FILE_RE = re.compile(r"^(?P<agent>claude|gpt|gemini)-(?:(?P<supplement>supplement)|(?P<resurvey>resurvey-)?(?P<topic>T1|T2|T3|T4|B))"
+                     r"\.(json|txt|md)$")
+SUPPLEMENT_FILE = "supplement.json"      # work/{주차}/manual/ — 사내 파이프라인(사외 프로필)이 쓰는 보강 대상(설계서 9.12)
+SUPPLEMENT_LINKS_PER_DOC = 5
 
 
 def _extract_json(text):
@@ -59,9 +62,9 @@ def load_candidate_files(directory):
             logs.append({"file": p.name, "agent": None, "topic": None, "resurvey": False,
                          "valid": 0, "invalid": 0, "error": "파일 이름 규칙 불일치(무시)"})
             continue
-        agent, topic, resurvey = m["agent"], m["topic"], bool(m["resurvey"])
-        log = {"file": p.name, "agent": agent, "topic": topic, "resurvey": resurvey, "valid": 0, "invalid": 0, "error": None,
-               "coverage": []}
+        agent, topic, resurvey, supplement = m["agent"], m["topic"], bool(m["resurvey"]), bool(m["supplement"])
+        log = {"file": p.name, "agent": agent, "topic": "보강" if supplement else topic, "resurvey": resurvey, "valid": 0,
+               "invalid": 0, "error": None, "coverage": []}
         try:
             obj = _extract_json(p.read_text(encoding="utf-8"))
             items = obj.get("candidates", []) if isinstance(obj, dict) else []
@@ -78,16 +81,65 @@ def load_candidate_files(directory):
                 continue
             track = it.get("track") if it.get("track") in ("A", "B") else ("B" if topic == "B" else "A")
             query = it.get("found_via") if isinstance(it.get("found_via"), str) and it.get("found_via").strip() else None
+            if supplement and isinstance(it.get("for_doc"), str) and it["for_doc"].strip():
+                query = f"{it['for_doc'].strip()} {query or ''}".strip()     # 사내가 보강 결과를 대상 자료와 잇는 데 쓴다
+            tag = "[보강]" if supplement else "[재조사]" if resurvey else ""
             cands.append({
                 "url": url.strip(), "date_hint": None, "at_hint": None,
                 "discovery": {"route": "llm_search", "agent": agent, "source_id": None,
-                              "query": (("[재조사] " if resurvey else "") + query[:300]) if query else ("[재조사]" if resurvey else None)},
+                              "query": ((tag + " " if tag else "") + query[:300]) if query else (tag or None)},
                 "topic_hints": _norm_topics(it.get("topic_hints"), default_topics),
                 "track": track, "resurvey": resurvey, "prompt_topic": topic,
             })
             log["valid"] += 1
         logs.append(log)
     return cands, logs
+
+
+def load_supplement(path):
+    """보강 대상 목록(manual/supplement.json). 없거나 읽을 수 없으면 빈 목록."""
+    path = Path(path)
+    if not path.exists():
+        return []
+    try:
+        obj = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return []
+    return [t for t in obj.get("targets", []) if isinstance(t, dict) and t.get("doc_id")] if isinstance(obj, dict) else []
+
+
+def _link_rank(link, page_url):
+    """1차 출처일 가능성이 높은 링크를 앞에: 다른 사이트·PDF·보도자료 경로."""
+    from urllib.parse import urlsplit
+    u, p = urlsplit(link["url"]), urlsplit(page_url or "")
+    other = (u.hostname or "") != (p.hostname or "")
+    hint = bool(re.search(r"\.pdf$|news|press|release|newsroom|media|investor|/ir/", u.path.lower()))
+    return (not other, not hint)
+
+
+def load_supplement_links(path):
+    """보강 대상 자료의 본문 속 링크를 후보로(경로 body_link, 사람·모델 없이 스크립트가 따라간다). 자료당 최대 5개."""
+    out = []
+    for t in load_supplement(path):
+        links = [l for l in t.get("links") or [] if isinstance(l, dict) and re.match(r"^https?://", str(l.get("url", "")))]
+        for l in sorted(links, key=lambda l: _link_rank(l, t.get("url")))[:SUPPLEMENT_LINKS_PER_DOC]:
+            out.append({"url": l["url"], "date_hint": None, "at_hint": None,
+                        "discovery": {"route": "body_link", "agent": "script", "source_id": None,
+                                      "query": f"[보강] {t['doc_id']} 본문 링크"},
+                        "topic_hints": [], "track": "A", "resurvey": False})
+    return out
+
+
+def render_supplement_prompt(settings, targets, start, end):
+    """보강 탐색 프롬프트(prompts/supplement.md). 본문만으로 분야를 정하지 못한 자료의 1차 출처·다른 보도를 찾는다."""
+    tpl = (settings.root / "prompts" / "supplement.md").read_text(encoding="utf-8")
+    tpl = tpl.split("<!-- PROMPT START -->", 1)[1].split("<!-- PROMPT END -->", 1)[0].strip()
+    items = "\n".join(f"{i}. {t.get('title') or '(제목 없음)'} · {t.get('publisher') or '-'} · {t.get('published_date') or '-'}\n"
+                      f"   URL: {t.get('url')}\n   doc_id: {t['doc_id']}" for i, t in enumerate(targets, 1))
+    values = {"window_start": start.isoformat(), "window_end_exclusive": end.isoformat(), "items": items or "(없음)"}
+    for k, v in values.items():
+        tpl = tpl.replace("{{" + k + "}}", v)
+    return tpl.strip()
 
 
 def load_manual_urls(path):

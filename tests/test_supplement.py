@@ -1,0 +1,151 @@
+"""본문 속 링크 보존(4.4)과 사외 보강 수집 루프·승인 최소화(9.12)."""
+import json
+
+import jsonschema
+
+from collector import candidates as cand
+from collector.extract import dedupe_links, html_links, markdown_links
+from collector.settings import ROOT, load_settings
+from internal.pipeline import Interrupted, Pipeline
+from internal import settings as settings_mod
+from internal.llm import Judge
+from internal.pipeline import ConsoleIO
+
+from test_internal import WEEK, FakeClient, make_package, make_record, sample_records
+from test_selection_rules import edits, no_hold_records, pipe as pipe_cfg, rescore_client
+
+PAGE = "https://news.example.com/a/story.html"
+HTML = """<html><body><nav><a href="/home">Home</a></nav><article><h1>Title</h1>
+<p>Lam said in a <a href="https://newsroom.lam.com/release-1">press release</a> that fleet analytics run in production across
+fabs, cutting matching time by 30 percent over many weeks of operations and more text here to pass the extractor.</p>
+<p>See <a href="/docs/report.pdf">the report</a>, <a href="https://twitter.com/share?u=x">share</a>,
+<a href="mailto:a@b.c">mail</a> and <a href="https://newsroom.lam.com/release-1#top">again</a>. More words to keep it.</p>
+</article><footer><a href="/privacy">Privacy</a></footer></body></html>"""
+
+
+# 본문 속 링크 ----------------------------------------------------------------------
+
+def test_html_links_keep_body_links_only():
+    links = html_links(HTML, PAGE)
+    assert [l["url"] for l in links] == ["https://newsroom.lam.com/release-1", "https://news.example.com/docs/report.pdf"]
+    assert links[0]["text"] == "press release"          # 메뉴·꼬리말·공유 버튼·메일 주소·같은 URL 반복은 뺀다
+
+
+def test_markdown_links_and_limits():
+    md = "자세한 내용은 [보도자료](https://corp.example.com/pr/1)와 https://corp.example.com/ir.pdf, 그리고 " + PAGE
+    assert [l["url"] for l in markdown_links(md, PAGE)] == ["https://corp.example.com/pr/1", "https://corp.example.com/ir.pdf"]
+    many = [(f"https://e.com/{i}", None) for i in range(40)]
+    assert len(dedupe_links(many, PAGE)) == 30
+
+
+def test_schema_accepts_links_and_body_link_route():
+    schema = json.loads((ROOT / "schema" / "MTC-AX-collection-v4.6.schema.json").read_text(encoding="utf-8"))
+    rec = make_record("https://lam.example.org/news/x", "t", "Lam Research", "2026-11-24", ["x" * 60, "y" * 60])
+    rec["links"] = [{"url": "https://newsroom.lam.com/release-1", "text": "press release"}]
+    rec["discovery"] = [{"route": "body_link", "agent": "script", "source_id": None, "query": "[보강] url1_x 본문 링크"}]
+    doc_schema = dict(schema["$defs"]["record"], **{"$defs": schema["$defs"]})
+    assert list(jsonschema.Draft202012Validator(doc_schema).iter_errors(rec)) == []
+    rec["links"] = [{"url": "ftp://x", "text": None}]
+    assert list(jsonschema.Draft202012Validator(doc_schema).iter_errors(rec))
+
+
+# 수집기: 보강 후보 -------------------------------------------------------------------
+
+def test_supplement_candidates_from_body_links_and_llm_file(tmp_path):
+    sup = tmp_path / "manual" / cand.SUPPLEMENT_FILE
+    sup.parent.mkdir(parents=True)
+    links = [{"url": f"https://news.example.com/other/{i}", "text": None} for i in range(6)]
+    links.append({"url": "https://corp.example.com/newsroom/pr-1", "text": "보도자료"})
+    sup.write_text(json.dumps({"targets": [{"doc_id": "url1_aaa", "url": PAGE, "links": links}]}), encoding="utf-8")
+    got = cand.load_supplement_links(sup)
+    assert len(got) == 5 and got[0]["url"] == "https://corp.example.com/newsroom/pr-1"       # 다른 사이트·보도자료 경로 먼저
+    assert got[0]["discovery"] == {"route": "body_link", "agent": "script", "source_id": None, "query": "[보강] url1_aaa 본문 링크"}
+    cdir = tmp_path / "candidates"
+    cdir.mkdir()
+    (cdir / "claude-supplement.json").write_text(json.dumps({"candidates": [
+        {"url": "https://corp.example.com/pr/2", "for_doc": "url1_aaa", "found_via": "Vague Co newsroom"}]}), encoding="utf-8")
+    cands, logs = cand.load_candidate_files(cdir)
+    assert logs[0]["topic"] == "보강" and logs[0]["valid"] == 1
+    assert cands[0]["discovery"]["query"] == "[보강] url1_aaa Vague Co newsroom" and cands[0]["topic_hints"] == []
+
+
+def test_supplement_prompt_lists_targets():
+    from datetime import datetime
+    st = load_settings()
+    t = [{"doc_id": "url1_aaa", "url": PAGE, "title": "Company announces new initiative", "publisher": "Vague Co",
+          "published_date": "2026-11-24"}]
+    text = cand.render_supplement_prompt(st, t, datetime(2026, 11, 22), datetime(2026, 11, 29))
+    assert "[보강 탐색]" in text and "doc_id: url1_aaa" in text and "Company announces new initiative · Vague Co" in text
+    assert '"for_doc"' in text and "{{" not in text
+
+
+# 사내(사외 프로필): S2X 보강 수집 루프 ---------------------------------------------------------
+
+def ext_pipe(tmp, client, answers=()):
+    return Pipeline(settings_mod.load(data_root=tmp, profile="external"), Judge(client), ConsoleIO(list(answers), interactive=False))
+
+
+def test_supplement_loop_writes_targets_and_promotes_when_new_source_advances(tmp_path, monkeypatch, capsys):
+    recs = sample_records()
+    vague = next(r for r in recs if r["publisher"] == "Vague Co")
+    vague["links"] = [{"url": "https://vague.example.com/newsroom/fab-ai", "text": "보도자료"}]
+    pkg = make_package(tmp_path, recs)
+    client = FakeClient()
+    assert ext_pipe(tmp_path, client).start(pkg) == 5
+    out = capsys.readouterr().out
+    assert "S2X 보강 수집 … 분야를 정하지 못한 자료 1건(본문 링크가 있는 자료 1건)" in out and "--supplement" in out
+    sup = json.loads((tmp_path / "work" / WEEK / "manual" / "supplement.json").read_text(encoding="utf-8"))
+    assert [t["doc_id"] for t in sup["targets"]] == [vague["doc_id"]] and sup["targets"][0]["links"] == vague["links"]
+    # 수집기가 보강 자료를 가져와 r2를 만들었다고 본다(본문 속 링크를 따라간 1차 출처)
+    new = make_record("https://vague.example.com/newsroom/fab-ai", "Vague Co puts chamber matching AI into fab operation",
+                      "Vague Co", "2026-11-24", ["Vague Co said its chamber matching analytics now run in fab operation across two lines.",
+                                                 "Engineers schedule maintenance using the model outputs every week in the plant."])
+    new["discovery"] = [{"route": "body_link", "agent": "script", "source_id": None, "query": f"[보강] {vague['doc_id']} 본문 링크"}]
+    make_package(tmp_path, recs + [new], revision=2)
+    monkeypatch.setattr(Pipeline, "step_S3", lambda self: (_ for _ in ()).throw(Interrupted()))     # S2X 결과만 본다
+    calls_before = len(client.calls)
+    assert ext_pipe(tmp_path, client).resume() == 2
+    st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    assert st["stage"] == "S3" and st["supplement"]["status"] == "done"
+    assert st["supplement"]["added"] == [new["doc_id"]] and st["supplement"]["promoted"] == [vague["doc_id"]]
+    assert st["fit"][vague["doc_id"]]["decision"] == "ADVANCE" and "보강으로 진행" in st["fit"][vague["doc_id"]]["flags"]
+    assert st["metrics"]["supplement"] == {"targets": 1, "added": 1, "promoted": 1}
+    judged = [u for n, u in client.calls[calls_before:] if n == "s2_fit"]
+    assert len(judged) == 1 and new["doc_id"] in judged[0]              # 이전 자료는 저장된 응답을 쓴다(새 자료만 판정)
+
+
+def test_supplement_loop_is_off_inside_and_skipped_without_new_package(tmp_path):
+    pkg = make_package(tmp_path, sample_records())
+    p = Pipeline(settings_mod.load(data_root=tmp_path), Judge(FakeClient()), ConsoleIO([], interactive=False))
+    assert p.start(pkg) == 4 and p.state["stage"] == "R1" and p.state.get("supplement") is None      # 사내: 보강 없음
+    assert not (tmp_path / "work").exists()
+
+
+# 사외 승인 최소화 -------------------------------------------------------------------------
+
+def test_rescore_crossing_not_asked_when_rescore_ask_false(tmp_path, capsys):
+    pkg = make_package(tmp_path, no_hold_records())
+    assert pipe_cfg(tmp_path, rescore_client(), rescore_ask=False).start(pkg) == 4
+    out = capsys.readouterr().out
+    assert "━━ 재채점 확인 ━━" not in out and "1차 편성(핵심)을 유지합니다" in out
+    st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    ev = next(e for e in st["events"] if e["subject"] == "예시반도체")
+    assert st["stage"] == "R2" and ev["slot"] == "core" and "재채점 확인" in ev["flags"]
+    d = [x for x in edits(tmp_path) if x["action"] == "rescore_decision"]
+    assert len(d) == 1 and d[0]["auto"] is True and d[0]["chosen"] == "core"
+
+
+def test_review1_never_auto_approves_and_logs_unasked_points(tmp_path, capsys):
+    pkg = make_package(tmp_path, sample_records())                   # 보류 자료가 있어도
+    assert pipe_cfg(tmp_path, FakeClient(), review1_ask="never").start(pkg) == 4
+    out = capsys.readouterr().out
+    assert "사외 설정(review1_ask: never)이라 묻지 않고" in out and " · 보류 사건 1건(H1 분야 판정 불가)" in out
+    a = [x for x in edits(tmp_path) if x["action"] == "auto_approve"]
+    assert len(a) == 1 and a[0]["unasked"] and a[0]["unasked"][0].startswith("보류 사건 1건")
+
+
+def test_external_profile_turns_on_minimal_approvals():
+    ext = settings_mod.load(profile="external").internal
+    base = settings_mod.load().internal
+    assert (ext["supplement_loop"], ext["review1_ask"], ext["rescore_ask"]) == (True, "never", False)
+    assert (base["supplement_loop"], base["review1_ask"], base["rescore_ask"]) == (False, "when_needed", True)

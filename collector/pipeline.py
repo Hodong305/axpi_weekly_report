@@ -10,7 +10,7 @@ import yaml
 
 from . import __version__
 from .build import build_record, doc_key, failed_record, sort_attempts, sorted_discovery
-from .candidates import load_candidate_files, load_manual_urls
+from .candidates import SUPPLEMENT_FILE, load_candidate_files, load_manual_urls, load_supplement_links
 from .extract import plausible_date
 from .fetch import Fetched, Fetcher, now_kst
 from .ref import KST, weekly_window
@@ -153,8 +153,9 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                     log(f"  D1 {src['id']}: {slog['kept']}/{slog['items']} {slog['note']}")
         # D2 LLM 후보, 수동 URL
         llm, stats["llm_files"] = load_candidate_files(work / "candidates")
-        cands += llm + load_manual_urls(work / "manual" / "urls.txt")
-        log(f"  후보 {len(cands)}건 (레지스트리 {len(cands) - len(llm)}, LLM {len(llm)})")
+        sup = load_supplement_links(work / "manual" / SUPPLEMENT_FILE)       # 보강 수집(9.12): 보강 대상 자료의 본문 속 링크
+        cands += llm + load_manual_urls(work / "manual" / "urls.txt") + sup
+        log(f"  후보 {len(cands)}건 (레지스트리 {len(cands) - len(llm) - len(sup)}, LLM {len(llm)}, 보강 링크 {len(sup)})")
         groups = group_candidates(cands, stats["bad_urls"])
         overrides = load_overrides(work / "manual" / "overrides.yaml")
         window = (start, end)

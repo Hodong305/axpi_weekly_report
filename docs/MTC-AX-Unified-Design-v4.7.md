@@ -20,6 +20,7 @@
 | **주 목적** | 네 분야 동향 전달 | **경쟁 칩메이커의 AX·AI 동향 센싱이 가장 주된 콘텐츠**(1장). 탐색 프롬프트 전체에 최우선 목표로 넣고 회사별 확인 목록·확인 결과(`coverage`)를 받는다(4.5). 핵심 편성에서 경쟁사 사건을 우선한다(9.5) |
 | **가상 데이터 차단** | 없음 | 견본·가상 인물·가려 쓴 회사 이름·자리 표시 글자를 S7에서 재생성, **발송 확인에서 발송 불가**, S8에서 마지막 차단(1장 원칙 6, 9.2 ③, 9.7) |
 | 편성 | 핵심 2~3, 단신 최대 6 | **MTC 연관성 45점 중심 채점(9.4). 핵심은 최소 4건 + 그 뒤 10점 이상 떨어지는 지점에서 자름(최대 6), 단신 최대 6, 더 볼 거리 최대 8**(9.5) |
+| **본문 링크·보강 수집·사외 승인 최소화(2026-12-01, `config_version` 14)** | — | 수집 레코드에 본문 속 링크 `links[]`(4.4). 사외 프로필에 S2X 보강 수집 1회(분야를 정하지 못한 자료의 본문 링크·1차 출처를 수집기로 더 모아 다시 판정), 재채점 확인·검토 ① 묻지 않기. 사외에서 사람이 답하는 곳은 검토 ②·발송 확인(9.12) |
 | **사외 전체 진행 프로필(2026-12-01, `config_version` 13)** | — | 실행 환경을 처음 한 번 묻고(사내 PC면 사내 프로세스, 그 밖에는 사외) PC에 기억. 사외는 `config.external.yaml`로 처음부터 끝까지 진행. 1단계 '분야 판정 불가'는 묻지 않기, S2·S4 형식 자동 정정, 수정 이력 폴더 지정(9.12). 사내 기본 실행은 그대로 |
 | **편성 개편(2026-12-01, `config_version` 12)** | — | 정렬은 총점 → MTC 연관성 → 경쟁사 → 근거 수준 → 이번 주 변화 → **근거 자료 수 → 최신 발행**. 최소 핵심 채우기는 **경쟁사 사건 먼저, 점수 하한 없음**(제조 AI와 무관한 소식은 제외). 같은 주체는 **별칭을 한 회사로** 센다. **S5R 재채점 확인**(핵심↔단신 경계를 넘을 때만 묻기), **검토 요청 ①은 필요할 때만**(보류·중복 의심·경계 동점), **편성 수정 이력** `log/selection-edits.jsonl`(9.2, 9.5, 9.10) |
 | 기술 이름·검색어 | 없음 | 기술·제품·시스템의 원문 이름을 괄호로(예: `결함 원인 분석 AI 에이전트(Defect Agent)`), 적용 범위(업무 흐름의 어디부터 어디까지)를 함께 쓴다. 기사마다 원문 표기 **검색어**(`search_terms`)를 붙여 링크 없이도 원문을 찾게 한다(9.6, 9.8) |
@@ -207,6 +208,11 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 - 실제 조회한 주소는 `attempts[].url`에 남긴다.
 - 발행처는 `source_url`로만 정한다. `url_prefixes`의 가장 긴 일치를 먼저 보고, 다음으로 `domains`를 본다. 그래서 어느 경로가 찾았는지와 무관하게 같은 발행처가 된다.
 
+**본문 속 링크(2026-12-01).** 레코드에 `links[]`를 둔다. 원문이 가리키는 1차 출처(보도자료·뉴스룸·발표 자료)를 보강 수집(9.12)에서 따라가고, 원문 링크를 싣는 소식지 방향에 맞춰 원문의 근거 경로를 남기기 위해서다.
+- HTML은 trafilatura가 본문으로 고른 영역의 링크만(메뉴·꼬리말 제외), PDF는 MarkItDown 결과의 `[글](URL)`과 맨 URL을 쓴다. 상대 주소는 원문 주소 기준 절대 주소로 바꾼다.
+- http(s)만 남기고 공유 버튼(페이스북·X·링크드인 등)·메일 주소·원문 자신(`#` 뒤 무시)은 버린다. 본문 순서, 같은 URL은 한 번, 최대 30개. `text`는 링크 글(없으면 null).
+- 수집기는 항상 `links`를 쓴다(없으면 빈 배열). 스키마에는 이전 수집 결과와 호환되도록 선택 항목으로 둔다. `source_url`은 이전과 같이 필수다.
+
 **본문 추출.**
 
 | 형식 | 방법 | 블록 작성 |
@@ -372,7 +378,8 @@ pass2 뒤에도 partial로 남은 건은 리포트의 **수동 보완 큐**에 `
 | `source_type` | `company_official` / `standards_body` / `academic` / `research_lab` / `press` / `other`(레지스트리에 없으면 other) |
 | `published_date`, `published_at` | 발행처 현지 날짜, 확인된 최초 발행 시각(오프셋 포함). 날짜만 있으면 `published_at`은 null |
 | `change_at`, `change_note` | 발행처가 밝힌 수정 시각과 변경 근거. 없으면 null |
-| `discovery[]` | `route`(registry / llm_search / manual), `agent`(script / claude / gpt / gemini / manual), `source_id`(레지스트리 id 또는 null), `query`(검색어, 재조사는 `[재조사]` 접두). (route, agent, source_id, query) 순 정렬, 중복 없음 |
+| `discovery[]` | `route`(registry / llm_search / manual / body_link), `agent`(script / claude / gpt / gemini / manual), `source_id`(레지스트리 id 또는 null), `query`(검색어, 재조사는 `[재조사]`, 보강은 `[보강] {대상 doc_id}` 접두). `body_link`는 보강 대상 자료의 본문 속 링크를 스크립트가 따라간 경로(9.12). (route, agent, source_id, query) 순 정렬, 중복 없음 |
+| `links[]` | 본문 속 링크 `{url, text}`(4.4, 선택 항목, 최대 30개) |
 | `event_key` | 사외에서는 항상 null. 사건 묶음은 사내에서 부여 |
 | `track`, `topic_hints`, `source_tier` | A/B, 분야 코드 배열(미정은 []), primary / named_secondary / unverified(레지스트리에 없으면 unverified) |
 | `body.scope`, `extent`, `scope_note`, `extractor` | 대상(article/pdf/video_description/transcript/unknown), 확보 정도(complete는 full, partial은 partial 또는 none), 포함 범위 설명, 추출기 이름·버전 |
@@ -583,6 +590,7 @@ def lead_ids(blocks, lead_min_chars):
 |---|---|---|
 | S1 반입 검증 | 코드 | manifest 해시 확인, 7.3 검사. 실패하면 중단하고 사유를 보고 |
 | S2 1단계 적합도 | 모델 | 9.3 |
+| S2X 보강 수집 | 코드 + 수집기 | 사외 프로필에서만(`supplement_loop`). 분야를 정하지 못한 자료의 본문 링크·1차 출처를 1회 더 모은 뒤 S2를 다시 본다(9.12). 종료 코드 5 |
 | S3 사건 묶음·대장 대조 | 코드 + 모델 | 7.2 |
 | S4 2단계 중요도 | 모델 + 코드 | 9.4. 점수 합계·상한은 코드가 계산·검사 |
 | S5 자동 편성 | 코드 | 9.5 규칙 → `review/{issue_week}-selection.csv` |
@@ -1185,8 +1193,25 @@ review_log: []             # 검토 요청 응답과 적용 결과
 |---|---|---|---|
 | `review1_ask_stage1_hold` | true | false | 1단계 '분야 판정 불가' 보류 자료는 검토 요청 ①을 부르지 않는다. 관련 단서(1)나 B 경로 전이가 있으면 '더 볼 거리' 후보가 되고, 없으면 대장에 hold로만 남는다. 1단계 '자동 판정 실패'는 판정이 아예 없으므로 계속 묻는다. 검토 요청 ①이 다른 이유로 나오면 이 자료도 대기(H) 목록에 보이고 끌어올릴 수 있다 |
 | `auto_fix_format` | false | true | S2·S4(재채점 포함) 모델 응답의 **형식 자동 정정**. 판정 내용은 고치지 않고 형식만 고친다: doc_id·event_id를 입력 값으로, 제공되지 않은·없는 근거 ID 지우기, 모두 U인 응답의 근거 ID 비우기, 쓸 수 없는 제외 코드 비우기(1단계의 `NO_AI_OPS` 포함), 숫자 문자열 구간을 숫자로. 근거를 새로 만들지 않으므로 PASS인데 근거가 모두 지워지면 검증에 걸려 다시 요청한다. 고친 문서·사건에는 `형식 자동 정정` 표시를 붙인다 |
+| `supplement_loop` / `supplement_max` | false / 5 | true / 5 | **S2X 보강 수집 1회**(아래) |
+| `review1_ask` | when_needed | never | 검토 요청 ①을 묻지 않고 자동 편성안대로 진행한다. 확인할 점(보류·중복 의심·경계 동점)은 실행 화면과 수정 이력(`auto_approve`의 `unasked`)에 남긴다 |
+| `rescore_ask` | true | false | 재채점이 핵심↔단신 경계를 넘어도 묻지 않고 1차 편성을 유지한다. `재채점 확인` 표시와 수정 이력(`rescore_decision`, `auto: true`)을 남긴다 |
 | `edit_log_dir` | "" (`log/`) | "" (개인 기록 저장소를 쓰면 경로) | 편성 수정 이력(9.10) 폴더. 상대 경로는 data_root 기준 |
 | `llm.backend` | http(사내 모델 서버) | file | 사외에는 사내 모델 서버가 없다. 에이전트가 모델 역할을 하거나(AGENTS.md 11번), OpenAI 호환 사외 주소로 바꾼다 |
+
+**S2X 보강 수집 루프(사외 전용, 1회).** 본문을 다 읽고도 분야를 정하지 못한 자료('분야 판정 불가')를 사람에게 묻는 대신, 같은 사건의 근거를 더 모아 다시 판정한다. 사내망은 인터넷이 없어 사내 기본은 꺼져 있다.
+1. S2가 끝나면 보강 대상을 고른다: 1단계 '분야 판정 불가' 자료(자동 판정 실패는 제외), 경쟁사 이름이 제목·발행처에 보이는 자료 먼저, 그다음 최신 발행, 최대 `supplement_max`건. 대상이 없으면 바로 S3.
+2. `work/{주차}/manual/supplement.json`에 대상(doc_id, 원문 URL, 제목, 발행처, 발행일, `links[]`)을 쓰고 다음 명령을 안내한 뒤 멈춘다(종료 코드 5).
+3. `python -m collector prompt --supplement` → `prompts/supplement.txt`(보강 탐색 프롬프트, `prompts/supplement.md`). LLM은 정규 탐색처럼 **후보 URL만** 찾아 `candidates/{claude|gpt|gemini}-supplement.json`에 쓴다(`for_doc`에 대상 doc_id). 건너뛰어도 된다.
+4. `python -m collector run` → 수집기가 대상 자료의 본문 속 링크(1차 출처일 가능성이 큰 다른 사이트·PDF·보도자료 경로 먼저, 자료당 5개)와 3의 후보를 원문 확인·검증해 새 revision을 만든다(발견 경로 `body_link` / `llm_search`, query에 `[보강] {대상 doc_id}`). 그다음 `python -m collector package`.
+5. `python -m internal resume` → 새 revision이면 S2를 다시 돌린다(이전 자료는 저장된 응답을 써서 판정이 바뀌지 않는다). 보강 자료가 1단계를 통과하면 그 대상 자료도 통과시켜(`보강으로 진행`) S3에서 같은 사건으로 묶이게 한다. 새 revision이 없으면 보강 없이 진행한다.
+6. 반복하지 않는다. 그래도 분야를 정하지 못한 자료는 묻지 않고 관련 단서가 있으면 '더 볼 거리' 후보, 없으면 대장에 hold로만 남는다. 결과는 `pilot.csv`의 `supplement_targets`·`supplement_added`·`supplement_promoted`.
+- 근거 원칙은 그대로다: 보강 자료도 수집기가 원문을 열어 검증한 레코드만 쓰고, 모델이 링크를 직접 읽어 판정하지 않는다.
+
+**사외 전체 진행의 사람 확인(최소화).** 사외 프로필에서 사람이 답하는 곳은 다음뿐이다.
+- 수집: 재조사·수동 보완은 묻지 않는다. 재조사가 필요하면 권장안(재조사 1회)을 바로 실행하고, 수동 보완은 건너뛴다(AGENTS.md 3-1부).
+- 편집: 실행 환경 확인(PC마다 처음 한 번), **검토 요청 ② 헤드라인·제목**과 **발송 확인**(매주). 재채점 확인·검토 요청 ①은 묻지 않는다(위 표).
+- 검토 ②와 발송 확인을 남기는 이유: 독자가 가장 먼저 보는 문구와 회수할 수 없는 발송의 마지막 확인이다.
 
 - 사외 전체 진행에서는 편성·원고 판단이 사외 모델과 사외 저장 공간을 거친다. 이 운영이 회사 정보보호 기준에서 허용되는지 먼저 확인한다. 사내 실행에서는 1장의 "사외 → 사내 한 방향" 원칙이 그대로다.
 - 두 값은 사내 기본에서도 켤 수 있다(`config.yaml`에서 바꾸고 `config_version`을 올린다).
@@ -1213,6 +1238,7 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `internal.competitor_fill_min_score` | 0 (최소 핵심 채우기에 쓰는 경쟁사 사건의 점수 하한, 0 = 하한 없음. 게재 상한이 단신인 사건은 쓰지 않음) | 9.5 |
 | `internal.review1_ask` / `rescore_check` | when_needed / true | 9.2, 9.5 |
 | `internal.review1_ask_stage1_hold` / `auto_fix_format` / `edit_log_dir` | true / false / "" (사외 프로필 `config.external.yaml`: false / true / "") | 9.2, 9.3, 9.4, 9.10, 9.12 |
+| `internal.supplement_loop` / `supplement_max` / `rescore_ask` | false / 5 / true (사외 프로필: true / 5 / false, `review1_ask`는 never) | 9.12 |
 | `internal.competitors` | 경쟁 칩메이커 이름과 별칭 목록(1장) | 9.5 경쟁사 판정 |
 | `internal.search_terms_max` | 3 | 9.6 검색어 |
 | `internal.ledger_lookback_issues` | 12 | 7.2 |

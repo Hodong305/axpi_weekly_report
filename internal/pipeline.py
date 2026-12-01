@@ -21,11 +21,15 @@ from .reviewlog import ReviewLog, append_jsonl, now_iso
 from .s7 import run_s7
 from .settings import TOPICS
 
-STAGES = ["S1", "S2", "S3", "S4", "S5", "S5R", "R1", "S6", "S7", "R2", "R3", "S8", "DONE"]
-STEP_NAME = {"S1": "S1 반입 검증", "S2": "S2 1단계 적합도", "S3": "S3 사건 묶음·대장 대조", "S4": "S4 2단계 중요도",
+STAGES = ["S1", "S2", "S2X", "S3", "S4", "S5", "S5R", "R1", "S6", "S7", "R2", "R3", "S8", "DONE"]
+STEP_NAME = {"S1": "S1 반입 검증", "S2": "S2 1단계 적합도", "S2X": "S2X 보강 수집", "S3": "S3 사건 묶음·대장 대조", "S4": "S4 2단계 중요도",
              "S5": "S5 자동 편성", "S5R": "S5R 재채점 확인", "S6": "S6 원고·머리부 초안", "S7": "S7 원고 자동 검사", "S8": "S8 발송·대장 갱신"}
 TOPIC_NAME = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "반도체 장비사", "T3_SOLUTION": "장비사 외 제조 솔루션 공급사",
               "T4_PHYSICAL_AI": "Physical AI"}
+
+
+class SupplementWait(Exception):
+    """사외 프로필 보강 수집 대기(9.12): 수집기로 보강 자료를 모아 새 패키지를 만든 뒤 resume한다."""
 
 
 class Interrupted(Exception):
@@ -199,6 +203,9 @@ class Pipeline:
                 self.io.write("각 요청 파일 옆에 같은 번호의 .response.json(모델이 돌려줄 JSON 객체)을 쓴 뒤 "
                               "`python -m internal resume --llm-backend file`로 이어서 진행하세요.")
                 return 3
+            except SupplementWait:
+                self.save()
+                return 5
             except NeedAnswer:
                 self.save()
                 self.io.write("검토 요청에 답이 필요합니다. 위 요청을 확인하고 "
@@ -211,7 +218,7 @@ class Pipeline:
             except Restart:
                 self.log.write(kind="restart", review="-")
                 self.state.update(stage="S1", fit={}, events=[], warnings=[], metrics={}, review_log=[], failed_gen=[],
-                                  issue_type=None, pending_review=None)
+                                  issue_type=None, pending_review=None, supplement=None, rescore=None)
                 self.save()
 
     def step_header(self, stage, note=""):
@@ -234,7 +241,90 @@ class Pipeline:
             return
         self.step_header("S2")
         self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
+        self.goto("S2X")
+
+    # 보강 수집 루프(9.12, 사외 프로필) ------------------------------------------------------
+
+    def supplement_targets(self):
+        """본문만으로 분야를 정하지 못한 자료(1단계 '분야 판정 불가'). 경쟁사가 보이는 자료 먼저, 그다음 최신 발행. 최대 supplement_max건."""
+        from collector.competitors import find_company
+        comps = self.cfg.get("competitors") or []
+        recs = self.records
+        held = [d for d, f in self.state["fit"].items() if f["decision"] == "HOLD" and f.get("note") == "분야 판정 불가"]
+
+        def key(d):
+            r = recs[d]
+            return (0 if find_company(comps, r.get("title"), r.get("publisher")) else 1,
+                    "".join(chr(255 - ord(c)) for c in (r.get("published_date") or "")), d)
+        return sorted(held, key=key)[:self.cfg.get("supplement_max", 5)]
+
+    def supplement_path(self):
+        return self.s.data_root / "work" / self.week / "manual" / "supplement.json"
+
+    def step_S2X(self):
+        """1회 보강: 대상 목록을 남기고 멈춘다(종료 코드 5). 새 패키지 revision으로 resume하면 S2를 다시 돌려(이전 자료는 저장된 응답)
+        보강 자료가 분야를 정한 대상은 그 자료와 함께 다음 단계로 보낸다. 새 revision 없이 resume하면 건너뛴다."""
+        sup = self.state.get("supplement")
+        if not self.cfg.get("supplement_loop") or not self.records:
+            self.goto("S3")
+            return
+        if sup is None:
+            targets = self.supplement_targets()
+            if not targets:
+                self.state["supplement"] = {"status": "none", "targets": []}
+                self.goto("S3")
+                return
+            recs = self.records
+            items = [{"doc_id": d, "url": recs[d]["source_url"], "title": recs[d].get("title"), "publisher": recs[d].get("publisher"),
+                      "published_date": recs[d].get("published_date"), "links": recs[d].get("links") or []} for d in targets]
+            p = self.supplement_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"issue_week": self.week, "targets": items}, ensure_ascii=False, indent=1), encoding="utf-8")
+            self.state["supplement"] = {"status": "waiting", "targets": targets, "revision": self.pkg.doc["revision"],
+                                        "doc_ids": sorted(recs)}
+            self.save()
+            weeks = " --weeks 2" if self.pkg.doc.get("window_weeks") == 2 else ""
+            links = sum(1 for i in items if i["links"])
+            self.step_header("S2X", f"분야를 정하지 못한 자료 {len(targets)}건(본문 링크가 있는 자료 {links}건) → {p}")
+            self.io.write("\n".join([
+                "보강 수집을 한 번 합니다. 차례로 실행하세요(본문 속 링크는 수집기가 자동으로 따라갑니다):",
+                f"  1) python -m collector prompt --issue-week {self.week}{weeks} --supplement   → prompts/supplement.txt로 후보 URL 탐색,"
+                f" 답을 candidates/{{claude|gpt|gemini}}-supplement.json에 저장(건너뛰어도 됨)",
+                f"  2) python -m collector run --issue-week {self.week}{weeks}",
+                f"  3) python -m collector package --issue-week {self.week}{weeks}",
+                "  4) python -m internal resume",
+                "보강 없이 진행하려면 바로 `python -m internal resume`을 실행하세요."]))
+            raise SupplementWait()
+        if sup["status"] == "waiting":
+            rev = self.pkg.doc["revision"]
+            if rev <= sup["revision"]:
+                sup.update(status="skipped")
+                self.step_header("S2X", "새 패키지가 없어 보강 없이 진행")
+            else:
+                self.step_header("S2X", f"새 패키지 r{rev} 반영")
+                self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
+                added = sorted(set(self.records) - set(sup["doc_ids"]))
+                promoted = self.promote_supplemented(sup["targets"], added)
+                sup.update(status="done", added=added, promoted=promoted)
+                self.io.write(f"보강 자료 {len(added)}건 추가, 분야가 정해진 대상 {len(promoted)}건")
+            self.state["metrics"]["supplement"] = {"targets": len(sup["targets"]), "added": len(sup.get("added") or []),
+                                                   "promoted": len(sup.get("promoted") or [])}
+            self.log.write(kind="supplement", review="S2X", **self.state["metrics"]["supplement"])
         self.goto("S3")
+
+    def promote_supplemented(self, targets, added):
+        """보강 자료(발견 경로 query에 대상 doc_id가 남는다)가 1단계를 통과하면 대상 자료도 통과시켜 같은 사건으로 묶일 수 있게 한다."""
+        fit, recs, out = self.state["fit"], self.records, []
+        for t in targets:
+            if fit.get(t, {}).get("decision") != "HOLD":
+                continue
+            found = [d for d in added if fit.get(d, {}).get("decision") == "ADVANCE"
+                     and any(t in (x.get("query") or "") for x in recs[d]["discovery"])]
+            if found:
+                fit[t].update(decision="ADVANCE", note=f"보강 자료로 진행({len(found)}건)")
+                fit[t].setdefault("flags", []).append("보강으로 진행")
+                out.append(t)
+        return out
 
     def step_S3(self):
         if not self.records:
@@ -323,6 +413,16 @@ class Pipeline:
         for item in [i for i in rs["items"] if i["crossed"] and i["event_id"] not in rs["answers"]]:
             ev = by_id[item["event_id"]]
             label = num.get(ev["event_id"], ev["event_id"])
+            if not self.cfg.get("rescore_ask", True):
+                # 사외 프로필(9.12): 묻지 않고 1차 편성을 유지한다. 흔들림은 표시·수정 이력으로 남긴다
+                rs["answers"][item["event_id"]] = {"slot": item["slot"], "reason": "자동: 1차 편성 유지(rescore_ask false)", "auto": True}
+                self.io.write(f"재채점 확인 {label}: 다시 채점하면 {rv.SLOT_KO[item['alt_slot']]}이지만 묻지 않고 "
+                              f"1차 편성({rv.SLOT_KO[item['slot']]})을 유지합니다")
+                self.edit_log({"review": "S5R", "action": "rescore_decision", "reason": rs["answers"][item["event_id"]]["reason"],
+                               "auto": True, "auto_slot": item["slot"], "alt_slot": item["alt_slot"], "chosen": item["slot"],
+                               "total": item["total"], "alt_total": item["alt_total"], "tiers": item["tiers"],
+                               "alt_tiers": item["alt_tiers"], **self.event_brief(ev)})
+                continue
 
             def handle(text, item=item):
                 return {1: "core", 2: "brief"}[rv.parse_choice(text)], rv.split_reason(text)[1]
@@ -400,13 +500,16 @@ class Pipeline:
 
         reasons = rv.review1_reasons(evs, self.records, self.cfg)
         pend = self.state.get("pending_review")
-        if not reasons and self.cfg.get("review1_ask", "when_needed") != "always" and not (pend and pend["review"] == "R1"):
-            # 필요할 때만 묻기(9.2): 보류 사건·중복 의심·경계 동점이 없으면 자동 편성안을 그대로 승인한다
+        mode = self.cfg.get("review1_ask", "when_needed")
+        if (mode == "never" or (not reasons and mode != "always")) and not (pend and pend["review"] == "R1"):
+            # 필요할 때만 묻기(9.2): 보류 사건·중복 의심·경계 동점이 없으면 자동 편성안을 그대로 승인한다.
+            # never(사외 프로필, 9.12): 확인할 점이 있어도 묻지 않고 자동 편성안대로 진행하며, 그 내용을 화면과 수정 이력에 남긴다
             self.io.write(rv.render_auto_approved(self.week, self.state["counts"], evs, fingerprint.notice(self.state["fp_changes"]),
-                                                  self.cfg))
-            self.log.write(kind="skipped", review="R1", text="자동 승인(묻을 항목 없음)")
+                                                  self.cfg, reasons))
+            self.log.write(kind="skipped", review="R1", text="자동 승인" + (f"(확인할 점 {len(reasons)}건, review1_ask never)" if reasons
+                                                                        else "(묻을 항목 없음)"))
             self.finish_r1({"events": evs, "stats": {"changed": 0, "lifted": 0, "lowered": 0, "ledger_changes": 0},
-                            "approved": True, "auto": True, "text": "(자동 승인)"})
+                            "approved": True, "auto": True, "text": "(자동 승인)", "reasons": reasons})
             return
 
         def render_fn():
@@ -455,7 +558,8 @@ class Pipeline:
         base = {"review": "R1", "response": result["text"].strip(), "reason": reason}
         if result["approved"]:
             self.edit_log(dict(base, action="auto_approve" if result.get("auto") else "approve",
-                               published=sum(1 for e in result["events"] if e["slot"] in ("core", "brief"))))
+                               published=sum(1 for e in result["events"] if e["slot"] in ("core", "brief")),
+                               **({"unasked": result["reasons"]} if result.get("reasons") else {})))
             return
         old = {e["event_id"]: e for e in before}
         for e in result["events"]:

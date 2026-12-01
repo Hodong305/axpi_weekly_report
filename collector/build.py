@@ -1,7 +1,7 @@
 """레코드 생성과 상태 판정 (설계서 4.4, 5장)."""
 from urllib.parse import urlsplit
 
-from .extract import date_from_url, extract_html, extract_pdf, parse_when, plausible_date
+from .extract import date_from_url, extract_html, extract_pdf, markdown_links, parse_when, plausible_date
 from .ref import attribute, body_digest, document_key, lead_ids, to_ascii_uri
 from .settings import TOPIC_CODES
 
@@ -59,6 +59,7 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
     start, end = window
     codes, notes = [], []
     meta, blocks, extractor, scope = {}, [], None, "unknown"
+    links = []
 
     fail = fetched.failure_code() if fetched else "FETCH_FAILED"
     if fail is None:
@@ -70,6 +71,7 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
             x = extract_html(fetched.content, fetched.content_type, fetched.final_url)
         meta, blocks, extractor, scope = x["meta"], x["blocks"], x["extractor"], x["scope"]
         notes += x.get("notes", [])
+        links = x.get("links") or []
     else:
         codes.append(fail)
 
@@ -78,6 +80,8 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
         final_url = group["url"]
     source_url = choose_source_url(final_url, meta.get("canonical"))
     normalized, did = document_key(source_url)
+    if fail is None and fetched.is_pdf:
+        links = markdown_links(x.get("link_source", ""), source_url)
     host = urlsplit(source_url).hostname
     # 발행처는 대표 URL로만 정한다(어느 경로·모델이 찾았는지와 무관하게 같은 값)
     src = settings.source_for_url(source_url)
@@ -206,6 +210,7 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
         "event_key": None, "track": track, "topic_hints": topics,
         "source_tier": (src or {}).get("source_tier", "unverified"),
         "body": body, "media": [], "status": status, "reason_codes": reason, "attempts": attempts,
+        "links": links,
     }
     if rec["change_at"]:
         rec["change_note"] = "발행처 표기 수정 시각(dateModified)"
@@ -240,4 +245,5 @@ def failed_record(group, pass_no, error_obs, at):
         "topic_hints": [t for t in TOPIC_CODES if t in group.get("topic_hints", [])], "source_tier": "unverified",
         "body": empty_body(), "media": [], "status": "partial", "reason_codes": ["FETCH_FAILED"],
         "attempts": [{"pass": pass_no, "agent": "script", "at": at, "url": url, "http_status": None, "observation": error_obs}],
+        "links": [],
     }

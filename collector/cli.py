@@ -47,6 +47,8 @@ def main(argv=None):
     p = sub.add_parser("prompt", help="LLM 후보 탐색 프롬프트 생성"); week_args(p)
     p.add_argument("--topic", choices=PROMPT_TOPICS + ["all"], default="all")
     p.add_argument("--resurvey", action="store_true", help="재조사용 프롬프트")
+    p.add_argument("--supplement", action="store_true",
+                   help="보강 탐색 프롬프트(사외 전체 진행에서 분야를 정하지 못한 자료의 1차 출처 찾기, 설계서 9.12)")
     p = sub.add_parser("run", help="수집 실행(pass1→pass2→병합→검증→리포트)"); week_args(p)
     p.add_argument("--force", action="store_true", help="기간 종료 전 실행(시험용)")
     p.add_argument("--skip-registry", action="store_true", help="레지스트리 순회 생략(시험용)")
@@ -77,6 +79,16 @@ def main(argv=None):
         d = st.work_dir(week) / "prompts"
         (st.candidates_dir(week)).mkdir(parents=True, exist_ok=True)
         d.mkdir(parents=True, exist_ok=True)
+        if a.supplement:
+            from .candidates import SUPPLEMENT_FILE, load_supplement, render_supplement_prompt
+            targets = load_supplement(st.work_dir(week) / "manual" / SUPPLEMENT_FILE)
+            if not targets:
+                print(f"보강 대상이 없습니다({st.work_dir(week) / 'manual' / SUPPLEMENT_FILE}).")
+                return 0
+            (d / "supplement.txt").write_text(render_supplement_prompt(st, targets, s, e) + "\n", encoding="utf-8")
+            print(d / "supplement.txt")
+            print(f"   → 결과 저장: {st.candidates_dir(week) / 'claude-supplement.json'} (gpt·gemini는 파일명 앞부분만 바꿈)")
+            return 0
         topics = PROMPT_TOPICS if a.topic == "all" else [a.topic]
         if a.resurvey:
             topics = [t for t in topics if t != "B"]

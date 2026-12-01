@@ -122,13 +122,16 @@ def render_review1(issue_week, counts, events, notice=None, cfg=None, reasons=No
         "응답:"])
 
 
-def render_auto_approved(issue_week, counts, events, notice=None, cfg=None):
-    """검토 요청 ①을 묻지 않고 자동 승인했을 때 보여 주는 편성표(9.2). 실행 화면에만 나오고 소식지에는 싣지 않는다."""
+def render_auto_approved(issue_week, counts, events, notice=None, cfg=None, reasons=None):
+    """검토 요청 ①을 묻지 않고 자동 승인했을 때 보여 주는 편성표(9.2). 실행 화면에만 나오고 소식지에는 싣지 않는다.
+    reasons: review1_ask never(사외 프로필)에서 묻지 않고 넘긴 확인할 점."""
     quiet = quiet_holds(events, cfg)
     return "\n".join([
         f"{BAR} 검토 요청 ① 선정 · {issue_week} — 자동 승인 {BAR}",
         *([notice] if notice else []),
-        "보류 사건·중복 의심·경계 동점이 없어 자동 편성안을 그대로 승인했습니다.",
+        *(["확인할 점이 있지만 사외 설정(review1_ask: never)이라 묻지 않고 자동 편성안대로 진행했습니다:"]
+          + [f" · {r}" for r in reasons] if reasons else
+          ["보류 사건·중복 의심·경계 동점이 없어 자동 편성안을 그대로 승인했습니다."]),
         *([f"1단계 판정 보류 {len(quiet)}건은 묻지 않았습니다(관련 단서가 있으면 '더 볼 거리' 후보)."] if quiet else []),
         f"통과 문서 {counts['pass_docs']}건 → 사건 {counts['events']}건 → 게재 후보 {counts['candidates']}건"
         f"(핵심 자격 {counts['core_eligible']}건)",

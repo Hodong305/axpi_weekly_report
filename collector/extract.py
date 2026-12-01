@@ -247,6 +247,58 @@ def html_blocks(text):
     return assign_ids(blocks)
 
 
+# 본문 속 링크(설계서 4.4, 2026-12-01) ---------------------------------------------
+# 원문이 가리키는 1차 출처(보도자료·뉴스룸·발표 자료)를 보강 수집(9.12)에서 따라가려고 본문 영역의 링크만 남긴다.
+# 메뉴·꼬리말 링크는 trafilatura가 본문에서 빼므로 들어오지 않는다. 공유 버튼·메일 주소는 버린다.
+MAX_LINKS = 30
+_SHARE_HOSTS = ("facebook.com", "twitter.com", "x.com", "linkedin.com", "instagram.com", "pinterest.com", "reddit.com",
+                "t.me", "wa.me", "line.me", "kakao.com", "band.us", "weibo.com")
+
+
+def _keep_link(url, page_url):
+    from urllib.parse import urlsplit
+    if not re.match(r"^https?://", url or ""):
+        return False
+    u, p = urlsplit(url), urlsplit(page_url or "")
+    host = (u.hostname or "").lower()
+    if not host or any(host == h or host.endswith("." + h) for h in _SHARE_HOSTS):
+        return False
+    return (host, u.path.rstrip("/"), u.query) != ((p.hostname or "").lower(), p.path.rstrip("/"), p.query)
+
+
+def dedupe_links(pairs, page_url, limit=MAX_LINKS):
+    """(url, text) 목록 → [{url, text}] (본문 순서, 같은 URL은 처음 것만, 최대 limit개)."""
+    out, seen = [], set()
+    for url, text in pairs:
+        url = (url or "").strip().split("#", 1)[0]
+        if not _keep_link(url, page_url) or url in seen:
+            continue
+        seen.add(url)
+        out.append({"url": url, "text": normalize_text(text or "")[:200] or None})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def html_links(text, final_url):
+    import trafilatura
+    xml = trafilatura.extract(text, output_format="xml", include_links=True, include_tables=True, include_comments=False,
+                              favor_recall=True, include_images=False, deduplicate=False, url=final_url)
+    if not xml:
+        return []
+    main = etree.fromstring(xml.encode("utf-8")).find("main")
+    if main is None:
+        return []
+    return dedupe_links([(r.get("target"), " ".join(r.itertext())) for r in main.iter("ref")], final_url)
+
+
+def markdown_links(text, page_url):
+    """PDF(MarkItDown 결과)의 [글](URL)과 맨 URL."""
+    pairs = [(m.group(2), m.group(1)) for m in re.finditer(r"\[([^\]]{0,200})\]\((https?://[^)\s]+)\)", text or "")]
+    pairs += [(m.group(0).rstrip(".,;)"), None) for m in re.finditer(r"https?://[^\s<>\]\)\"']+", text or "")]
+    return dedupe_links(pairs, page_url)
+
+
 def extract_html(raw, content_type, final_url):
     text = decode_html(raw, content_type)
     if not text.strip():
@@ -254,7 +306,7 @@ def extract_html(raw, content_type, final_url):
     meta = html_metadata(text, final_url)
     blocks = html_blocks(text)
     return {"meta": meta, "blocks": blocks, "extractor": f"trafilatura {_ver('trafilatura')}",
-            "scope": "video_description" if meta.get("is_video") else "article"}
+            "scope": "video_description" if meta.get("is_video") else "article", "links": html_links(text, final_url)}
 
 
 # PDF ----------------------------------------------------------------------
@@ -403,4 +455,6 @@ def extract_pdf(raw):
     meta["missing_pages"] = missing_pages
     if not meta.get("title") and blocks:
         meta["title"] = blocks[0]["text"][:200]
-    return {"meta": meta, "blocks": assign_ids(blocks), "extractor": extractor, "scope": "pdf", "notes": notes}
+    link_source = "\n".join(t for _, t in md_pages) if md_pages is not None else "\n".join(b["text"] for b in blocks)
+    return {"meta": meta, "blocks": assign_ids(blocks), "extractor": extractor, "scope": "pdf", "notes": notes,
+            "link_source": link_source}

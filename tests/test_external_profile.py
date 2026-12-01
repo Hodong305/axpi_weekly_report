@@ -38,9 +38,10 @@ def pipe(tmp, client, answers=(), profile=None):
 
 def test_stage1_hold_not_asked_in_external_profile(tmp_path, capsys):
     pkg = make_package(tmp_path, sample_records())          # 'Vague Co' 자료가 1단계 '분야 판정 불가'로 보류된다
-    assert pipe(tmp_path, FakeClient(), profile="external").start(pkg) == 4
+    assert pipe(tmp_path, FakeClient(), profile="external").start(pkg) == 5          # S2X 보강 대기(9.12)
+    assert pipe(tmp_path, FakeClient(), profile="external").resume() == 4            # 새 패키지 없이 이어 가면 보강 없이 진행
     out = capsys.readouterr().out
-    assert "— 자동 승인" in out and "1단계 판정 보류 1건은 묻지 않았습니다" in out
+    assert "새 패키지가 없어 보강 없이 진행" in out and "— 자동 승인" in out and "1단계 판정 보류 1건은 묻지 않았습니다" in out
     st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
     assert st["stage"] == "R2" and st["profile"] == "external"
     assert any(e["kind"] == "hold_doc" and e["slot"] == "hold" and e["note"] == "분야 판정 불가" for e in st["events"])
@@ -59,7 +60,7 @@ def test_stage1_auto_judge_failure_is_still_asked():
 
 def test_resume_refuses_other_profile(tmp_path, capsys):
     pkg = make_package(tmp_path, sample_records())
-    assert pipe(tmp_path, FakeClient(), profile="external").start(pkg) == 4
+    assert pipe(tmp_path, FakeClient(), profile="external").start(pkg) == 5
     assert pipe(tmp_path, FakeClient()).resume() == 1
     assert "`--profile external`" in capsys.readouterr().out
     assert pipe(tmp_path, FakeClient(), ["승인"], profile="external").resume() == 4         # 같은 프로필이면 이어서 진행
@@ -186,11 +187,11 @@ def test_where_command(tmp_path, capsys, monkeypatch):
 def test_run_asks_then_resume_follows_started_environment(tmp_path, monkeypatch):
     pkg = make_package(tmp_path, sample_records())
     root = ["--data-root", str(tmp_path)]
-    io = FakeIO(["2"])                                         # 사외 → 1단계 보류는 묻지 않아 ②에서 멈춤
-    assert cli.main(root + ["run", "--package", str(pkg)], judge=Judge(FakeClient()), io=io) == 2
+    io = FakeIO(["2"])                                         # 사외 → S2X 보강 대기에서 멈춤
+    assert cli.main(root + ["run", "--package", str(pkg)], judge=Judge(FakeClient()), io=io) == 5
     assert any("실행 환경: 사외 PC — 사외 전체 진행 (방금 답" in t for t in io.out)
     st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
-    assert st["profile"] == "external" and st["stage"] == "R2"
+    assert st["profile"] == "external" and st["stage"] == "S2X"
     cli.remember(str(tmp_path), "internal")                    # PC 기억이 바뀌어도 resume은 시작한 환경을 따른다
     assert cli.resume_where(_args(tmp_path)) == "external"
     io2 = FakeIO(["승인"])
