@@ -9,7 +9,7 @@
 | 언제 | 어디서 | 명령 | 사람이 정하는 곳 |
 |---|---|---|---|
 | 일요일 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send` | 재조사, 수동 보완 |
-| 월요일 | 사내 PC(사내 모델) | `python -m internal run --package DIR` → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
+| 월요일 | 사내 PC(사내 모델) | `python -m internal run --package DIR`(처음 한 번 '사내 PC' 확인) → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
 | 화요일 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 입력, 최종 발송 |
 
 - 자료는 사외 → 사내 한 방향으로만 흐른다. 사내의 판단·원고·팀 관점은 사외 설정이나 외부 AI에 넣지 않는다.
@@ -94,6 +94,7 @@
 
 1. 메일 첨부(압축 intake·원본 intake·리포트·manifest·이미지 묶음)를 한 폴더에 둔다.
 2. `python -m internal run --package 폴더 [--issue-week YYYY-Www]`
+   - 이 PC에서 처음 실행하면 `실행 환경 확인`(사내 PC인가)을 묻는다. 사내 PC면 `1`이고, 답은 PC에 기억된다(설계서 9.12). 에이전트는 이 질문에 대신 답하지 않고 사용자에게 묻는다. 비대화형으로 실행할 때는 사용자가 정한 대로 `--profile internal|external`을 붙인다(붙이지 않고 답도 없으면 사외로 진행된다).
    - 종료 코드 0 완료, 4 검토 요청에서 답 대기, 3 모델 응답 대기(file 백엔드), 2 중단. 언제든 `python -m internal resume`으로 이어 간다.
 3. **[재채점 확인]**(S5R): 편성된 기사를 한 번 더 채점해 핵심↔단신 경계를 넘는 기사만 묻는다. 요약·두 점수를 사용자에게 보여 주고 `1`(핵심) 또는 `2`(단신)를 받는다. 경계를 넘는 기사가 없으면 묻지 않는다.
 4. **[검토 요청 ①] 선정**(S5R 뒤, 필요할 때만): 보류 사건·중복 의심·경계 동점이 있으면 요청이 나온다(`[확인할 점]`에 이유). 없으면 코드가 자동 승인하고 편성표만 보여 준다(설정 `review1_ask: always`면 매주 묻는다). 요청이 나오면 편성표를 사용자에게 보여 주고 답을 받는다. 예: `1`(그대로 승인), `2) 3=핵심, 4=빼기`, `H1=단신`.
@@ -127,7 +128,7 @@
 사내 단계를 사외에서 처음부터 끝까지 돌리고 결과물만 사내로 반입할 때 쓴다(설계서 9.12). 사내 절차(2부)는 그대로 둔다.
 
 - 사용자가 "사외에서 전체 진행"을 요청한 경우에만 쓴다. 이 운영은 편성·원고 판단이 사외 모델·사외 저장 공간을 거치므로, 회사 기준에서 허용되는지는 사용자가 확인한다.
-- 명령: 1부로 패키지를 만든 뒤 `python -m internal run --package out/YYYY-Www/package --profile external` → `python -m internal resume --profile external [--answer …]`. 시작한 프로필과 다른 프로필로 이어 가면 코드가 멈춘다.
+- 명령: 1부로 패키지를 만든 뒤 `python -m internal run --package out/YYYY-Www/package` → 처음 한 번 `실행 환경 확인`에 `2`(또는 Enter) → `python -m internal resume [--answer …]`. `resume`은 시작한 환경을 따른다. 비대화형이면 `--profile external`을 붙인다. 이 PC의 설정은 `python -m internal where`로 보고 `where --set …`으로 바꾼다.
 - 사외 프로필(`config.external.yaml`)에서는 1단계 '분야 판정 불가' 보류가 검토 요청 ①을 부르지 않고, S2·S4 응답의 형식 오류를 코드가 고친다(근거를 새로 만들지 않는다). 모델 백엔드는 `file`이 기본이며, 에이전트가 모델 역할을 할 때는 11번 규칙을 따른다.
 - 검토 지점(재채점 확인·검토 ①·②·발송 확인)과 8~12번 규칙은 사내 절차와 같다.
 
@@ -136,5 +137,5 @@
 - 커밋 전 `python -m pytest -q`가 모두 통과해야 한다. 기본값·문구를 바꾸면 그것을 가정한 테스트도 함께 고친다.
 - 커밋에는 이번 작업의 파일만 넣는다. 다른 작업의 미커밋 변경이 섞여 있으면 사용자에게 알리고 포함 여부를 묻는다.
 - `main`에 올리는 것(push·머지)은 사용자가 요청할 때만 한다.
-- 저장소에 올리지 않는 것: `mail.local.yaml`, 비밀번호·API 키, `out_internal/`(사내 결과), `review/`(사내 원고·상태), `bkup/`. `.gitignore`를 확인한다.
+- 저장소에 올리지 않는 것: `mail.local.yaml`, `.mtcax-local.yaml`(PC별 실행 환경), 비밀번호·API 키, `out_internal/`(사내 결과), `review/`(사내 원고·상태), `bkup/`. `.gitignore`를 확인한다.
 - 실 데이터에 가상·견본 내용(예: "장비사 A", "견본", "홍길동")이 섞이면 발송 확인과 S8이 막는다. 견본은 `docs/samples/`에서만 쓴다.

@@ -8,6 +8,8 @@ TOPICS = TOPIC_CODES
 
 
 PROFILES = {"external": "config.external.yaml"}     # 실행 프로필 → 덮어쓰기 설정 파일(저장소 루트)
+PROFILE_NAMES = ["internal", "external"]           # internal = 사내(덮어쓰기 없음), external = 사외 전체 진행
+LOCAL_FILE = ".mtcax-local.yaml"                   # 이 PC의 실행 환경 기억(data_root, 저장소에 올리지 않음)
 
 
 @dataclass
@@ -97,6 +99,8 @@ def deep_merge(base, over):
 def load(data_root=None, config_path=None, profile=None):
     """profile: None(사내 기본) 또는 PROFILES의 이름. 프로필 파일은 config.yaml 위에 덮어쓴다(설계서 9.12)."""
     cfg = load_yaml(config_path or ROOT / "config.yaml")
+    if profile == "internal":
+        profile = None
     if profile:
         if profile not in PROFILES:
             raise ValueError(f"알 수 없는 프로필: {profile} (가능: {', '.join(PROFILES)})")

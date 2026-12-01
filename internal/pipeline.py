@@ -118,8 +118,9 @@ class Pipeline:
         self.week = week
         if (self.state.get("profile") or None) != self.s.profile:
             started = self.state.get("profile")
-            self.io.write(f"{week}은(는) " + (f"`--profile {started}`로" if started else "사내 기본 설정(프로필 없음)으로")
-                          + " 시작했습니다. resume에도 같은 프로필을 쓰세요" + (f": `--profile {started}`" if started else "(--profile 빼기)") + ".")
+            started = started or "internal"
+            self.io.write(f"{week}은(는) " + ("사외 전체 진행" if started == "external" else "사내 프로세스")
+                          + f"으로 시작했습니다. resume은 `--profile`을 빼거나 `--profile {started}`로 이어 가세요.")
             return 1
         if self.state["stage"] == "DONE":
             self.io.write(f"{week}은(는) 이미 발송본 생성까지 끝났습니다.")

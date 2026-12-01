@@ -134,7 +134,7 @@ def test_answer_flow_exit_codes(tmp_path, capsys):
 def test_main_resume_with_answer(tmp_path, capsys):
     pkg = make_package(tmp_path, sample_records())
     client = FakeClient()
-    assert main(["--data-root", str(tmp_path), "run", "--package", str(pkg)], judge=Judge(client)) == 4
+    assert main(["--data-root", str(tmp_path), "run", "--package", str(pkg), "--profile", "internal"], judge=Judge(client)) == 4
     assert main(["--data-root", str(tmp_path), "resume", "--answer", "1"], judge=Judge(client)) == 4
     out = capsys.readouterr().out
     assert "[적용 결과] 자동 편성안 그대로 승인" in out and "━━ 검토 요청 ② 머리부·제목" in out

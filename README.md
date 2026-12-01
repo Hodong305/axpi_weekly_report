@@ -97,7 +97,7 @@ python -m internal status                          # 진행 상태
 - `newsletter.eml`: 소식지를 메일 본문으로 바로 보낼 때의 초안. 메일 프로그램으로 열어 받는 사람을 넣고 보냅니다
 - `newsletter.txt`: 텍스트본
 
-**사외에서 전체 진행**(결과물만 사내로 반입)하려면 `--profile external`을 붙입니다(`run`·`resume` 모두). `config.external.yaml`이 덮어써져 1단계 '분야 판정 불가' 보류는 묻지 않고, 모델 응답의 형식 오류는 코드가 고칩니다. 사내 기본 실행은 바뀌지 않습니다(설계서 9.12).
+**사내·사외 구분**: 이 PC에서 처음 `run`을 하면 "이 PC는 사내 PC입니까?"를 묻습니다. `1`이면 사내 프로세스, `2`나 Enter면 사외 전체 진행(결과물만 사내로 반입)이고, 답은 PC에 기억됩니다(`.mtcax-local.yaml`, 보기·바꾸기 `python -m internal where [--set internal|external | --clear]`). `resume`은 시작한 환경을 따릅니다. 매번 정하려면 `--profile internal|external`이나 환경변수 `MTCAX_PROFILE`을 씁니다. 사외에서는 `config.external.yaml`이 덮어써져 1단계 '분야 판정 불가' 보류는 묻지 않고, 모델 응답의 형식 오류는 코드가 고칩니다. 사내 기본 실행은 바뀌지 않습니다(설계서 9.12).
 
 사내 모델 없이 사람·에이전트가 모델 역할을 하려면 `--llm-backend file`을 씁니다. 요청은 `review/{주차}-llm/NNNN-단계.request.json`에 쓰이고, 같은 번호의 `.response.json`을 쓰면 `resume --llm-backend file`로 이어 갑니다(종료 코드 3).
 

@@ -9,3 +9,4 @@ ledger/
 log/
 mail.local.yaml
 bkup/
+.mtcax-local.yaml

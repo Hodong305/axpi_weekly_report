@@ -20,7 +20,7 @@
 | **주 목적** | 네 분야 동향 전달 | **경쟁 칩메이커의 AX·AI 동향 센싱이 가장 주된 콘텐츠**(1장). 탐색 프롬프트 전체에 최우선 목표로 넣고 회사별 확인 목록·확인 결과(`coverage`)를 받는다(4.5). 핵심 편성에서 경쟁사 사건을 우선한다(9.5) |
 | **가상 데이터 차단** | 없음 | 견본·가상 인물·가려 쓴 회사 이름·자리 표시 글자를 S7에서 재생성, **발송 확인에서 발송 불가**, S8에서 마지막 차단(1장 원칙 6, 9.2 ③, 9.7) |
 | 편성 | 핵심 2~3, 단신 최대 6 | **MTC 연관성 45점 중심 채점(9.4). 핵심은 최소 4건 + 그 뒤 10점 이상 떨어지는 지점에서 자름(최대 6), 단신 최대 6, 더 볼 거리 최대 8**(9.5) |
-| **사외 전체 진행 프로필(2026-12-01, `config_version` 13)** | — | `--profile external`(`config.external.yaml`)로 사외에서 처음부터 끝까지 진행. 1단계 '분야 판정 불가'는 묻지 않기, S2·S4 형식 자동 정정, 수정 이력 폴더 지정(9.12). 사내 기본 실행은 그대로 |
+| **사외 전체 진행 프로필(2026-12-01, `config_version` 13)** | — | 실행 환경을 처음 한 번 묻고(사내 PC면 사내 프로세스, 그 밖에는 사외) PC에 기억. 사외는 `config.external.yaml`로 처음부터 끝까지 진행. 1단계 '분야 판정 불가'는 묻지 않기, S2·S4 형식 자동 정정, 수정 이력 폴더 지정(9.12). 사내 기본 실행은 그대로 |
 | **편성 개편(2026-12-01, `config_version` 12)** | — | 정렬은 총점 → MTC 연관성 → 경쟁사 → 근거 수준 → 이번 주 변화 → **근거 자료 수 → 최신 발행**. 최소 핵심 채우기는 **경쟁사 사건 먼저, 점수 하한 없음**(제조 AI와 무관한 소식은 제외). 같은 주체는 **별칭을 한 회사로** 센다. **S5R 재채점 확인**(핵심↔단신 경계를 넘을 때만 묻기), **검토 요청 ①은 필요할 때만**(보류·중복 의심·경계 동점), **편성 수정 이력** `log/selection-edits.jsonl`(9.2, 9.5, 9.10) |
 | 기술 이름·검색어 | 없음 | 기술·제품·시스템의 원문 이름을 괄호로(예: `결함 원인 분석 AI 에이전트(Defect Agent)`), 적용 범위(업무 흐름의 어디부터 어디까지)를 함께 쓴다. 기사마다 원문 표기 **검색어**(`search_terms`)를 붙여 링크 없이도 원문을 찾게 한다(9.6, 9.8) |
 | 설정 | `config_version` 5 | 10: `deck_chars`, `point_chars`, `figure_why_chars`, `read_chars_per_min`, `core_gap`, `core_min_count`, `core_alert_count`, `competitor_core_min`, `search_terms_max`, `internal.competitors` 추가, 분량 키 조정, `newsletter_theme: S6`(2026-11-28 B6에서 변경). 사외 `queries.yaml`에 `competitors`(회사별 검색어) 추가 |
@@ -1169,9 +1169,17 @@ review_log: []             # 검토 요청 응답과 적용 결과
 
 사내 단계(S1~S8)는 그대로 두고, 같은 코드를 **사외에서 처음부터 끝까지** 돌릴 때 쓰는 설정 묶음이다. 결과물(`out_internal/{주차}/`의 소식지 HTML·메일 초안)만 사내로 반입한다.
 
-- 실행: `python -m internal run --package out/{주차}/package --profile external`, 이어서 `python -m internal resume --profile external …`. 프로필 이름과 파일은 `internal/settings.py`의 `PROFILES`(`external` → `config.external.yaml`)다.
+- **실행 환경 정하기**: 사내·사외를 코드가 스스로 알 방법은 없으므로 `run`을 시작할 때 아래 순서로 정한다. 사내라고 확인될 때만 사내 프로세스를 타고, 그 밖에는 사외로 본다.
+  1. `--profile internal|external`
+  2. 환경변수 `MTCAX_PROFILE`(`internal` / `external`)
+  3. 이 PC에 기억한 답(`.mtcax-local.yaml`, data_root에 생기며 저장소에 올리지 않는다)
+  4. 질문: `━━ 실행 환경 확인 ━━ 이 PC는 사내 PC입니까?` `1) 사내 PC` / `2) 사외 PC (기본, Enter)`. 답은 3에 기억해 다음부터 묻지 않는다.
+  5. 답할 사람이 없으면(비대화형 실행) 사외로 보고, 기억하지 않는다.
+  - 정한 결과와 근거를 첫 줄에 `실행 환경: … (근거)`로 보인다. `python -m internal where`로 보기, `where --set internal|external`로 바꾸기, `where --clear`로 지워 다시 묻게 하기.
+  - `resume`은 묻지 않고 그 주차를 시작한 환경(state의 `profile`)을 따른다. `--profile`을 주었는데 시작한 환경과 다르면 멈춘다.
+- 실행 예: 사외 `python -m internal run --package out/{주차}/package`(처음 한 번 질문에 Enter), 사내 `python -m internal run --package DIR`(처음 한 번 질문에 `1`). 프로필 파일은 `internal/settings.py`의 `PROFILES`(`external` → `config.external.yaml`)다.
 - 설정: `config.external.yaml`을 `config.yaml` 위에 덮어쓴다(중첩 설정은 키마다). 프로필 없이 실행하면 이 파일을 읽지 않으므로 사내 실행은 바뀌지 않는다.
-- 진행 상태(`state.json`)에 `profile`을 남긴다. 시작한 프로필과 다른 프로필로 `resume`하면 멈추고 맞는 명령을 알려 준다. 시범 로그 `pilot.csv`에도 `profile` 열(`internal` / `external`)이 있다.
+- 진행 상태(`state.json`)에 `profile`(사내는 null)을 남긴다. 시범 로그 `pilot.csv`에도 `profile` 열(`internal` / `external`)이 있다.
 - 사외 프로필이 바꾸는 값:
 
 | 키 | 사내 기본 | 사외 프로필 | 내용 |
