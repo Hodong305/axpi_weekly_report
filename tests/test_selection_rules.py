@@ -223,3 +223,15 @@ def test_rescore_check_can_be_turned_off(tmp_path):
     client = rescore_client()
     assert pipe(tmp_path, client, rescore_check=False).start(pkg) == 4
     assert not any("[확인 채점]" in u for n, u in client.calls) and state(tmp_path)["stage"] == "R2"
+
+
+def test_auto_approval_shows_only_to_editor_not_in_newsletter(tmp_path, capsys):
+    """자동 승인 편성표는 실행 화면(편집자)에만 나오고 소식지 HTML·텍스트본·메일 초안에는 들어가지 않는다."""
+    pkg = make_package(tmp_path, no_hold_records())
+    assert pipe(tmp_path, FakeClient(), ["승인", "1"]).start(pkg) == 0
+    assert "검토 요청 ① 선정 · 2026-W49 — 자동 승인" in capsys.readouterr().out
+    out = tmp_path / "out_internal" / WEEK
+    texts = [p.read_text(encoding="utf-8", errors="ignore") for p in out.iterdir() if p.suffix in (".html", ".txt", ".eml")]
+    assert len(texts) >= 3
+    for t in texts:
+        assert not any(w in t for w in ("자동 승인", "자동 편성", "검토 요청", "재채점", "편성표"))
