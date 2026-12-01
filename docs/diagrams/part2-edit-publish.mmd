@@ -16,6 +16,7 @@ flowchart TB
     IC["사내<br/>판단 기록: 사내 PC 안<br/>사내에서 받는 사람을 넣어 발송"]
     EC["사외<br/>판단 기록: 지정 폴더<br/>결과물(소식지 HTML·메일 초안)만 사내로 가져가 발송"]
 
+
     T2 ~~~ Q
     Q -- "1 · 사내" --> IA
     Q -- "2 · Enter · 답 없음" --> EA
@@ -33,16 +34,6 @@ flowchart TB
     C4 --> IC
     C4 --> EC
 
-    subgraph LG["범례"]
-        direction LR
-        L1["공통: 프로그램·AI가 자동으로"]
-        L2[/"사람이 판단·승인"\]
-        L3["사내에서만"]
-        L4["사외에서만"]
-        L1 ~~~ L2 ~~~ L3 ~~~ L4
-    end
-    IC ~~~ LG
-    EC ~~~ LG
 
     classDef title fill:#6b0b30,stroke:#6b0b30,color:#ffffff,font-weight:bold
     classDef common fill:#ffffff,stroke:#6b7280,color:#111827
@@ -52,10 +43,9 @@ flowchart TB
     classDef insideHuman fill:#fff3b0,stroke:#0b1f4b,stroke-width:2px,color:#3d2e00
     classDef outside fill:#fbe6ee,stroke:#b0124f,stroke-width:2px,color:#6b0b30
     class T2 title
-    class C0,C1,C2,C4,L1 common
-    class C3,L2 human
+    class C0,C1,C2,C4 common
+    class C3 human
     class IH insideHuman
     class Q gate
-    class IA,IB,IC,L3 inside
-    class EA,EB,EH,EC,L4 outside
-    style LG fill:#f9fafb,stroke:#d1d5db,color:#374151
+    class IA,IB,IC inside
+    class EA,EB,EH,EC outside

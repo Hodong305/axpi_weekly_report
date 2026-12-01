@@ -16,18 +16,10 @@ flowchart TB
     H1 -.-> S5
     S4 --> S5
 
-    subgraph LG["범례"]
-        direction LR
-        L1["프로그램·AI가 자동으로 하는 단계"]
-        L2[/"사람이 판단·승인하는 곳"\]
-        L1 ~~~ L2
-    end
-    S5 ~~~ LG
 
     classDef title fill:#0b1f4b,stroke:#0b1f4b,color:#ffffff,font-weight:bold
     classDef step fill:#ffffff,stroke:#6b7280,color:#111827
     classDef human fill:#fff3b0,stroke:#b58900,color:#3d2e00
     class T1 title
-    class S1,S2,S3,S3b,S4,S5,L1 step
-    class H1,L2 human
-    style LG fill:#f9fafb,stroke:#d1d5db,color:#374151
+    class S1,S2,S3,S3b,S4,S5 step
+    class H1 human
