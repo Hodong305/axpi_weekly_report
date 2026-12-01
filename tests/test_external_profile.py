@@ -158,20 +158,16 @@ def _args(tmp, profile=None):
 
 
 def test_where_resolution_order(tmp_path, monkeypatch):
-    monkeypatch.delenv("MTCAX_PROFILE", raising=False)
     assert cli.resolve_where(_args(tmp_path, "internal"), FakeIO([]))[0] == "internal"        # 1) --profile
-    monkeypatch.setenv("MTCAX_PROFILE", "external")
-    assert cli.resolve_where(_args(tmp_path), FakeIO([])) == ("external", "환경변수 MTCAX_PROFILE")   # 2) 환경변수
-    monkeypatch.delenv("MTCAX_PROFILE")
-    io = FakeIO(["엉뚱", "1"])                                                                 # 4) 질문(해석 불가면 다시)
+    monkeypatch.setenv("MTCAX_PROFILE", "external")                                          # 환경변수는 쓰지 않는다
+    io = FakeIO(["엉뚱", "1"])                                                                 # 3) 질문(해석 불가면 다시)
     assert cli.resolve_where(_args(tmp_path), io) == ("internal", "방금 답(이 PC에 기억함)")
     assert any("이 PC는 사내 PC입니까?" in t for t in io.out) and any(t.startswith("오류:") for t in io.out)
     assert cli.remembered(str(tmp_path)) == "internal"
-    assert cli.resolve_where(_args(tmp_path), FakeIO([]))[0] == "internal"                    # 3) 기억한 답이면 묻지 않는다
+    assert cli.resolve_where(_args(tmp_path), FakeIO([]))[0] == "internal"                    # 2) 기억한 답이면 묻지 않는다
 
 
 def test_where_defaults_to_external(tmp_path, monkeypatch):
-    monkeypatch.delenv("MTCAX_PROFILE", raising=False)
     assert cli.resolve_where(_args(tmp_path), FakeIO([""]))[0] == "external"                  # Enter = 사외
     assert cli.remembered(str(tmp_path)) == "external"
     cli.local_path(str(tmp_path)).unlink()
@@ -180,7 +176,6 @@ def test_where_defaults_to_external(tmp_path, monkeypatch):
 
 
 def test_where_command(tmp_path, capsys, monkeypatch):
-    monkeypatch.delenv("MTCAX_PROFILE", raising=False)
     root = ["--data-root", str(tmp_path)]
     assert cli.main(root + ["where"]) == 0 and "아직 정하지 않았습니다" in capsys.readouterr().out
     assert cli.main(root + ["where", "--set", "internal"]) == 0 and cli.remembered(str(tmp_path)) == "internal"
@@ -189,7 +184,6 @@ def test_where_command(tmp_path, capsys, monkeypatch):
 
 
 def test_run_asks_then_resume_follows_started_environment(tmp_path, monkeypatch):
-    monkeypatch.delenv("MTCAX_PROFILE", raising=False)
     pkg = make_package(tmp_path, sample_records())
     root = ["--data-root", str(tmp_path)]
     io = FakeIO(["2"])                                         # 사외 → 1단계 보류는 묻지 않아 ②에서 멈춤

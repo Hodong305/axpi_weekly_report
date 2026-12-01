@@ -1170,11 +1170,10 @@ review_log: []             # 검토 요청 응답과 적용 결과
 사내 단계(S1~S8)는 그대로 두고, 같은 코드를 **사외에서 처음부터 끝까지** 돌릴 때 쓰는 설정 묶음이다. 결과물(`out_internal/{주차}/`의 소식지 HTML·메일 초안)만 사내로 반입한다.
 
 - **실행 환경 정하기**: 사내·사외를 코드가 스스로 알 방법은 없으므로 `run`을 시작할 때 아래 순서로 정한다. 사내라고 확인될 때만 사내 프로세스를 타고, 그 밖에는 사외로 본다.
-  1. `--profile internal|external`
-  2. 환경변수 `MTCAX_PROFILE`(`internal` / `external`)
-  3. 이 PC에 기억한 답(`.mtcax-local.yaml`, data_root에 생기며 저장소에 올리지 않는다)
-  4. 질문: `━━ 실행 환경 확인 ━━ 이 PC는 사내 PC입니까?` `1) 사내 PC` / `2) 사외 PC (기본, Enter)`. 답은 3에 기억해 다음부터 묻지 않는다.
-  5. 답할 사람이 없으면(비대화형 실행) 사외로 보고, 기억하지 않는다.
+  1. 이 PC에 기억한 답(`.mtcax-local.yaml`, data_root에 생기며 저장소에 올리지 않는다)
+  2. 없으면 질문: `━━ 실행 환경 확인 ━━ 이 PC는 사내 PC입니까?` `1) 사내 PC` / `2) 사외 PC (기본, Enter)`. 답은 1에 기억해 다음부터 묻지 않는다.
+  3. 답할 사람이 없으면(비대화형 실행) 사외로 보고, 기억하지 않는다.
+  - `--profile internal|external`을 붙이면 위 순서보다 앞선다. 사람이 답할 수 없는 자동 실행(에이전트 등)용이며, 평소에는 쓰지 않는다. 환경변수는 쓰지 않는다(사람이 따로 설정할 것이 없게).
   - 정한 결과와 근거를 첫 줄에 `실행 환경: … (근거)`로 보인다. `python -m internal where`로 보기, `where --set internal|external`로 바꾸기, `where --clear`로 지워 다시 묻게 하기.
   - `resume`은 묻지 않고 그 주차를 시작한 환경(state의 `profile`)을 따른다. `--profile`을 주었는데 시작한 환경과 다르면 멈춘다.
 - 실행 예: 사외 `python -m internal run --package out/{주차}/package`(처음 한 번 질문에 Enter), 사내 `python -m internal run --package DIR`(처음 한 번 질문에 `1`). 프로필 파일은 `internal/settings.py`의 `PROFILES`(`external` → `config.external.yaml`)다.

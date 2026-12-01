@@ -3,7 +3,6 @@ import argparse
 import sys
 
 import json
-import os
 from pathlib import Path
 
 import yaml
@@ -18,8 +17,8 @@ def build_parser():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--data-root", default=argparse.SUPPRESS, help="review/·ledger/·out_internal/·log/ 를 둘 폴더(기본: 저장소 루트)")
     common.add_argument("--profile", choices=settings_mod.PROFILE_NAMES, default=argparse.SUPPRESS,
-                        help="실행 환경. internal = 사내 PC(사내 프로세스), external = 사외 전체 진행. 생략하면 환경변수 "
-                             "MTCAX_PROFILE → 이 PC에 기억한 답 → 질문(답이 없으면 사외) 순으로 정한다. resume은 시작한 환경을 따른다")
+                        help="실행 환경. internal = 사내 PC(사내 프로세스), external = 사외 전체 진행. 생략하면 이 PC에 기억한 답, "
+                             "없으면 질문(답이 없으면 사외)으로 정한다. resume은 시작한 환경을 따른다")
     p.add_argument("--data-root", default=None, help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", parents=[common], help="패키지를 반입해 처음부터 진행")
@@ -84,12 +83,9 @@ def ask_where(io):
 
 
 def resolve_where(args, io):
-    """run: --profile → 환경변수 MTCAX_PROFILE → 이 PC에 기억한 답 → 질문 → (답이 없으면) 사외. 반환: (환경, 정한 근거)"""
+    """run: --profile → 이 PC에 기억한 답 → 질문 → (답이 없으면) 사외. 반환: (환경, 정한 근거)"""
     if getattr(args, "profile", None):
         return args.profile, "--profile"
-    env = os.environ.get("MTCAX_PROFILE", "").strip()
-    if env in settings_mod.PROFILE_NAMES:
-        return env, "환경변수 MTCAX_PROFILE"
     saved = remembered(args.data_root)
     if saved:
         return saved, f"이 PC에 기억한 답({settings_mod.LOCAL_FILE})"
@@ -122,11 +118,8 @@ def main(argv=None, judge=None, io=None):
             remember(args.data_root, args.set)
             print(f"이 PC의 실행 환경: {LABEL[args.set]}")
         else:
-            env = os.environ.get("MTCAX_PROFILE", "").strip()
-            saved = remembered(args.data_root)
-            cur = env if env in settings_mod.PROFILE_NAMES else saved
-            print(f"이 PC의 실행 환경: {LABEL[cur]}" + (" (환경변수 MTCAX_PROFILE)" if cur == env and env else "")
-                  if cur else "아직 정하지 않았습니다. 다음 run에서 묻습니다(답이 없으면 사외).")
+            cur = remembered(args.data_root)
+            print(f"이 PC의 실행 환경: {LABEL[cur]}" if cur else "아직 정하지 않았습니다. 다음 run에서 묻습니다(답이 없으면 사외).")
         return 0
     io = io or ConsoleIO(getattr(args, "answer", None))
     where = None
