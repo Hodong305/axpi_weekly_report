@@ -1,4 +1,4 @@
-"""수집 리포트(Markdown). 운영자가 일요일에 확인하고 사내로 함께 보낸다."""
+"""수집 리포트(Markdown). 운영자가 수집 직후(발행 화요일 오전)에 확인하고 사내로 함께 보낸다."""
 import random
 
 from .competitors import complete_counts, find_company

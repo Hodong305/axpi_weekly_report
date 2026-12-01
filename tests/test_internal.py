@@ -54,7 +54,7 @@ def sample_records():
     d3 = make_record("https://example-semi.example.kr/news/subfab-robot", "예시반도체 서브팹 순찰 로봇 확대", "예시반도체", "2026-11-26", [
         "예시반도체는 서브팹 순찰 자율이동로봇의 운영 범위를 1개 라인에서 2개 라인으로 확대했다고 밝혔다. 로봇은 배관 누설과 펌프 이상음을 감지하면 점검 요청을 등록한다.",
         "회사는 순찰 경로를 현장 담당자가 직접 조정할 수 있으며 임무 완료 건수가 늘었다고 설명했다. 유효 경보 전환율은 아직 공개하지 않았다."], lang="ko")
-    d4 = make_record("https://eda.example.com/news/placement", "Synopsys unveils circuit placement tool", "Synopsys", "2026-11-23", [
+    d4 = make_record("https://eda.example.com/news/placement", "Synopsys unveils circuit placement tool", "Synopsys", "2026-11-25", [
         "Synopsys unveils a new circuit placement and routing tool aimed at chip layout design verification workflows for logic designers.",
         "The release focuses on design rule checking speed for complex layouts and does not describe any manufacturing line deployment."])
     d5 = make_record("https://vague.example.com/news/initiative", "Company announces new initiative", "Vague Co", "2026-11-24", [
@@ -70,7 +70,7 @@ def sample_records():
 
 def make_package(tmp, records, week=WEEK, revision=1, mutate_manifest=None, media_files=None):
     doc = {"schema_version": "4.6", "phase": "intake", "revision": revision, "issue_week": week, "window_weeks": 1,
-           "window_start": "2026-11-22T00:00:00+09:00", "window_end_exclusive": "2026-11-29T00:00:00+09:00",
+           "window_start": "2026-11-24T00:00:00+09:00", "window_end_exclusive": "2026-12-01T00:00:00+09:00",
            "generated_at": "2026-11-29T02:00:00+09:00",
            "generator": {"name": "mtcax-collector", "version": "0.1.0", "registry_version": "t", "config_version": "1"},
            "summary": {"records": len(records), "complete": len(records), "partial": 0, "drop": 0, "paywall": 0},
@@ -286,7 +286,7 @@ def test_s1_bad_hash_bytes_and_schema(tmp_path):
     recs = sample_records()
     recs[0]["doc_id"] = "url1_" + "0" * 64
     doc = {"schema_version": "4.6", "phase": "intake", "revision": 1, "issue_week": WEEK, "window_weeks": 1,
-           "window_start": "2026-11-22T00:00:00+09:00", "window_end_exclusive": "2026-11-29T00:00:00+09:00",
+           "window_start": "2026-11-24T00:00:00+09:00", "window_end_exclusive": "2026-12-01T00:00:00+09:00",
            "generated_at": "2026-11-29T02:00:00+09:00",
            "generator": {"name": "x", "version": "1", "registry_version": "1", "config_version": "1"},
            "summary": {"records": 6, "complete": 6, "partial": 0, "drop": 0, "paywall": 0}, "records": recs}

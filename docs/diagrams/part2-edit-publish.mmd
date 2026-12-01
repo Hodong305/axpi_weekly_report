@@ -1,0 +1,61 @@
+flowchart TB
+    T2["PART 2 · 편집·발행 (화요일)<br/>역할: Part 1의 조사 결과 묶음에서 실을 기사를 고르고<br/>원고를 써서 소식지를 발행한다"]
+
+    Q(["갈림 기준 · 이 PC는 사내 PC인가?<br/>편집을 처음 시작할 때 한 번 묻고 PC에 기억"])
+    IA["사내<br/>조사 결과 묶음을 메일로 받아 시작<br/>사내 AI 모델로 판정·작성<br/>AI 답의 형식 오류는 다시 요청"]
+    EA["사외<br/>조사 결과 묶음을 그대로 써서 시작<br/>에이전트 또는 사외 AI로 판정·작성<br/>AI 답의 형식 오류는 프로그램이 고침"]
+    C0["⑥ AI가 기사마다 4개 분야 중 어디에 해당하는지 판정하고<br/>제조 AI와 무관한 기사를 거른다"]
+    IB["사내<br/>AI가 분야를 정하지 못한 기사는<br/>검토 ①에서 사람이 판단"]
+    EB["사외 · 보강 수집 1회 (↺ Part 1 ④)<br/>그 기사의 본문 속 링크·1차 출처를 더 모아 다시 판정<br/>그래도 못 정하면 '더 볼 거리'로 돌리거나 제외"]
+    C1["⑦ 같은 사건 기사를 묶고 100점으로 채점한다<br/>(MTC 연관성·근거·구체성·이번 주 변화)<br/>→ 핵심(최대 6)·단신(최대 6) 편성 → 한 번 더 채점해 흔들림 확인"]
+    IH[/"사내 · 사람 · 필요할 때만<br/>재채점 확인: 다시 채점하면 핵심↔단신이 뒤집힐 때<br/>검토 ① 선정: 보류·중복 의심·순위 동점이 있을 때"\]
+    EH["사외 · 묻지 않음<br/>1차 편성 유지 · 자동 편성안대로 진행<br/>넘긴 내용은 실행 화면·수정 이력에 기록"]
+    C2["⑧ AI가 기사 원고·헤드라인·한 줄 요약을 쓰고<br/>프로그램이 숫자·출처·글자 수를 검사한다"]
+    C3[/"사람 · 매주<br/>검토 ②: 헤드라인·제목 승인<br/>발송 확인: 최종 점검 · 경쟁사 레이더 입력"\]
+    C4["⑨ 프로그램이 소식지 HTML·메일 초안을 만들고<br/>사건 대장(지난 기사 기록)을 갱신한다"]
+    IC["사내<br/>판단 기록: 사내 PC 안<br/>사내에서 받는 사람을 넣어 발송"]
+    EC["사외<br/>판단 기록: 지정 폴더<br/>결과물(소식지 HTML·메일 초안)만 사내로 가져가 발송"]
+
+    T2 ~~~ Q
+    Q -- "1 · 사내" --> IA
+    Q -- "2 · Enter · 답 없음" --> EA
+    IA --> C0
+    EA --> C0
+    C0 --> IB
+    C0 --> EB
+    IB --> C1
+    EB --> C1
+    C1 --> IH
+    C1 --> EH
+    IH --> C2
+    EH --> C2
+    C2 --> C3 --> C4
+    C4 --> IC
+    C4 --> EC
+
+    subgraph LG["범례"]
+        direction LR
+        L1["공통: 프로그램·AI가 자동으로"]
+        L2[/"사람이 판단·승인"\]
+        L3["사내에서만"]
+        L4["사외에서만"]
+        L1 ~~~ L2 ~~~ L3 ~~~ L4
+    end
+    IC ~~~ LG
+    EC ~~~ LG
+
+    classDef title fill:#6b0b30,stroke:#6b0b30,color:#ffffff,font-weight:bold
+    classDef common fill:#ffffff,stroke:#6b7280,color:#111827
+    classDef human fill:#fff3b0,stroke:#b58900,color:#3d2e00
+    classDef gate fill:#1f2937,stroke:#1f2937,color:#ffffff
+    classDef inside fill:#e3ecfb,stroke:#0b1f4b,stroke-width:2px,color:#0b1f4b
+    classDef insideHuman fill:#fff3b0,stroke:#0b1f4b,stroke-width:2px,color:#3d2e00
+    classDef outside fill:#fbe6ee,stroke:#b0124f,stroke-width:2px,color:#6b0b30
+    class T2 title
+    class C0,C1,C2,C4,L1 common
+    class C3,L2 human
+    class IH insideHuman
+    class Q gate
+    class IA,IB,IC,L3 inside
+    class EA,EB,EH,EC,L4 outside
+    style LG fill:#f9fafb,stroke:#d1d5db,color:#374151

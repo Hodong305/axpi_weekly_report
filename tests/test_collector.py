@@ -17,7 +17,7 @@ from collector.pipeline import package, run
 from collector.settings import ROOT, load_settings
 from collector.validate import check
 
-WEEK = "2026-W49"   # 기간 2026-11-22 ~ 2026-11-29 (KST)
+WEEK = "2026-W49"   # 기간 2026-11-24(화) ~ 2026-12-01(화) 0시 미만 (KST)
 LONG_EN = ("Lam Research said its fleet analytics are now running in production across customer fabs, "
            "cutting chamber matching time for etch tools and flagging drift before it affects yield. ")
 LONG_KO = ("예시반도체는 서브팹 순찰 자율이동로봇의 운영 범위를 1개 라인에서 2개 라인으로 확대했다고 밝혔다. "
@@ -73,7 +73,7 @@ def site(tmp_path):
         "news/ko": article("예시반도체 순찰 로봇 확대", "2026-11-26", paras(LONG_KO), lang="ko"),
         "news/login": article("Members story", "2026-11-25", "<p>짧은 소개만 보입니다.</p><p>로그인 후 전체 기사를 볼 수 있습니다.</p>"),
         "news/old": article("Old story", "2026-11-01T10:00:00+09:00", paras(LONG_EN)),
-        "news/future": article("Next week story", "2026-11-29T10:00:00+09:00", paras(LONG_EN)),
+        "news/future": article("Next week story", "2026-12-01T10:00:00+09:00", paras(LONG_EN)),
         "news/nodate": article("Undated story", None, paras(LONG_EN)),
         "news/paid": article("Paid story", "2026-11-24", paras(LONG_EN), paid=True),
     }
@@ -154,12 +154,13 @@ def test_reference_vectors():
     assert ref.document_key(ref.to_ascii_uri("HTTPS://EXAMPLE.ORG:443/news?utm_source=a&id=7#top")) == (
         "https://example.org/news?id=7", "url1_e9c75cf2494b1a86e31e072943071761f56805175a3985878dbe401890893717")
     s, e = ref.weekly_window("2026-W49")
-    assert (s.isoformat(), e.isoformat()) == ("2026-11-22T00:00:00+09:00", "2026-11-29T00:00:00+09:00")
+    assert (s.isoformat(), e.isoformat()) == ("2026-11-24T00:00:00+09:00", "2026-12-01T00:00:00+09:00")   # 화~월(발행 화요일 0시 종료)
     s2, _ = ref.weekly_window("2026-W49", weeks=2)
-    assert s2.isoformat() == "2026-11-15T00:00:00+09:00"
-    assert ref.attribute(None, "2026-11-29", s, e) == "FUTURE"
-    assert ref.attribute("2026-11-28T15:30:00Z", None, s, e) == "FUTURE"
-    assert ref.attribute(None, "2026-11-22", s, e) == "WINDOW"
+    assert s2.isoformat() == "2026-11-17T00:00:00+09:00"
+    assert ref.attribute(None, "2026-12-01", s, e) == "FUTURE"
+    assert ref.attribute("2026-11-30T15:30:00Z", None, s, e) == "FUTURE"
+    assert ref.attribute(None, "2026-11-24", s, e) == "WINDOW" and ref.attribute(None, "2026-11-30", s, e) == "WINDOW"
+    assert ref.attribute(None, "2026-11-23", s, e) == "OLD"
 
 
 def test_full_run(site):
@@ -190,7 +191,7 @@ def test_full_run(site):
     login_id = m["news/login"]["doc_id"]
     (man / f"{login_id}.html").write_text(article("Members story", "2026-11-25", paras(LONG_EN)), encoding="utf-8")
     (man / "overrides.yaml").write_text(yaml.safe_dump({m["news/nodate"]["doc_id"]: {
-        "published_date": "2026-11-23", "note": "원문 하단 날짜"}}), encoding="utf-8")
+        "published_date": "2026-11-25", "note": "원문 하단 날짜"}}), encoding="utf-8")
     docs2, errors2 = run(st, WEEK, force=True, log=lambda *a: None)
     assert not any(v[0] for v in errors2.values()), errors2
     m2 = recs(docs2["merged"])
@@ -235,7 +236,7 @@ def test_two_week_window(site):
     st = make_settings(tmp, base)
     llm_files(st, base, "claude")
     docs, _ = run(st, WEEK, weeks=2, force=True, log=lambda *a: None, skip_registry=True)
-    assert docs["merged"]["window_start"] == "2026-11-15T00:00:00+09:00"
+    assert docs["merged"]["window_start"] == "2026-11-17T00:00:00+09:00"
     assert recs(docs["merged"])["news/old"]["reason_codes"] == ["OUT_OF_WINDOW"]   # 11-01은 2주 밖
 
 

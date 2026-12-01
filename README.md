@@ -1,7 +1,7 @@
 # axpi_weekly_report
 
 MTC AX/PI팀이 매주 내는 **제조 AI 동향 소식지 "MTC AX Tech Brief"**를 만드는 저장소입니다.
-공개 기사를 사외에서 모으고(일요일), 고르고 써서(월요일 · 사내 또는 사외), 사내에서 메일로 발송합니다(화요일).
+매주 화요일에 지난 7일(지난주 화요일~이번 주 월요일)의 공개 기사를 사외에서 모으고(Part 1), 고르고 써서 사내에서 메일로 발송합니다(Part 2 · 사내 또는 사외에서 편집).
 
 - 기준 문서: [`docs/MTC-AX-Unified-Design-v4.7.md`](docs/MTC-AX-Unified-Design-v4.7.md) (설계서, 모든 규칙의 원본)
 - 에이전트(Claude Code·Codex·Gemini CLI)용 작업 규칙: [`AGENTS.md`](AGENTS.md)
@@ -89,7 +89,7 @@ python -m pytest -q           # 모두 passed면 설치 완료
 
 자세한 사외 PC 준비 체크리스트는 [`docs/SETUP-home.md`](docs/SETUP-home.md)에 있습니다.
 
-## 2. 일요일: 사외 수집
+## 2. Part 1 · 화요일 오전: 사외 수집
 
 ```bash
 python -m collector window                                   # 이번 issue_week(예: 2026-W49)와 기간 확인
@@ -111,7 +111,7 @@ python -m collector package --issue-week 2026-W49 --send     # 압축 intake·�
 
 에이전트가 할 때의 규칙(결과 JSON을 직접 고치지 않기 등)은 [`AGENTS.md`](AGENTS.md)를 따릅니다.
 
-## 3. 월요일: 사내 편집
+## 3. Part 2 · 화요일: 편집·발행
 
 메일로 받은 첨부를 한 폴더(예: `package/`)에 두고 실행합니다.
 

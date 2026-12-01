@@ -9,11 +9,12 @@ from .settings import PROMPT_TOPICS, WEEK_RE, load_settings
 
 
 def default_issue_week(now=None):
-    """가장 최근에 끝난 수집 기간(일 00:00 KST 종료)에 대응하는 발송 주차."""
+    """가장 최근에 끝난 수집 기간(발행 화요일 00:00 KST 종료)에 대응하는 발행 주차."""
+    from .ref import WINDOW_END_WEEKDAY
     now = now or datetime.now(KST)
     d = now.date()
-    last_sunday = d - timedelta(days=(d.weekday() + 1) % 7)
-    y, w, _ = (last_sunday + timedelta(days=1)).isocalendar()
+    last_end = d - timedelta(days=(d.isoweekday() - WINDOW_END_WEEKDAY) % 7)
+    y, w, _ = last_end.isocalendar()
     return f"{y}-W{w:02d}"
 
 

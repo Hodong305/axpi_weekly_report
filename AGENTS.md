@@ -8,14 +8,14 @@
 
 | 언제 | 어디서 | 명령 | 사람이 정하는 곳 |
 |---|---|---|---|
-| 일요일 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send` | 재조사, 수동 보완(사외 전체 진행이면 묻지 않음, 3-1부) |
-| 월요일 | 사내 PC(사내 모델) | `python -m internal run --package DIR`(처음 한 번 '사내 PC' 확인) → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
-| 화요일 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 입력, 최종 발송 |
+| 화요일 오전 · Part 1 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send`. 수집 기간은 지난주 화요일 0시 ~ 이번 주 화요일 0시(화~월) | 재조사, 수동 보완(사외 전체 진행이면 묻지 않음, 3-1부) |
+| 화요일 · Part 2 | 사내 PC(사내 모델) | `python -m internal run --package DIR`(처음 한 번 '사내 PC' 확인) → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
+| 화요일 · Part 2 끝 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 입력, 최종 발송 |
 
 - 자료는 사외 → 사내 한 방향으로만 흐른다. 사내의 판단·원고·팀 관점은 사외 설정이나 외부 AI에 넣지 않는다.
 - 기본 브랜치는 `main`이다. 설치: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`, 확인: `python -m pytest -q`.
 
-# 1부. 사외 수집 (일요일)
+# 1부. 사외 수집 (Part 1, 화요일 오전)
 
 ## 에이전트가 지켜야 할 규칙
 
@@ -30,7 +30,7 @@
    MarkItDown은 그림·차트를 버린다. 소식지에 PDF 그림을 넣으려면 그 쪽만 원본 PDF에서 다시 연다. 이미지 정책 대상 발행처의 PDF면 수집기가 그림 영역을 `media[]`에 자동으로 잘라 넣는다(`url`이 `…#page=N`).
    놓친 그림은 `work/YYYY-Www/manual/overrides.yaml`에 `{doc_id}: {media_pages: [쪽], note: "..."}`를 적고 `run`을 다시 실행해 넣는다. 결과 JSON을 직접 고치지 않는다.
 
-## 매주 일요일 절차
+## 매주 수집 절차(발행 화요일 0시 이후)
 
 0. 준비(처음 한 번): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`
    - 선택: `pip install playwright && playwright install chromium` (봇 차단·자바스크립트 페이지 재시도)
@@ -74,7 +74,7 @@
 
 모든 명령에 `--weeks 2`를 붙인다. 수집 기간이 직전 14일이 된다. 같은 주차를 1주·2주로 섞어 실행하지 않는다.
 
-# 2부. 사내 편집·발행 (월요일~화요일)
+# 2부. 사내 편집·발행 (Part 2, 화요일)
 
 설계서 9장(S1~S8)을 코드가 그대로 수행한다. 에이전트는 명령을 실행하고, 검토 지점에서 사용자에게 묻고, 답을 그대로 넘긴다.
 

@@ -38,7 +38,7 @@ def test_migrate_rules():
     for doc in (merged, intake):
         errs, _ = check(doc, 40, 10)
         assert errs == [], errs
-    assert merged["window_start"] == "2026-11-15T00:00:00+09:00" and merged["window_weeks"] == 1
+    assert merged["window_start"] == "2026-11-17T00:00:00+09:00" and merged["window_weeks"] == 1
     assert merged["summary"]["records"] == 4 and merged["summary"]["drop"] == 1 and intake["summary"]["complete"] == 3
     assert len(aborted) == 1 and "다름" in aborted[0]["note"]
     by = {r["title"]: r for r in merged["records"]}
@@ -73,8 +73,8 @@ def test_multi_input_merge_alias_and_flags():
     shorter = old_rec("https://x.example.org/q", "본문 다름", "2026-11-18", publisher="P1",
                       blocks=[{"id": "P1", "kind": "paragraph", "text": "짧은 본문 " + "다" * 150, "page": None}])
     # 별칭: 같은 발행처·같은 본문, 한쪽은 쿼리가 붙은 URL / 해시가 다르면 중복 의심
-    s1 = old_rec("https://news.syn.example.com/2026-syn", "Syn at SC", "2026-11-16", publisher="Syn")
-    s2 = old_rec("https://news.syn.example.com/2026-syn?asPDF=1", "Syn at SC", "2026-11-16", publisher="Syn")
+    s1 = old_rec("https://news.syn.example.com/2026-syn", "Syn at SC", "2026-11-20", publisher="Syn")
+    s2 = old_rec("https://news.syn.example.com/2026-syn?asPDF=1", "Syn at SC", "2026-11-20", publisher="Syn")
     for r in (s1, s2):
         r["body"]["blocks"] = [{"id": "P1", "kind": "paragraph", "text": "동일 본문입니다. " + "라" * 250, "page": None}]
     d1 = old_rec("https://y.example.org/a", "중복 의심 제목", "2026-11-17", publisher="Q", blocks=[{"id": "P1", "kind": "paragraph", "text": "하나 " + "마" * 250, "page": None}])
