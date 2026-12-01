@@ -56,6 +56,11 @@ class Settings:
     def pilot_csv(self):
         return self.data_root / "log" / "pilot.csv"
 
+    @property
+    def edit_log_path(self):
+        """편성 수정 이력(호를 넘어 쌓인다, 설계서 9.5·11장). 나중에 편성 규칙을 더 자동화할 근거로 쓴다."""
+        return self.data_root / "log" / "selection-edits.jsonl"
+
     def out_dir(self, week):
         return self.data_root / "out_internal" / week
 

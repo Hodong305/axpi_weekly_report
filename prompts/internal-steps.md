@@ -2,7 +2,7 @@
 
 `internal/prompts.py`가 `<!-- STEP 이름 START/END -->` 구간을 읽어, 운영 프롬프트(`internal-operator.md`) 뒤에 붙여 시스템 프롬프트로 쓴다.
 `s2_fit`, `s4_score`는 설계서 9.3·9.4의 프롬프트를 **그대로** 옮긴 것이다(`tests/test_internal.py`가 설계서와 일치하는지 확인한다).
-나머지(`s2_reclassify`, `s3_group`, `s3_ledger`, `s6_article`, `s6_header`, `s6_more`, `s6_summary`, `s6_glossary`, `s6_image_caption`, `x_retry`, `x_schema`, `x_regen`)는 설계서가 문구를 정하지 않아 구현에서 보강한 것이며,
+나머지(`s2_reclassify`, `s3_group`, `s3_ledger`, `s6_article`, `s6_header`, `s6_more`, `s6_summary`, `s6_glossary`, `s6_image_caption`, `x_retry`, `x_schema`, `x_regen`, `x_rescore`)는 설계서가 문구를 정하지 않아 구현에서 보강한 것이며,
 설계서의 규칙(7.2, 9.5~9.7, 1장 활용 원칙)을 문장으로 옮긴 것 외의 새 정책을 담지 않는다.
 
 ## 1단계 적합도 (설계서 9.3, 그대로)
@@ -252,3 +252,7 @@ JSON 객체로 반환하라. 키: term, meaning, evidence_ids.
 <!-- STEP x_regen START -->
 [재생성 요청] 이전 결과가 다음 검사에 걸렸다. 고쳐서 다시 써라.
 <!-- STEP x_regen END -->
+
+<!-- STEP x_rescore START -->
+[확인 채점] 같은 사건을 처음 보는 것처럼 다시 채점하라. 자료 순서는 앞선 채점과 다를 수 있다. 판정 기준은 위 단계 지시 그대로다.
+<!-- STEP x_rescore END -->

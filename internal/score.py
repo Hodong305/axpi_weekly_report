@@ -1,4 +1,5 @@
 """S4 2단계 중요도(설계서 9.4). 모델은 지표별 구간만 고르고, 합계·상한·검증은 코드가 한다."""
+import copy
 import json
 
 from .common import add_flag, evidence_errors
@@ -128,7 +129,7 @@ def _validator(event, records):
     return validate
 
 
-def _user(judge, event, fit, records):
+def _user(judge, event, fit, records, doc_order=None, lead=None):
     led = event["ledger"]
     parts = ["[사건]\n" + json.dumps({"event_id": event["event_id"], "subject": event["subject"],
                                       "site_task": event["site_task"]}, ensure_ascii=False)]
@@ -138,8 +139,8 @@ def _user(judge, event, fit, records):
                                                     "changes": led["changes"]}, ensure_ascii=False))
     if led["verdict"] == "SAME_WITH_CHANGE":
         parts.append("[해당 대장 항목]\n" + json.dumps(led.get("entry"), ensure_ascii=False))
-    parts += [judge.source(records[d]) for d in event["doc_ids"]]
-    return "\n".join(parts)
+    parts += [judge.source(records[d]) for d in (doc_order or event["doc_ids"])]
+    return "\n".join(([lead] if lead else []) + parts)
 
 
 def apply_result(event, res, records, fit, cfg=None):
@@ -191,3 +192,30 @@ def score_events(judge, events, records, fit, cfg=None):
             continue
         apply_result(ev, res, records, fit, cfg)
     return events
+
+
+# 확인 채점(9.5, 2026-12-01): 편성된 사건을 한 번 더 채점해 핵심·단신 경계를 넘는 흔들림을 찾는다 ----------------
+
+def rescore_user(judge, event, fit, records):
+    """확인 채점 입력: 맨 앞에 확인 채점 문구를 붙이고 자료를 거꾸로 놓는다. 입력이 1차와 달라 응답 저장 키도 다르다."""
+    return _user(judge, event, fit, records, list(reversed(event["doc_ids"])), judge.phrase("x_rescore"))
+
+
+def rescore_events(judge, events, records, fit, cfg=None):
+    """편성(핵심·단신)된 사건을 다시 채점한다. 반환: {event_id: 다시 채점한 사건 사본 | None(자동 판정 실패)}.
+    원래 사건은 바꾸지 않는다. 사본은 1차와 같은 규칙(apply_result)으로 합계·상한을 계산한다."""
+    targets = [e for e in events if e["slot"] in ("core", "brief") and e["kind"] == "event" and e.get("score")]
+    if judge.batching:
+        judge.prefetch([("s4_score", rescore_user(judge, ev, fit, records), SCORE_SCHEMA) for ev in targets])
+    out = {}
+    for ev in targets:
+        try:
+            res = judge.ask("s4_score", rescore_user(judge, ev, fit, records), SCORE_SCHEMA, _validator(ev, records))
+        except AutoJudgeFailed:
+            out[ev["event_id"]] = None
+            continue
+        alt = copy.deepcopy(ev)
+        alt["note"] = ""
+        apply_result(alt, res, records, fit, cfg)
+        out[ev["event_id"]] = alt
+    return out

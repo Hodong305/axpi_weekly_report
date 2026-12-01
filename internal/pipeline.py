@@ -1,6 +1,6 @@
 """사내 파이프라인 상태 기계(설계서 9.1). 단계마다 review/{issue_week}-state.json에 저장하므로 중단 후 이어서 실행할 수 있다.
 
-단계: S1 → S2 → S3 → S4 → S5 → R1(검토 요청 ①) → S6 → S7 → R2(검토 요청 ②) → R3(발송 확인) → S8 → DONE
+단계: S1 → S2 → S3 → S4 → S5 → S5R(재채점 확인) → R1(검토 요청 ①, 필요할 때만) → S6 → S7 → R2(검토 요청 ②) → R3(발송 확인) → S8 → DONE
 검토 지점에서는 사용자가 요청하지 않아도 9.2 형식의 검토 요청을 먼저 출력하고 응답을 기다린다.
 """
 import copy
@@ -17,13 +17,13 @@ from .draft import SUMMARY_SCHEMA, load_draft, save_draft
 from .intake import IntakeError, load_package
 from .llm import AutoJudgeFailed, Pending, ResponseCache, is_truncated
 from .review import ReviewError
-from .reviewlog import ReviewLog, now_iso
+from .reviewlog import ReviewLog, append_jsonl, now_iso
 from .s7 import run_s7
 from .settings import TOPICS
 
-STAGES = ["S1", "S2", "S3", "S4", "S5", "R1", "S6", "S7", "R2", "R3", "S8", "DONE"]
+STAGES = ["S1", "S2", "S3", "S4", "S5", "S5R", "R1", "S6", "S7", "R2", "R3", "S8", "DONE"]
 STEP_NAME = {"S1": "S1 반입 검증", "S2": "S2 1단계 적합도", "S3": "S3 사건 묶음·대장 대조", "S4": "S4 2단계 중요도",
-             "S5": "S5 자동 편성", "S6": "S6 원고·머리부 초안", "S7": "S7 원고 자동 검사", "S8": "S8 발송·대장 갱신"}
+             "S5": "S5 자동 편성", "S5R": "S5R 재채점 확인", "S6": "S6 원고·머리부 초안", "S7": "S7 원고 자동 검사", "S8": "S8 발송·대장 갱신"}
 TOPIC_NAME = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "반도체 장비사", "T3_SOLUTION": "장비사 외 제조 솔루션 공급사",
               "T4_PHYSICAL_AI": "Physical AI"}
 
@@ -281,8 +281,75 @@ class Pipeline:
         for e in evs:
             e["auto_slot"], e["auto_rank"] = e["slot"], e["rank"]
         self.state["counts"] = self.counts()
+        self.state["rescore"] = None
         sel.write_csv(self.s.selection_path(self.week), evs, self.records)
+        self.goto("S5R")
+
+    # 재채점 확인(9.5, 2026-12-01) -------------------------------------------------------
+
+    def step_S5R(self):
+        """편성된 사건을 한 번 더 채점한다(확인 채점). 그 결과로 핵심↔단신 경계를 넘는 사건만 편집자에게 핵심·단신을 묻는다.
+        경계를 넘지 않으면 1차 점수와 편성을 그대로 쓴다. 확인 채점 결과와 답은 state['rescore']에 남아 이어서 할 수 있다."""
+        evs = self.state["events"]
+        rs = self.state.get("rescore")
+        if rs is None:
+            published = [e for e in evs if e["slot"] in ("core", "brief")]
+            if not self.cfg.get("rescore_check", True) or self.judge is None or not published:
+                self.step_header("S5R", "생략" + ("(설정 rescore_check: false)" if not self.cfg.get("rescore_check", True) else ""))
+                self.state["rescore"] = {"items": [], "answers": {}, "skipped": True}
+                self.goto("R1")
+                return
+            self.step_header("S5R")
+            alts = sc_mod.rescore_events(self.judge, evs, self.records, self.state["fit"], self.cfg)
+            items = sel.rescore_crossings(evs, alts, self.cfg, self.records)
+            self.state["rescore"] = rs = {"items": items, "answers": {}}
+            crossed = [i for i in items if i["crossed"]]
+            self.state["metrics"]["rescore"] = {"checked": sum(1 for i in items if i["alt_status"] != "FAILED"),
+                                                "crossed": len(crossed)}
+            self.log.write(kind="rescore", review="S5R", checked=len(items), crossed=[i["event_id"] for i in crossed])
+            for i in crossed:
+                add_flag(next(e for e in evs if e["event_id"] == i["event_id"]), "재채점 차이")
+            self.io.write(f"확인 채점 {len(items)}건 · 핵심↔단신 경계를 넘은 사건 {len(crossed)}건")
+            self.save()
+        by_id = {e["event_id"]: e for e in evs}
+        rows, _, _ = rv.display_lists(evs)
+        num = {e["event_id"]: f"{i}번" for i, e in enumerate(rows, 1)}
+        for item in [i for i in rs["items"] if i["crossed"] and i["event_id"] not in rs["answers"]]:
+            ev = by_id[item["event_id"]]
+            label = num.get(ev["event_id"], ev["event_id"])
+
+            def handle(text, item=item):
+                return {1: "core", 2: "brief"}[rv.parse_choice(text)], rv.split_reason(text)[1]
+            slot, reason = self.loop_review("R1-rescore", lambda: rv.render_rescore(item, ev, label), handle)
+            rs["answers"][item["event_id"]] = {"slot": slot, "reason": reason}
+            self.edit_log({"review": "S5R", "action": "rescore_decision", "reason": reason, "auto_slot": item["slot"],
+                           "alt_slot": item["alt_slot"], "chosen": slot, "total": item["total"], "alt_total": item["alt_total"],
+                           "tiers": item["tiers"], "alt_tiers": item["alt_tiers"], **self.event_brief(ev)})
+            self.save()
+        if rs["answers"]:
+            for eid, a in rs["answers"].items():
+                ev = by_id[eid]
+                ev["slot"] = a["slot"]
+                if a["slot"] == "core" and ev["cap"] == "brief":
+                    ev["cap_override"] = True          # 편집자가 경계 확인에서 핵심으로 정함
+                ev["flags"] = [f for f in ev["flags"] if f != "재채점 차이"]
+                add_flag(ev, "재채점 확인")
+            sel.rerank(evs, self.records)
+            self.state["counts"] = self.counts()
+            sel.write_csv(self.s.selection_path(self.week), evs, self.records)
         self.goto("R1")
+
+    def event_brief(self, ev):
+        """수정 이력에 남기는 사건 요약(편성 규칙을 나중에 다시 맞출 때 쓰는 값)."""
+        sc = ev.get("score") or {}
+        return {"issue_week": self.week, "event_id": ev["event_id"], "title": ev["title_draft"], "subject": ev["subject"],
+                "competitor": ev.get("competitor") or "", "topic": ev.get("primary_topic"), "score": sc.get("total"),
+                "score_tiers": sc.get("tiers"), "cap": ev.get("cap"), "cap_reasons": ev.get("cap_reasons") or [],
+                "sources": len(ev.get("doc_ids") or []), "flags": list(ev.get("flags") or []),
+                "ledger": ev["ledger"]["verdict"]}
+
+    def edit_log(self, rec):
+        append_jsonl(self.s.edit_log_path, {"issue_week": self.week, **rec}, self.clock)
 
     # 사용자 입력 ----------------------------------------------------------------------
 
@@ -325,9 +392,19 @@ class Pipeline:
             self.finish_r1(None)
             return
 
+        reasons = rv.review1_reasons(evs, self.records)
+        pend = self.state.get("pending_review")
+        if not reasons and self.cfg.get("review1_ask", "when_needed") != "always" and not (pend and pend["review"] == "R1"):
+            # 필요할 때만 묻기(9.2): 보류 사건·중복 의심·경계 동점이 없으면 자동 편성안을 그대로 승인한다
+            self.io.write(rv.render_auto_approved(self.week, self.state["counts"], evs, fingerprint.notice(self.state["fp_changes"])))
+            self.log.write(kind="skipped", review="R1", text="자동 승인(묻을 항목 없음)")
+            self.finish_r1({"events": evs, "stats": {"changed": 0, "lifted": 0, "lowered": 0, "ledger_changes": 0},
+                            "approved": True, "auto": True, "text": "(자동 승인)"})
+            return
+
         def render_fn():
             return rv.render_review1(self.week, self.state["counts"], self.state["events"],
-                                     fingerprint.notice(self.state["fp_changes"]), self.cfg)
+                                     fingerprint.notice(self.state["fp_changes"]), self.cfg, reasons)
 
         def handle(text):
             parsed = rv.parse_review1(text)
@@ -336,7 +413,6 @@ class Pipeline:
                         "approved": True, "text": text}
             return self.r1_apply(text, {})
 
-        pend = self.state.get("pending_review")
         if pend and pend["review"] == "R1":      # 상한 확인에서 끊긴 검토 요청 ①: 처음부터 묻지 않고 그 질문에 이어서 답한다
             result = self.r1_apply(pend["text"], pend["answers"])
         else:
@@ -366,18 +442,43 @@ class Pipeline:
                     self.request("R1-cap", rv.render_cap_check(v["label"], v["reason"]))
         return {"events": new, "stats": stats, "approved": False, "text": text}
 
+    def log_r1_edits(self, before, result):
+        """검토 요청 ①의 수정 이력(log/selection-edits.jsonl). 바뀐 사건마다 한 줄, 그대로 승인·자동 승인은 호마다 한 줄."""
+        reason = rv.split_reason(result["text"])[1]
+        base = {"review": "R1", "response": result["text"].strip(), "reason": reason}
+        if result["approved"]:
+            self.edit_log(dict(base, action="auto_approve" if result.get("auto") else "approve",
+                               published=sum(1 for e in result["events"] if e["slot"] in ("core", "brief"))))
+            return
+        old = {e["event_id"]: e for e in before}
+        for e in result["events"]:
+            o = old.get(e["event_id"]) or e
+            if (o["slot"], o["rank"], o["ledger"]["verdict"]) == (e["slot"], e["rank"], e["ledger"]["verdict"]):
+                continue
+            pub = ("core", "brief")
+            action = ("lift" if o["slot"] not in pub and e["slot"] in pub else "drop" if o["slot"] in pub and e["slot"] not in pub
+                      else "promote" if (o["slot"], e["slot"]) == ("brief", "core") else "demote" if (o["slot"], e["slot"]) == ("core", "brief")
+                      else "ledger" if o["ledger"]["verdict"] != e["ledger"]["verdict"] and o["slot"] == e["slot"] else "reorder")
+            self.edit_log(dict(base, action=action, auto_slot=e.get("auto_slot"), auto_rank=e.get("auto_rank"),
+                               before_slot=o["slot"], before_rank=o["rank"], after_slot=e["slot"], after_rank=e["rank"],
+                               ledger_before=o["ledger"]["verdict"], **self.event_brief(e)))
+
     def finish_r1(self, result):
         if result is not None:
+            before = self.state["events"]
+            self.log_r1_edits(before, result)
             self.state["events"] = result["events"]
             st = result["stats"]
-            self.state["metrics"]["r1"] = {"approved_as_is": int(result["approved"]), "changed": st["changed"],
-                                           "lifted": st["lifted"], "lowered": st["lowered"],
+            self.state["metrics"]["r1"] = {"approved_as_is": int(result["approved"]), "auto_approved": int(bool(result.get("auto"))),
+                                           "changed": st["changed"], "lifted": st["lifted"], "lowered": st["lowered"],
                                            "ledger_changes": st["ledger_changes"]}
             self.state["review_log"].append({"review": "①", "at": self.clock(), "response": result["text"].strip(),
-                                             "applied": f"변경 {st['changed']}건, 올림 {st['lifted']}건, 내림 {st['lowered']}건"})
+                                             "applied": ("자동 승인(묻을 항목 없음)" if result.get("auto") else
+                                                         f"변경 {st['changed']}건, 올림 {st['lifted']}건, 내림 {st['lowered']}건")})
             self.log.write(kind="applied", review="R1", stats=self.state["metrics"]["r1"])
-            self.io.write("[적용 결과] " + ("자동 편성안 그대로 승인" if result["approved"] else "편성을 바꿔 승인"))
-            self.io.write(rv.render_table(self.state["events"]))
+            if not result.get("auto"):
+                self.io.write("[적용 결과] " + ("자동 편성안 그대로 승인" if result["approved"] else "편성을 바꿔 승인"))
+                self.io.write(rv.render_table(self.state["events"]))
             sel.write_csv(self.s.selection_path(self.week), self.state["events"], self.records)
         self.state["counts"] = self.counts()
         self.state["issue_type"] = "현황호" if not self.records else sel.issue_type(self.state["events"], self.cfg)

@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "11"
+config_version: "12"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -45,8 +45,8 @@ internal:
   core_max: 6                 # 핵심 최대 건수(v4.7 개편)
   core_mtc_min: 30            # 핵심 자격: MTC 연관성(적용 영역 + 대상) 최소 점수. 미달이면 게재 상한이 단신
   core_gap: 10                # 핵심 낙차 컷(9.5): 바로 앞 사건보다 이 점수 이상 떨어지는 첫 지점에서 핵심을 자른다(상한 없음)
-  core_min_count: 4           # 최소 핵심 건수. 80점 이상이 모자라면 핵심 자격(MTC 연관성 충족) 사건을 점수 순으로 채운다. 낙차 컷은 이 건수 뒤부터
-  core_alert_count: 8         # 핵심이 이 건수를 넘으면 검토 요청 ①에 '줄이려면 순위를 조정하세요'를 표시한다
+  core_min_count: 4           # 최소 핵심 건수. 80점 이상이 모자라면 경쟁사 사건을 먼저, 그다음 핵심 자격(MTC 연관성 충족) 사건을 정렬 순으로 채운다. 낙차 컷은 이 건수 뒤부터
+  competitor_fill_min_score: 0  # 최소 핵심 채우기에 쓰는 경쟁사 사건의 점수 하한(0 = 하한 없음). 제조 AI와 무관한 소식(게재 상한 단신: 산업 배경·MTC 연관성 미달 등)은 점수와 관계없이 쓰지 않는다
   competitor_core_min: 2      # 핵심 자격이 있는 경쟁사 사건을 핵심에 먼저 배정하는 최소 건수
   brief_min_score: 55
   ledger_lookback_issues: 12
@@ -81,6 +81,9 @@ internal:
     - {name: "Rapidus", aliases: ["ラピダス", "라피더스"]}
   verbatim_max_run: 30
   brief_max: 6                # 단신 최대 건수(v4.7 개편)
+  brief_background_max: 1     # 단신 중 산업 배경(적용 영역 10점) 사건 최대 건수
+  review1_ask: when_needed    # 검토 요청 ①: when_needed(보류 사건·중복 의심·경계 동점이 있을 때만 묻고 없으면 자동 승인) / always(매주 묻기)
+  rescore_check: true         # S5R 재채점 확인: 편성된 사건을 한 번 더 채점해 핵심↔단신 경계를 넘는 사건만 편집자에게 묻는다
   search_terms_max: 3         # 기사(핵심·단신)당 검색어 최대 개수. 근거 블록에 그대로 있는 원문 표기만 남긴다(9.7)
   same_subject_max: 2         # 핵심+단신에서 같은 주체 최대 건수
   watch_chars: 160            # 핵심 기사 'MTC AX Insight' 1~2문장

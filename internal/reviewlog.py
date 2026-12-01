@@ -35,3 +35,10 @@ class ReviewLog:
         t0 = datetime.fromisoformat(reqs[0]["ts"])
         t1 = datetime.fromisoformat(ans[-1]["ts"])
         return max(0.0, (t1 - t0).total_seconds())
+
+
+def append_jsonl(path, rec, clock=now_iso):
+    """한 줄 JSON을 덧붙인다(편성 수정 이력 log/selection-edits.jsonl)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": clock(), **rec}, ensure_ascii=False) + "\n")

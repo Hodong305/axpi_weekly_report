@@ -501,7 +501,7 @@ def _core_ids(evs):
 
 def test_selection_core_gap_cut_keys_and_upper_limit():
     assert "core3_min_score" not in CFG and CFG["core_max"] == 6 and CFG["brief_max"] == 6
-    assert (CFG["core_gap"], CFG["core_min_count"], CFG["core_alert_count"]) == (10, 4, 8)
+    assert (CFG["core_gap"], CFG["core_min_count"]) == (10, 4) and "core_alert_count" not in CFG
     evs = [mk("a", 95), mk("b", 92), mk("c", 90), mk("d", 89), mk("e", 88), mk("f", 87), mk("g", 70)]
     sel.select(evs, CFG)
     s = slots(evs)
@@ -555,19 +555,13 @@ def test_selection_core_same_subject_limit_inside_cut():
     assert _core_ids(evs) == ["a", "b", "d"] and slots(evs)["c"][0] == "out"      # 같은 주체 한도로 빠지면 4건보다 적을 수 있다
 
 
-def test_review1_alert_when_core_over_alert_count():
+def test_review1_has_no_core_alert_line():
     from internal import review as rv
     counts = {"pass_docs": 9, "events": 9, "candidates": 9, "core_eligible": 9}
     evs = [mk(f"e{i}", 95 - i) for i in range(9)]
-    sel.select(evs, dict(CFG, core_max=None))          # 상한을 끈 설정에서만 알림이 의미가 있다
-    assert "핵심이 9건입니다. 줄이려면 순위를 조정하세요" in rv.render_review1(WEEK, counts, evs, None, CFG)
-    evs = [mk(f"e{i}", 95 - i) for i in range(9)]
     sel.select(evs, CFG)
-    assert sum(e["slot"] == "core" for e in evs) == 6 and "줄이려면" not in rv.render_review1(WEEK, counts, evs, None, CFG)
-    evs = [mk(f"e{i}", 95 - i) for i in range(8)]
-    sel.select(evs, CFG)
-    assert "줄이려면 순위를 조정하세요" not in rv.render_review1(WEEK, counts, evs, None, CFG)
-    assert "줄이려면" not in rv.render_review1(WEEK, counts, evs)
+    out = rv.render_review1(WEEK, counts, evs, None, CFG)
+    assert sum(e["slot"] == "core" for e in evs) == 6 and "줄이려면" not in out       # core_alert_count는 core_max(6)보다 커서 없앴다
 
 
 def test_selection_brief_cap_and_background():
@@ -1265,7 +1259,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "11"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "12"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):

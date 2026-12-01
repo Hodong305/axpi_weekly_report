@@ -1,63 +1,103 @@
 """S5 자동 편성(설계서 9.5) → review/{issue_week}-selection.csv."""
 import csv
+from datetime import datetime
+
+from collector.competitors import find_company
+from collector.ref import KST
 
 from .common import add_flag, evidence_text, trunc
 from .events import _norm, ledger_label
 from .score import METRICS, detect_competitor  # noqa: F401  (detect_competitor는 이전 위치 호환)
 
 CSV_COLUMNS = ["rank", "slot", "event_id", "total", "placement_cap", "title_draft", "claim", "stage", "evidence",
-               "ledger", "flags", "note", "competitor"]
+               "ledger", "flags", "note", "competitor", "sources", "latest_published"]
+SELECT_FLAGS = ("동점", "경쟁사 채움")      # select가 매번 다시 붙이는 표시(다시 편성할 때 먼저 지운다)
 
 
 def _tie_key(ev):
-    """총점 → 경쟁사 사건 → MTC 연관성(적용 영역 + 대상) → 근거 수준 → 이번 주 변화(v4.7 개편)."""
+    """점수 비교 키: 총점 → MTC 연관성(적용 영역 + 대상) → 경쟁사 사건 → 근거 수준 → 이번 주 변화.
+    v4.7 개편(2026-12-01): 제조 AI 연관성이 먼저이고 경쟁사 여부는 그다음이다."""
     t = ev["score"]["tiers"]
-    return (ev["score"]["total"], 1 if ev.get("competitor") else 0, t["mtc_area"] + t["mtc_target"], t["evidence_level"], t["weekly_change"])
+    return (ev["score"]["total"], t["mtc_area"] + t["mtc_target"], 1 if ev.get("competitor") else 0, t["evidence_level"],
+            t["weekly_change"])
 
 
-def sort_candidates(events):
-    """총점 → 경쟁사 사건 → MTC 연관성 → 근거 수준 → 이번 주 변화 순(내림차순). 같으면 event_id 순으로 고정한다."""
-    return sorted(events, key=lambda e: tuple(-v for v in _tie_key(e)) + (e["event_id"],))
+def latest_published(ev, records):
+    """사건 자료 중 가장 늦은 발행 시각(KST ISO 문자열). 자료나 날짜가 없으면 빈 문자열(가장 오래된 것으로 본다)."""
+    best = ""
+    for d in ev.get("doc_ids") or []:
+        rec = (records or {}).get(d) or {}
+        if rec.get("published_at"):
+            v = datetime.fromisoformat(rec["published_at"]).astimezone(KST).isoformat()
+        elif rec.get("published_date"):
+            v = rec["published_date"] + "T00:00:00+09:00"
+        else:
+            continue
+        best = max(best, v)
+    return best
+
+
+def order_key(ev, records=None):
+    """편성 정렬 키(모두 내림차순): 점수 비교 키 → 근거 자료 수(여러 매체가 다룬 사건 먼저) → 최신 발행 먼저."""
+    return _tie_key(ev) + (len(ev.get("doc_ids") or []), latest_published(ev, records))
+
+
+def sort_candidates(events, records=None):
+    """order_key 내림차순. 모두 같으면 event_id 오름차순으로 고정한다(같은 입력이면 순서가 항상 같다)."""
+    return sorted(sorted(events, key=lambda e: e["event_id"]), key=lambda e: order_key(e, records), reverse=True)
+
+
+def subject_key(ev, cfg=None):
+    """같은 주체 판정 키(9.5). 주체가 별칭 묶음(경쟁사 목록 + checks.CO_ALIASES)의 이름·별칭과 맞으면 묶음의 대표 이름을 쓴다.
+    그래서 'SK hynix'와 'SK하이닉스', 'TSMC'와 '台積電'은 같은 주체다. 묶음에 없으면 기호·공백을 지운 주체, 주체가 없으면 경쟁사 이름."""
+    from .checks import alias_groups
+    groups = [{"name": g[0], "aliases": g[1:]} for g in alias_groups(cfg)]
+    subj = ev.get("subject") or ""
+    name = find_company(groups, subj) if subj.strip() else None
+    if name:
+        return "co:" + _norm(name)
+    if subj.strip():
+        return _norm(subj)
+    return ("co:" + _norm(ev["competitor"])) if ev.get("competitor") else ev["event_id"]
 
 
 def select(events, cfg, records=None):
-    """사건의 slot·rank·flags를 정한다(제자리 수정). 반환: 요약 dict. records는 경쟁사 판정에 대표 자료 발행처·제목을 쓰려고 받는다."""
+    """사건의 slot·rank·flags를 정한다(제자리 수정). 반환: 요약 dict. records는 경쟁사 판정(대표 자료 발행처·제목)과
+    정렬의 근거 자료 수·발행 시각에 쓴다."""
     core_min, brief_min = cfg["core_min_score"], cfg["brief_min_score"]
     comp_min = cfg.get("competitor_core_min", 2)
+    comp_floor = cfg.get("competitor_fill_min_score", 0) or 0
     core_gap, core_min_count = cfg.get("core_gap", 10), cfg.get("core_min_count", 2)
     core_max = cfg.get("core_max") or 99
+    bg_max = cfg.get("brief_background_max", 1)
     for ev in events:
         ev["competitor"] = detect_competitor(ev, records, cfg)
+        ev["flags"] = [f for f in ev.get("flags") or [] if f not in SELECT_FLAGS]
     for ev in events:
         if ev["status"] == "HOLD":
             ev["slot"], ev["rank"] = "hold", None
         elif ev["status"] == "EXCLUDE":
             ev["slot"], ev["rank"] = "out", None
-    cands = [e for e in events if e["status"] == "PASS" and e["score"]["total"] is not None]
-    for e in cands:
-        if e["score"]["total"] < brief_min:
-            e["slot"], e["rank"], e["note"] = "out", None, f"점수 미달({e['score']['total']}<{brief_min})"
-    cands = sort_candidates([e for e in cands if e["score"]["total"] >= brief_min])
+    passed = [e for e in events if e["status"] == "PASS" and e["score"]["total"] is not None]
+    cands = sort_candidates([e for e in passed if e["score"]["total"] >= brief_min], records)
 
-    # 핵심(v4.7): 게재 상한이 단신인 사건은 점수와 관계없이 뺀다. core_min 이상을 점수 낙차(core_gap)에서 자른다(상한 없음).
-    # 경쟁사 사건도 1단계 적합도·점수 판정을 통과한 제조 AX·AI 사건(PASS)만 여기에 온다. 설계·개발 사건은 경쟁사여도 우선하지 않는다.
-    # 컷 안에 경쟁사 사건이 competitor_core_min건보다 적으면 컷 아래 자격 경쟁사 사건을 점수 순으로 더한다.
-    # 같은 주체는 핵심+단신을 합쳐 same_subject_max건까지이며, 넘는 사건은 점수가 낮은 쪽부터 빠진다(점수순으로 훑으므로 자연히 낮은 쪽이 빠짐).
+    # 핵심(v4.7): 게재 상한이 단신인 사건은 점수와 관계없이 뺀다. core_min 이상을 점수 낙차(core_gap)에서 자른다.
+    # 경쟁사 사건도 1단계 적합도·점수 판정을 통과한 제조 AX·AI 사건(PASS)만 여기에 온다.
+    # 같은 주체는 핵심+단신을 합쳐 same_subject_max건까지이며(별칭은 한 주체로 센다), 넘는 사건은 점수가 낮은 쪽부터 빠진다.
     limit = cfg.get("same_subject_max") or 99
     count, subj_skipped = {}, set()
 
     def room(e):
-        k = _norm(e["subject"]) or e["event_id"]
-        if count.get(k, 0) >= limit:
+        if count.get(subject_key(e, cfg), 0) >= limit:
             subj_skipped.add(e["event_id"])
             return False
         return True
 
     def take(e):
-        k = _norm(e["subject"]) or e["event_id"]
+        k = subject_key(e, cfg)
         count[k] = count.get(k, 0) + 1
 
-    # 핵심 자격(v4.7 개편): 게재 상한이 단신이 아닌 사건(MTC 연관성 미달·산업 배경 등은 상한이 단신). 점수 순.
+    # 핵심 자격(v4.7 개편): 게재 상한이 단신이 아닌 사건(MTC 연관성 미달·산업 배경 등은 상한이 단신). 정렬 순.
     eligible = [e for e in cands if e["cap"] != "brief"]
     pool = [e for e in eligible if e["score"]["total"] >= core_min]
     # 낙차 컷: 바로 앞 사건보다 core_gap점 이상 낮아지는 첫 지점에서 자른다. 앞의 core_min_count건(4)은 낙차와 관계없이 핵심이고,
@@ -72,14 +112,27 @@ def select(events, cfg, records=None):
         if len(core) < core_max and room(e):
             core.append(e)
             take(e)
-    # 최소 채우기: core_min_score 이상이 core_min_count건보다 적으면, 핵심 자격이 있는 나머지(brief_min 이상)를 점수 순으로 더한다.
+    # 최소 채우기(2026-12-01 개편): core_min_score 이상이 core_min_count건보다 적으면
+    # ① 경쟁사 사건을 먼저 채운다. 점수 하한은 competitor_fill_min_score(기본 0, 사실상 없음)이고, 제조 AI와 무관한 소식이
+    #    들어오지 않도록 PASS이면서 게재 상한이 단신이 아닌 사건(적용 영역이 팹 운영 직접·인접)만 쓴다.
+    # ② 그래도 모자라면 핵심 자격이 있는 나머지(brief_min 이상)를 정렬 순으로 더한다.
+    need = min(core_min_count, core_max)
+    comp_fill = sort_candidates([e for e in passed if e["competitor"] and e["cap"] != "brief"
+                                 and e["score"]["total"] >= comp_floor], records)
+    for e in comp_fill:
+        if len(core) >= need:
+            break
+        if e not in core and room(e):
+            core.append(e)
+            take(e)
+            add_flag(e, "경쟁사 채움")
     for e in eligible:
-        if len(core) >= min(core_min_count, core_max):
+        if len(core) >= need:
             break
         if e not in core and e["score"]["total"] < core_min and room(e):
             core.append(e)
             take(e)
-    # 경쟁사 최소: 핵심 밖의 자격 경쟁사 사건(core_min 이상)을 점수 순으로 더해 competitor_core_min건을 채운다.
+    # 경쟁사 최소: 핵심 밖의 자격 경쟁사 사건(core_min 이상)을 정렬 순으로 더해 competitor_core_min건을 채운다.
     # 핵심이 core_max건으로 차 있으면 가장 낮은 비경쟁사 사건과 바꾼다.
     for e in pool:
         if sum(1 for c in core if c["competitor"]) >= comp_min:
@@ -91,12 +144,11 @@ def select(events, cfg, records=None):
             if out_e is None:
                 break
             core.remove(out_e)
-            k = _norm(out_e["subject"]) or out_e["event_id"]
-            count[k] -= 1
+            count[subject_key(out_e, cfg)] -= 1
         core.append(e)
         take(e)
-    core = [e for e in eligible if e in core]      # 핵심 안의 순서는 점수 순(같으면 경쟁사 먼저)
-    # 단신: 남은 brief_min 이상 중 최대 brief_max건. 점수가 같으면 경쟁사 사건이 먼저(정렬 기준). 산업 배경은 최대 1건.
+    core = sort_candidates(core, records)      # 핵심 안의 순서도 편성 정렬 키 순
+    # 단신: 남은 brief_min 이상 중 최대 brief_max건, 정렬 순. 산업 배경은 최대 brief_background_max건(기본 1).
     max_brief = cfg["brief_max"]
     brief, background, bg_skipped = [], 0, set()
     for e in cands:
@@ -107,28 +159,78 @@ def select(events, cfg, records=None):
         if not room(e):
             continue
         if e["score"]["tiers"]["mtc_area"] == 10:
-            if background >= 1:
-                bg_skipped.add(e["event_id"])      # 산업 배경 1건 한도에 걸려 건너뜀
+            if background >= bg_max:
+                bg_skipped.add(e["event_id"])      # 산업 배경 한도에 걸려 건너뜀
                 continue
             background += 1
         brief.append(e)
         take(e)
     chosen = core + brief
-    for e in cands:
-        if e not in chosen:
-            e["slot"], e["rank"] = "out", None
+    for e in passed:
+        if e in chosen:
+            continue
+        e["slot"], e["rank"] = "out", None
+        if e["score"]["total"] < brief_min:
+            e["note"] = f"점수 미달({e['score']['total']}<{brief_min})"
+        else:
             e["note"] = ("같은 주체 한도" if e["event_id"] in subj_skipped else
-                         "편성 한도 초과(산업 배경은 1건)" if e["event_id"] in bg_skipped else "편성 한도 초과")
+                         f"편성 한도 초과(산업 배경은 {bg_max}건)" if e["event_id"] in bg_skipped else "편성 한도 초과")
     for i, e in enumerate(core, 1):
         e["slot"], e["rank"] = "core", i
     for i, e in enumerate(brief, len(core) + 1):
         e["slot"], e["rank"] = "brief", i
-    # 동점: 비교 키가 모두 같은 사건이 편성 대상에 있으면 표시한다(편집자가 MTC 과제와의 연관성으로 정한다).
-    for e in cands:
-        same = [o for o in cands if _tie_key(o) == _tie_key(e)]
+    # 동점: 정렬 키(근거 자료 수·발행 시각까지)가 모두 같아 event_id로 순서가 정해진 사건. 편성 대상에 있으면 표시한다.
+    for e in passed:
+        same = [o for o in passed if order_key(o, records) == order_key(e, records)]
         if len(same) > 1 and any(o in chosen for o in same):
             add_flag(e, "동점")
     return {"candidates": len(chosen), "core": len(core), "brief": len(brief)}
+
+
+def boundary_ties(events, records=None):
+    """편성 경계에 걸린 동점 묶음: 정렬 키가 모두 같은데 지면(핵심·단신·제외)이 갈린 사건들. 반환: [[사건, …], …]"""
+    passed = [e for e in events if e["status"] == "PASS" and e.get("score") and e["score"]["total"] is not None]
+    groups = {}
+    for e in passed:
+        groups.setdefault(order_key(e, records), []).append(e)
+    return [sorted(g, key=lambda e: e["event_id"]) for g in groups.values()
+            if len(g) > 1 and len({e["slot"] for e in g}) > 1 and any(e["slot"] in ("core", "brief") for e in g)]
+
+
+def rerank(events, records=None):
+    """편집자가 지면을 정한 뒤 번호를 다시 매긴다: 핵심 → 단신, 각각 편성 정렬 키 순."""
+    core = sort_candidates([e for e in events if e["slot"] == "core"], records)
+    brief = sort_candidates([e for e in events if e["slot"] == "brief"], records)
+    for i, e in enumerate(core + brief, 1):
+        e["rank"] = i
+    for e in events:
+        if e["slot"] not in ("core", "brief"):
+            e["rank"] = None
+
+
+def rescore_crossings(events, alts, cfg, records=None):
+    """확인 채점 결과(alts: {event_id: 사본 | None})로 사건마다 편성을 다시 돌려 지면이 어떻게 되는지 본다.
+    다른 사건은 1차 점수 그대로 두고 그 사건만 바꾼다. 반환: 사건별 비교 항목 목록(crossed = 핵심↔단신 경계를 넘음)."""
+    import copy
+    items = []
+    for ev in [e for e in events if e["event_id"] in alts]:
+        alt = alts[ev["event_id"]]
+        sc = ev["score"]
+        item = {"event_id": ev["event_id"], "slot": ev["slot"], "total": sc["total"], "tiers": dict(sc["tiers"]),
+                "reasons": dict(sc.get("tier_reasons") or {}), "cap": ev["cap"]}
+        if alt is None:
+            items.append(dict(item, alt_status="FAILED", alt_slot=None, alt_total=None, alt_tiers={}, alt_reasons={},
+                              alt_cap=None, alt_cap_reasons=[], crossed=False))
+            continue
+        trial = copy.deepcopy(events)
+        trial = [copy.deepcopy(alt) if e["event_id"] == ev["event_id"] else e for e in trial]
+        select(trial, cfg, records)
+        alt_slot = next(e["slot"] for e in trial if e["event_id"] == ev["event_id"])
+        asc = alt.get("score") or {}
+        items.append(dict(item, alt_status=alt["status"], alt_slot=alt_slot, alt_total=asc.get("total"),
+                          alt_tiers=dict(asc.get("tiers") or {}), alt_reasons=dict(asc.get("tier_reasons") or {}),
+                          alt_cap=alt["cap"], alt_cap_reasons=list(alt.get("cap_reasons") or []), crossed={ev["slot"], alt_slot} == {"core", "brief"}))
+    return items
 
 
 def core_eligible(events, cfg):
@@ -177,7 +279,8 @@ def write_csv(path, events, records):
                         "placement_cap": e["cap"] or "", "title_draft": e["title_draft"],
                         "claim": sc["claim"] if sc else "", "stage": sc["maturity"] if sc else "",
                         "evidence": evidence_excerpt(e, records), "ledger": ledger_label(e) if e["kind"] == "event" else "NEW",
-                        "flags": ";".join(e["flags"]), "note": e["note"], "competitor": e.get("competitor") or ""})
+                        "flags": ";".join(e["flags"]), "note": e["note"], "competitor": e.get("competitor") or "",
+                        "sources": len(e.get("doc_ids") or []), "latest_published": latest_published(e, records)[:10]})
 
 
 TOPIC_ORDER = ["T1_CHIPMAKER", "T2_EQUIPMENT", "T3_SOLUTION", "T4_PHYSICAL_AI", "B"]

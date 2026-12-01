@@ -66,21 +66,34 @@ def _waiting_line(events):
     return "  ".join(parts) if parts else "(없음)"
 
 
-def core_alert(events, cfg):
-    """핵심이 core_alert_count건을 넘으면 알림 문구, 아니면 None(9.5)."""
-    n = sum(1 for e in events if e["slot"] == "core")
-    if cfg and n > cfg.get("core_alert_count", 8):
-        return f"핵심이 {n}건입니다. 줄이려면 순위를 조정하세요"
-    return None
+def review1_reasons(events, records=None):
+    """검토 요청 ①을 사람에게 물어야 하는 이유(9.2, 2026-12-01 '필요할 때만 묻기'). 비어 있으면 자동 승인한다.
+    ① 보류 사건: 총점이 없어(근거 미확인·출처 충돌·자동 판정 실패) 사람이 원문을 보고 올릴지 정해야 한다.
+    ② 중복 의심: 편성된 사건의 대장 판정이 불확실하다(NEW인지 중복인지).
+    ③ 경계 동점: 정렬 키(근거 자료 수·발행 시각까지)가 모두 같아 사건 번호로 순서가 정해졌는데 지면이 갈렸다."""
+    from .select import boundary_ties
+    rows, holds, _ = display_lists(events)
+    num = {e["event_id"]: str(i) for i, e in enumerate(rows, 1)}
+    num.update({e["event_id"]: f"H{i}" for i, e in enumerate(holds, 1)})
+    out = []
+    if holds:
+        out.append(f"보류 사건 {len(holds)}건(" + ", ".join(f"H{i} {e['note'] or '판단 보류'}" for i, e in enumerate(holds, 1))
+                   + ") — 원문을 확인해 올릴지 정하세요")
+    dup = [e for e in rows if "중복 의심" in e["flags"]]
+    if dup:
+        out.append("중복 의심 " + ", ".join(f"{num[e['event_id']]}번" for e in dup) + " — NEW인지 중복인지 정하세요")
+    for g in boundary_ties(events, records):
+        names = ", ".join(num.get(e["event_id"], "X") + f"({SLOT_KO[e['slot']]})" for e in g)
+        out.append(f"경계 동점 {names} — 점수·근거 자료 수·발행 시각이 모두 같아 사건 번호로 갈렸습니다")
+    return out
 
 
-def render_review1(issue_week, counts, events, notice=None, cfg=None):
-    """counts: pass_docs, events, candidates, core_eligible"""
-    alert = core_alert(events, cfg)
+def render_review1(issue_week, counts, events, notice=None, cfg=None, reasons=None):
+    """counts: pass_docs, events, candidates, core_eligible. reasons: 사람에게 묻는 이유(review1_reasons)"""
     return "\n".join([
         f"{BAR} 검토 요청 ① 선정 · {issue_week} {BAR}",
         *([notice] if notice else []),
-        *([alert] if alert else []),
+        *(["[확인할 점]"] + [f" · {r}" for r in reasons] if reasons else []),
         f"통과 문서 {counts['pass_docs']}건 → 사건 {counts['events']}건 → 게재 후보 {counts['candidates']}건"
         f"(핵심 자격 {counts['core_eligible']}건)",
         "",
@@ -93,7 +106,73 @@ def render_review1(issue_week, counts, events, notice=None, cfg=None):
         " 2) 바꿔서 승인 — 예: 2) 3=핵심, 4=빼기, 1↔2, H1=단신",
         " 3) 중복 의심 판정 — 예: 3) 3=NEW   또는   3) 3=중복",
         " (2)와 3)은 함께 써도 된다 — 예: 2) 4=빼기 / 3) 3=NEW)",
+        " 바꾼 이유는 끝에 #을 붙여 남길 수 있다(수정 이력) — 예: 2) 1↔3 #경쟁사 소식 우선",
         "응답:"])
+
+
+def render_auto_approved(issue_week, counts, events, notice=None):
+    """검토 요청 ①을 묻지 않고 자동 승인했을 때 보여 주는 편성표(9.2)."""
+    return "\n".join([
+        f"{BAR} 검토 요청 ① 선정 · {issue_week} — 자동 승인 {BAR}",
+        *([notice] if notice else []),
+        "보류 사건·중복 의심·경계 동점이 없어 자동 편성안을 그대로 승인했습니다.",
+        f"통과 문서 {counts['pass_docs']}건 → 사건 {counts['events']}건 → 게재 후보 {counts['candidates']}건"
+        f"(핵심 자격 {counts['core_eligible']}건)",
+        "",
+        "[자동 편성안]",
+        render_table(events),
+        "[제외] " + _waiting_line(events)])
+
+
+def split_reason(text):
+    """응답 끝의 '#이유'를 떼어 낸다. 반환: (응답 본문, 이유 또는 "")."""
+    t = text or ""
+    if "#" not in t:
+        return t, ""
+    body, _, reason = t.partition("#")
+    return body.rstrip(), " ".join(reason.split()).lstrip("#").strip()
+
+
+# 확인 채점(재채점) 경계 확인 --------------------------------------------------
+
+def _tiers_line(tiers):
+    from .score import METRICS
+    short = {"mtc_area": "적용 영역", "mtc_target": "대상", "evidence_level": "근거", "specificity": "구체성",
+             "weekly_change": "변화"}
+    return " · ".join(f"{short[m]} {tiers.get(m, '-')}" for m in METRICS)
+
+
+def render_rescore(item, ev, label):
+    """재채점 결과가 핵심·단신 경계를 넘을 때 편집자에게 묻는 요청. 핵심 요약(주체·대표 주장·사실·MTC 영향)과 두 점수를 함께 보인다."""
+    from .score import METRICS, METRIC_LABEL
+    sc = ev.get("score") or {}
+    head = f"{BAR} 재채점 확인 {BAR} {label} · 자동 편성 {SLOT_KO[item['slot']]} → 다시 채점하면 {SLOT_KO[item['alt_slot']]}"
+    who = ev.get("subject") or "-"
+    lines = [head, f"제목: {ev['title_draft']}",
+             f"주체: {who}" + (f" [경쟁사 {ev['competitor']}]" if ev.get("competitor") else "")
+             + f" · 분야 {(ev.get('primary_topic') or '')[:2]} · 대장 {ledger_display(ev)} · 자료 {len(ev.get('doc_ids') or [])}건"]
+    if sc.get("claim"):
+        lines.append(f"대표 주장: {sc['claim']}")
+    for f in (sc.get("fact") or [])[:3]:
+        lines.append(f"  · {f}")
+    if sc.get("mtc_impact"):
+        lines.append(f"MTC 영향: {sc['mtc_impact']}")
+    lines.append(f"점수: 1차 {item['total']} ({_tiers_line(item['tiers'])})")
+    lines.append(f"      재채점 {item['alt_total']} ({_tiers_line(item['alt_tiers'])})")
+    for m in METRICS:
+        a, b = item["tiers"].get(m), item["alt_tiers"].get(m)
+        if a != b:
+            lines.append(f"  {METRIC_LABEL[m]} {a}→{b}: 1차 '{_fmt_tail(item['reasons'].get(m), 60)}'"
+                         f" / 재채점 '{_fmt_tail(item['alt_reasons'].get(m), 60)}'")
+    if item.get("alt_cap") != item.get("cap"):
+        cap = {"core": "핵심 가능", "brief": "단신까지"}
+        why = " · ".join(item.get("alt_cap_reasons") or [])
+        lines.append(f"게재 상한: 1차 {cap.get(item['cap'], item['cap'])} → 재채점 {cap.get(item['alt_cap'], item['alt_cap'])}"
+                     + (f"({why})" if why else ""))
+    mark = {item["slot"]: " (자동 편성)"}
+    lines += [f" 1) 핵심{mark.get('core', '')}   2) 단신{mark.get('brief', '')}   (이유는 끝에 #, 예: 2 #근거가 매체 보도뿐)",
+              "응답:"]
+    return "\n".join(lines)
 
 
 _REF = r"(?:\d+|[HhXx]\d+)"
@@ -103,8 +182,9 @@ _LEDGER_RE = re.compile(r"^(\d+)\s*=\s*(NEW|중복)$", re.I)
 
 
 def parse_review1(text):
-    """반환: {"approve": bool, "ops": [("set", ref, 값) | ("swap", a, b) | ("ledger", 번호, "NEW"|"중복")]}"""
-    t = (text or "").strip()
+    """반환: {"approve": bool, "ops": [("set", ref, 값) | ("swap", a, b) | ("ledger", 번호, "NEW"|"중복")]}.
+    끝의 '#이유'는 수정 이력용이라 해석에서 뺀다(split_reason)."""
+    t = split_reason(text)[0].strip()
     if not t:
         raise ReviewError("응답이 비어 있습니다. 1, 2) …, 3) … 중 하나로 답하세요.")
     if re.fullmatch(r"1\s*\)?", t):
@@ -149,7 +229,7 @@ def render_cap_check(label, reason):
 
 
 def parse_choice(text, n=2):
-    t = (text or "").strip()
+    t = split_reason(text)[0].strip()
     if re.fullmatch(rf"[1-{n}]\s*\)?", t):
         return int(t[0])
     raise ReviewError(f"해석할 수 없는 응답입니다: '{t[:30]}' — 1 또는 {n}로 답하세요.")

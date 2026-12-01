@@ -156,9 +156,11 @@ def comp(ev, subject="SK하이닉스"):
 
 
 def test_config_v9_keys():
-    assert settings_mod.load().config["config_version"] == "11"
-    assert (CFG["core_gap"], CFG["core_min_count"], CFG["core_alert_count"], CFG["competitor_core_min"], CFG["brief_max"],
-            CFG["search_terms_max"], CFG["issue_body_max"]) == (10, 4, 8, 2, 6, 3, 11000)
+    assert settings_mod.load().config["config_version"] == "12"
+    assert (CFG["core_gap"], CFG["core_min_count"], CFG["competitor_core_min"], CFG["brief_max"],
+            CFG["search_terms_max"], CFG["issue_body_max"]) == (10, 4, 2, 6, 3, 11000)
+    assert (CFG["competitor_fill_min_score"], CFG["brief_background_max"], CFG["review1_ask"], CFG["rescore_check"]) == (
+        0, 1, "when_needed", True) and "core_alert_count" not in CFG
     assert (CFG["core_max"], CFG["core_mtc_min"], CFG["core_min_score"], CFG["brief_min_score"], CFG["more_max"]) == (6, 30, 80, 55, 8)
     assert "core3_min_score" not in CFG and {c["name"] for c in CFG["competitors"]} == {c["name"] for c in COMPANIES}
 
@@ -239,7 +241,8 @@ def test_csv_competitor_column_and_review_mark(tmp_path):
     path = tmp_path / "sel.csv"
     sel.write_csv(path, evs, recs)
     rows = {r["event_id"]: r for r in csv.DictReader(open(path, encoding="utf-8"))}
-    assert sel.CSV_COLUMNS[-1] == "competitor" and rows["a"]["competitor"] == "" and rows["b"]["competitor"] == "SK hynix"
+    assert sel.CSV_COLUMNS[-3:] == ["competitor", "sources", "latest_published"] and rows["b"]["sources"] == "1"
+    assert rows["a"]["competitor"] == "" and rows["b"]["competitor"] == "SK hynix"
     lines = {l.split()[0]: l for l in rv.render_table(evs).splitlines()[1:]}
     assert sum("[경쟁사]" in l for l in lines.values()) == 1
 
