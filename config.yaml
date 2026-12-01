@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "12"
+config_version: "13"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -84,6 +84,9 @@ internal:
   brief_background_max: 1     # 단신 중 산업 배경(적용 영역 10점) 사건 최대 건수
   review1_ask: when_needed    # 검토 요청 ①: when_needed(보류 사건·중복 의심·경계 동점이 있을 때만 묻고 없으면 자동 승인) / always(매주 묻기)
   rescore_check: true         # S5R 재채점 확인: 편성된 사건을 한 번 더 채점해 핵심↔단신 경계를 넘는 사건만 편집자에게 묻는다
+  review1_ask_stage1_hold: true  # 1단계 '분야 판정 불가' 보류 자료도 검토 요청 ①을 부를지. 사외 프로필(config.external.yaml)은 false
+  auto_fix_format: false      # S2·S4 모델 응답의 형식 자동 정정(입력 ID로 되돌리기, 없는 근거 ID 지우기, 숫자 표기). 사외 프로필은 true
+  edit_log_dir: ""            # 편성 수정 이력 폴더(빈칸 = log/). 상대 경로는 data_root 기준
   search_terms_max: 3         # 기사(핵심·단신)당 검색어 최대 개수. 근거 블록에 그대로 있는 원문 표기만 남긴다(9.7)
   same_subject_max: 2         # 핵심+단신에서 같은 주체 최대 건수
   watch_chars: 160            # 핵심 기사 'MTC AX Insight' 1~2문장

@@ -11,6 +11,8 @@ def build_parser():
     p = argparse.ArgumentParser(prog="python -m internal", description="사내 소식지 파이프라인(설계서 v4.6 9장)")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--data-root", default=argparse.SUPPRESS, help="review/·ledger/·out_internal/·log/ 를 둘 폴더(기본: 저장소 루트)")
+    common.add_argument("--profile", choices=sorted(settings_mod.PROFILES), default=argparse.SUPPRESS,
+                        help="실행 프로필. external = 사외 전체 진행(config.external.yaml을 덮어씀). 생략하면 사내 기본")
     p.add_argument("--data-root", default=None, help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", parents=[common], help="패키지를 반입해 처음부터 진행")
@@ -31,7 +33,7 @@ def build_parser():
 
 def main(argv=None, judge=None, io=None):
     args = build_parser().parse_args(argv)
-    s = settings_mod.load(data_root=args.data_root)
+    s = settings_mod.load(data_root=args.data_root, profile=getattr(args, "profile", None))
     if args.cmd == "status":
         rows = Pipeline(s, None, io or ConsoleIO()).statuses()
         rows = [r for r in rows if not args.issue_week or r[0] == args.issue_week]

@@ -186,6 +186,7 @@ class Judge:
         self.cache = None
         self.calls = []    # (step, 시도 번호, 성공 여부) 기록
         self.cached_model = None
+        self.last_fixes = []   # 직전 ask에서 형식 자동 정정(fix)이 고친 내용
 
     @property
     def served_model(self):
@@ -231,9 +232,12 @@ class Judge:
         self.cache.put(key, text, self.served_model)
         return text
 
-    def ask(self, step, user, schema, validate=None):
-        """validate(obj) -> 오류 문자열 목록(비어 있으면 통과). 통과한 객체를 반환한다."""
+    def ask(self, step, user, schema, validate=None, fix=None):
+        """validate(obj) -> 오류 문자열 목록(비어 있으면 통과). 통과한 객체를 반환한다.
+        fix(obj) -> (obj, 고친 내용 목록): 형식 자동 정정(설정 auto_fix_format). 스키마·검증 전에 근거를 새로 만들지 않는
+        범위에서만 고친다(입력 ID로 되돌리기, 없는 근거 ID 지우기, 숫자 표기 맞추기). 고친 내용은 self.last_fixes에 남는다."""
         errors = []
+        self.last_fixes = []
         validator = jsonschema.Draft202012Validator(schema)
         for attempt in range(1, self.max_attempts + 1):
             msg = user if not errors else (
@@ -241,6 +245,9 @@ class Judge:
             messages = [{"role": "system", "content": self.system_prompt(step)}, {"role": "user", "content": msg}]
             try:
                 obj = extract_json(self._respond(step, messages, schema))
+                if fix is not None:
+                    obj, notes = fix(obj)
+                    self.last_fixes = list(notes)
                 errs = [f"스키마 {'/'.join(map(str, e.absolute_path))}: {e.message[:120]}"
                         for e in validator.iter_errors(obj)]
                 if not errs and validate:

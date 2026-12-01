@@ -3,7 +3,7 @@ import csv
 
 AGENTS = ["claude", "gpt", "gemini", "script", "manual"]
 
-COLUMNS = (["issue_week", "issue_type", "config_version", "collected", "intake_complete", "intake_partial", "intake_drop",
+COLUMNS = (["issue_week", "issue_type", "profile", "config_version", "collected", "intake_complete", "intake_partial", "intake_drop",
             "intake_paywall", "resurvey_run", "manual_attempts", "pass_docs", "events", "published", "core", "brief",
             "core_eligible", "r1_approved_as_is", "r1_auto_approved", "rescore_checked", "rescore_crossed", "r1_changed", "r1_change_ratio", "r1_lifted", "r1_lowered",
             "r1_ledger_changes", "r1_invalid_responses", "r2_A_custom", "r2_B_custom", "r2_B_revisions", "r2_d_changed",
@@ -31,7 +31,8 @@ def build_row(state, doc, log, config_version):
     t1, t2, t3 = log.elapsed("R1"), log.elapsed("R2"), log.elapsed("R3")
     invalid = sum(1 for r in log.read() if r["kind"] == "response" and r.get("valid") is False and r.get("review", "").startswith("R1"))
     manual = sum(1 for r in doc["records"] for a in r["attempts"] if a["agent"] == "manual")
-    row = {"issue_week": state["issue_week"], "issue_type": state["issue_type"], "config_version": config_version,
+    row = {"issue_week": state["issue_week"], "issue_type": state["issue_type"], "profile": state.get("profile") or "internal",
+           "config_version": config_version,
            "collected": s["records"], "intake_complete": s["complete"], "intake_partial": s["partial"],
            "intake_drop": s["drop"], "intake_paywall": s["paywall"], "resurvey_run": int("resurvey" in doc),
            "manual_attempts": manual, "pass_docs": state["counts"]["pass_docs"], "events": state["counts"]["events"],

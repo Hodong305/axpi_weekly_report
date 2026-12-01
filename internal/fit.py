@@ -66,18 +66,50 @@ def _validator(rec, allowed_blocks, records, stage2=False):
     return validate
 
 
+def autofix(rec, allowed_blocks, stage2=False):
+    """형식 자동 정정(9.3, 설정 auto_fix_format). 판정 내용(fit 값·사유)은 건드리지 않고 형식만 고친다."""
+    ids = {f"{rec['doc_id']}/{b}" for b in allowed_blocks}
+
+    def fix(obj):
+        notes = []
+        if not isinstance(obj, dict):
+            return obj, notes
+        if "doc_id" in obj and obj.get("doc_id") != rec["doc_id"]:
+            obj["doc_id"] = rec["doc_id"]
+            notes.append("doc_id를 입력 값으로")
+        _normalize(obj)
+        ev = obj.get("evidence_ids")
+        if isinstance(ev, list):
+            keep = [e for e in ev if e in ids]
+            if len(keep) != len(ev):
+                notes.append(f"제공되지 않은 근거 ID {len(ev) - len(keep)}개 지움")
+                obj["evidence_ids"] = keep
+            f = obj.get("fit")
+            if isinstance(f, dict) and f and all(v == "U" for v in f.values()) and obj["evidence_ids"]:
+                obj["evidence_ids"] = []
+                notes.append("모두 U라 근거 ID 비움")
+        code = obj.get("exclusion_code", None)
+        if "exclusion_code" in obj and code is not None and (code not in EXCLUSION_CODES or (not stage2 and code in STAGE2_ONLY_CODES)):
+            obj["exclusion_code"] = None
+            notes.append(f"쓸 수 없는 제외 코드 {code!r} 비움")
+        return obj, notes
+    return fix
+
+
 def stage1_request(judge, rec):
     return ("s2_fit", judge.source(rec, set(rec["body"]["lead_ids"])), FIT_SCHEMA)
 
 
-def classify_doc(judge, rec, records):
-    """한 문서를 판정해 결과를 {stage1, stage2, decision, flags, ...}로 반환한다."""
+def classify_doc(judge, rec, records, auto_fix=False):
+    """한 문서를 판정해 결과를 {stage1, stage2, decision, flags, ...}로 반환한다. auto_fix: 형식 자동 정정."""
     out = {"doc_id": rec["doc_id"], "stage1": None, "stage2": None, "decision": None, "flags": [],
            "exclusion_code": None, "route": None}
     lead = rec["body"]["lead_ids"]
     user = judge.source(rec, set(lead))
     try:
-        s1 = judge.ask("s2_fit", user, FIT_SCHEMA, _validator(rec, lead, records))
+        s1 = judge.ask("s2_fit", user, FIT_SCHEMA, _validator(rec, lead, records), autofix(rec, lead) if auto_fix else None)
+        if judge.last_fixes:
+            out["flags"].append("형식 자동 정정")
     except AutoJudgeFailed:
         out.update(decision="HOLD", flags=["자동 판정 실패"], note="자동 판정 실패")
         return out
@@ -89,7 +121,10 @@ def classify_doc(judge, rec, records):
         return out
     all_ids = [b["id"] for b in rec["body"]["blocks"]]
     try:
-        s2 = judge.ask("s2_reclassify", judge.source(rec), FIT_SCHEMA, _validator(rec, all_ids, records, stage2=True))
+        s2 = judge.ask("s2_reclassify", judge.source(rec), FIT_SCHEMA, _validator(rec, all_ids, records, stage2=True),
+                       autofix(rec, all_ids, stage2=True) if auto_fix else None)
+        if judge.last_fixes and "형식 자동 정정" not in out["flags"]:
+            out["flags"].append("형식 자동 정정")
     except AutoJudgeFailed:
         out.update(decision="HOLD", flags=["자동 판정 실패"], note="자동 판정 실패")
         return out
@@ -105,17 +140,18 @@ def classify_doc(judge, rec, records):
     return out
 
 
-def run_fit(judge, records):
+def run_fit(judge, records, auto_fix=False):
     if judge.batching:      # 파일 모드: 1단계 요청을 모두 내보내고, 답이 오면 재분류 요청도 한꺼번에 내보낸다
         recs = [records[d] for d in sorted(records)]
         judge.prefetch([stage1_request(judge, r) for r in recs])
         need = []
         for r in recs:
             try:
-                s1 = judge.ask("s2_fit", stage1_request(judge, r)[1], FIT_SCHEMA, _validator(r, r["body"]["lead_ids"], records))
+                s1 = judge.ask("s2_fit", stage1_request(judge, r)[1], FIT_SCHEMA, _validator(r, r["body"]["lead_ids"], records),
+                               autofix(r, r["body"]["lead_ids"]) if auto_fix else None)
             except AutoJudgeFailed:
                 continue
             if decide_stage1(_normalize(s1)) != "ADVANCE":
                 need.append(("s2_reclassify", judge.source(r), FIT_SCHEMA))
         judge.prefetch(need)
-    return {doc_id: classify_doc(judge, rec, records) for doc_id, rec in sorted(records.items())}
+    return {doc_id: classify_doc(judge, rec, records, auto_fix) for doc_id, rec in sorted(records.items())}

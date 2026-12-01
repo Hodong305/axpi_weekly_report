@@ -97,6 +97,8 @@ python -m internal status                          # 진행 상태
 - `newsletter.eml`: 소식지를 메일 본문으로 바로 보낼 때의 초안. 메일 프로그램으로 열어 받는 사람을 넣고 보냅니다
 - `newsletter.txt`: 텍스트본
 
+**사외에서 전체 진행**(결과물만 사내로 반입)하려면 `--profile external`을 붙입니다(`run`·`resume` 모두). `config.external.yaml`이 덮어써져 1단계 '분야 판정 불가' 보류는 묻지 않고, 모델 응답의 형식 오류는 코드가 고칩니다. 사내 기본 실행은 바뀌지 않습니다(설계서 9.12).
+
 사내 모델 없이 사람·에이전트가 모델 역할을 하려면 `--llm-backend file`을 씁니다. 요청은 `review/{주차}-llm/NNNN-단계.request.json`에 쓰이고, 같은 번호의 `.response.json`을 쓰면 `resume --llm-backend file`로 이어 갑니다(종료 코드 3).
 
 ## 4. 소식지 디자인
@@ -124,6 +126,7 @@ python tools/render_sample.py --themes S6 B6                                    
 | `internal/` | 사내 파이프라인 S1~S8, 렌더러(`render.py`), 템플릿(`templates/`) |
 | `prompts/` | 탐색 프롬프트(`discovery.md`), 사내 운영·단계 프롬프트(`internal-*.md`) |
 | `config.yaml`, `sources.yaml`, `queries.yaml`, `glossary.yaml` | 설정, 발행처, 검색어·경쟁사 목록, 용어 풀이 |
+| `config.external.yaml` | 사외 전체 진행 프로필(`--profile external`일 때만 `config.yaml` 위에 덮어씀) |
 | `schema/` | 사외 수집 결과 JSON 스키마 |
 | `tools/` | 통합 프롬프트, 미리 보기, 견본 렌더, 수집 결과 비교 등 보조 도구 |
 | `tests/` | 오프라인 시험(`python -m pytest -q`) |

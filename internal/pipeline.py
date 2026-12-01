@@ -98,7 +98,7 @@ class Pipeline:
         self.attach_cache()
         if restart and path.exists():
             self.log.write(kind="restart", review="-")
-        self.state = {"version": 1, "issue_week": week, "package_dir": str(pkg.directory), "stage": "S1",
+        self.state = {"version": 1, "issue_week": week, "profile": self.s.profile, "package_dir": str(pkg.directory), "stage": "S1",
                       "created_at": self.clock(), "updated_at": self.clock(), "issue_type": None, "fit": {}, "events": [],
                       "counts": {"pass_docs": 0, "events": 0, "candidates": 0, "core_eligible": 0}, "warnings": [],
                       "failed_gen": [], "metrics": {}, "review_log": [], "intake_warnings": pkg.warnings,
@@ -116,6 +116,11 @@ class Pipeline:
             return 1
         self.state = json.loads(path.read_text(encoding="utf-8"))
         self.week = week
+        if (self.state.get("profile") or None) != self.s.profile:
+            started = self.state.get("profile")
+            self.io.write(f"{week}은(는) " + (f"`--profile {started}`로" if started else "사내 기본 설정(프로필 없음)으로")
+                          + " 시작했습니다. resume에도 같은 프로필을 쓰세요" + (f": `--profile {started}`" if started else "(--profile 빼기)") + ".")
+            return 1
         if self.state["stage"] == "DONE":
             self.io.write(f"{week}은(는) 이미 발송본 생성까지 끝났습니다.")
             return 0
@@ -227,7 +232,7 @@ class Pipeline:
             self.goto("S3")
             return
         self.step_header("S2")
-        self.state["fit"] = fit_mod.run_fit(self.judge, self.records)
+        self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
         self.goto("S3")
 
     def step_S3(self):
@@ -392,11 +397,12 @@ class Pipeline:
             self.finish_r1(None)
             return
 
-        reasons = rv.review1_reasons(evs, self.records)
+        reasons = rv.review1_reasons(evs, self.records, self.cfg)
         pend = self.state.get("pending_review")
         if not reasons and self.cfg.get("review1_ask", "when_needed") != "always" and not (pend and pend["review"] == "R1"):
             # 필요할 때만 묻기(9.2): 보류 사건·중복 의심·경계 동점이 없으면 자동 편성안을 그대로 승인한다
-            self.io.write(rv.render_auto_approved(self.week, self.state["counts"], evs, fingerprint.notice(self.state["fp_changes"])))
+            self.io.write(rv.render_auto_approved(self.week, self.state["counts"], evs, fingerprint.notice(self.state["fp_changes"]),
+                                                  self.cfg))
             self.log.write(kind="skipped", review="R1", text="자동 승인(묻을 항목 없음)")
             self.finish_r1({"events": evs, "stats": {"changed": 0, "lifted": 0, "lowered": 0, "ledger_changes": 0},
                             "approved": True, "auto": True, "text": "(자동 승인)"})

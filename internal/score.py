@@ -129,6 +129,34 @@ def _validator(event, records):
     return validate
 
 
+def autofix(event, records):
+    """형식 자동 정정(9.4, 설정 auto_fix_format): event_id를 입력 값으로, 숫자 문자열 구간을 숫자로, 이 사건 자료에 없는
+    근거 ID를 지운다. 구간 선택·주장·사실은 고치지 않는다. PASS인데 근거가 모두 지워지면 검증에서 걸려 다시 요청한다."""
+    docs = set(event["doc_ids"])
+
+    def fix(obj):
+        notes = []
+        if not isinstance(obj, dict):
+            return obj, notes
+        if "event_id" in obj and obj["event_id"] != event["event_id"]:
+            obj["event_id"] = event["event_id"]
+            notes.append("event_id를 입력 값으로")
+        tiers = obj.get("score_tiers")
+        if isinstance(tiers, dict):
+            for m, v in tiers.items():
+                if isinstance(v, dict) and isinstance(v.get("tier"), str) and v["tier"].strip().isdigit():
+                    v["tier"] = int(v["tier"].strip())
+                    notes.append(f"{m} 구간을 숫자로")
+        ev = obj.get("evidence_ids")
+        if isinstance(ev, list):
+            keep = [e for e in ev if isinstance(e, dict) and not evidence_errors([e.get("id")], records, docs)]
+            if len(keep) != len(ev):
+                notes.append(f"없는 근거 ID {len(ev) - len(keep)}개 지움")
+                obj["evidence_ids"] = keep
+        return obj, notes
+    return fix
+
+
 def _user(judge, event, fit, records, doc_order=None, lead=None):
     led = event["ledger"]
     parts = ["[사건]\n" + json.dumps({"event_id": event["event_id"], "subject": event["subject"],
@@ -184,7 +212,10 @@ def score_events(judge, events, records, fit, cfg=None):
         if ev["kind"] != "event" or ev["status"] != "PENDING":
             continue
         try:
-            res = judge.ask("s4_score", _user(judge, ev, fit, records), SCORE_SCHEMA, _validator(ev, records))
+            res = judge.ask("s4_score", _user(judge, ev, fit, records), SCORE_SCHEMA, _validator(ev, records),
+                            autofix(ev, records) if (cfg or {}).get("auto_fix_format") else None)
+            if judge.last_fixes:
+                add_flag(ev, "형식 자동 정정")
         except AutoJudgeFailed as e:
             ev.update(status="HOLD", note="자동 판정 실패")
             add_flag(ev, "자동 판정 실패")
@@ -210,7 +241,8 @@ def rescore_events(judge, events, records, fit, cfg=None):
     out = {}
     for ev in targets:
         try:
-            res = judge.ask("s4_score", rescore_user(judge, ev, fit, records), SCORE_SCHEMA, _validator(ev, records))
+            res = judge.ask("s4_score", rescore_user(judge, ev, fit, records), SCORE_SCHEMA, _validator(ev, records),
+                            autofix(ev, records) if (cfg or {}).get("auto_fix_format") else None)
         except AutoJudgeFailed:
             out[ev["event_id"]] = None
             continue

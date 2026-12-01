@@ -66,9 +66,19 @@ def _waiting_line(events):
     return "  ".join(parts) if parts else "(없음)"
 
 
-def review1_reasons(events, records=None):
+def quiet_holds(events, cfg=None):
+    """묻지 않는 1단계 보류(설정 review1_ask_stage1_hold: false): 1단계(본문 재분류까지) '분야 판정 불가' 자료.
+    관련 단서(1)·B 경로 전이가 있으면 '더 볼 거리' 후보로 가고, 없으면 대장에 hold로만 남는다.
+    1단계 '자동 판정 실패'는 판정 자체가 없으므로 계속 묻는다."""
+    if (cfg or {}).get("review1_ask_stage1_hold", True):
+        return []
+    return [e for e in events if e["slot"] == "hold" and e["kind"] == "hold_doc" and e.get("note") == "분야 판정 불가"]
+
+
+def review1_reasons(events, records=None, cfg=None):
     """검토 요청 ①을 사람에게 물어야 하는 이유(9.2, 2026-12-01 '필요할 때만 묻기'). 비어 있으면 자동 승인한다.
     ① 보류 사건: 총점이 없어(근거 미확인·출처 충돌·자동 판정 실패) 사람이 원문을 보고 올릴지 정해야 한다.
+       review1_ask_stage1_hold가 false면 1단계 '분야 판정 불가' 자료(quiet_holds)는 이유에서 뺀다.
     ② 중복 의심: 편성된 사건의 대장 판정이 불확실하다(NEW인지 중복인지).
     ③ 경계 동점: 정렬 키(근거 자료 수·발행 시각까지)가 모두 같아 사건 번호로 순서가 정해졌는데 지면이 갈렸다."""
     from .select import boundary_ties
@@ -76,8 +86,10 @@ def review1_reasons(events, records=None):
     num = {e["event_id"]: str(i) for i, e in enumerate(rows, 1)}
     num.update({e["event_id"]: f"H{i}" for i, e in enumerate(holds, 1)})
     out = []
-    if holds:
-        out.append(f"보류 사건 {len(holds)}건(" + ", ".join(f"H{i} {e['note'] or '판단 보류'}" for i, e in enumerate(holds, 1))
+    quiet = {e["event_id"] for e in quiet_holds(events, cfg)}
+    asked = [(i, e) for i, e in enumerate(holds, 1) if e["event_id"] not in quiet]
+    if asked:
+        out.append(f"보류 사건 {len(asked)}건(" + ", ".join(f"H{i} {e['note'] or '판단 보류'}" for i, e in asked)
                    + ") — 원문을 확인해 올릴지 정하세요")
     dup = [e for e in rows if "중복 의심" in e["flags"]]
     if dup:
@@ -110,18 +122,20 @@ def render_review1(issue_week, counts, events, notice=None, cfg=None, reasons=No
         "응답:"])
 
 
-def render_auto_approved(issue_week, counts, events, notice=None):
-    """검토 요청 ①을 묻지 않고 자동 승인했을 때 보여 주는 편성표(9.2)."""
+def render_auto_approved(issue_week, counts, events, notice=None, cfg=None):
+    """검토 요청 ①을 묻지 않고 자동 승인했을 때 보여 주는 편성표(9.2). 실행 화면에만 나오고 소식지에는 싣지 않는다."""
+    quiet = quiet_holds(events, cfg)
     return "\n".join([
         f"{BAR} 검토 요청 ① 선정 · {issue_week} — 자동 승인 {BAR}",
         *([notice] if notice else []),
         "보류 사건·중복 의심·경계 동점이 없어 자동 편성안을 그대로 승인했습니다.",
+        *([f"1단계 판정 보류 {len(quiet)}건은 묻지 않았습니다(관련 단서가 있으면 '더 볼 거리' 후보)."] if quiet else []),
         f"통과 문서 {counts['pass_docs']}건 → 사건 {counts['events']}건 → 게재 후보 {counts['candidates']}건"
         f"(핵심 자격 {counts['core_eligible']}건)",
         "",
         "[자동 편성안]",
         render_table(events),
-        "[제외] " + _waiting_line(events)])
+        "[대기·제외] " + _waiting_line(events)])
 
 
 def split_reason(text):

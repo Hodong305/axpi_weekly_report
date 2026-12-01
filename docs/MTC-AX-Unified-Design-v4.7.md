@@ -20,6 +20,7 @@
 | **주 목적** | 네 분야 동향 전달 | **경쟁 칩메이커의 AX·AI 동향 센싱이 가장 주된 콘텐츠**(1장). 탐색 프롬프트 전체에 최우선 목표로 넣고 회사별 확인 목록·확인 결과(`coverage`)를 받는다(4.5). 핵심 편성에서 경쟁사 사건을 우선한다(9.5) |
 | **가상 데이터 차단** | 없음 | 견본·가상 인물·가려 쓴 회사 이름·자리 표시 글자를 S7에서 재생성, **발송 확인에서 발송 불가**, S8에서 마지막 차단(1장 원칙 6, 9.2 ③, 9.7) |
 | 편성 | 핵심 2~3, 단신 최대 6 | **MTC 연관성 45점 중심 채점(9.4). 핵심은 최소 4건 + 그 뒤 10점 이상 떨어지는 지점에서 자름(최대 6), 단신 최대 6, 더 볼 거리 최대 8**(9.5) |
+| **사외 전체 진행 프로필(2026-12-01, `config_version` 13)** | — | `--profile external`(`config.external.yaml`)로 사외에서 처음부터 끝까지 진행. 1단계 '분야 판정 불가'는 묻지 않기, S2·S4 형식 자동 정정, 수정 이력 폴더 지정(9.12). 사내 기본 실행은 그대로 |
 | **편성 개편(2026-12-01, `config_version` 12)** | — | 정렬은 총점 → MTC 연관성 → 경쟁사 → 근거 수준 → 이번 주 변화 → **근거 자료 수 → 최신 발행**. 최소 핵심 채우기는 **경쟁사 사건 먼저, 점수 하한 없음**(제조 AI와 무관한 소식은 제외). 같은 주체는 **별칭을 한 회사로** 센다. **S5R 재채점 확인**(핵심↔단신 경계를 넘을 때만 묻기), **검토 요청 ①은 필요할 때만**(보류·중복 의심·경계 동점), **편성 수정 이력** `log/selection-edits.jsonl`(9.2, 9.5, 9.10) |
 | 기술 이름·검색어 | 없음 | 기술·제품·시스템의 원문 이름을 괄호로(예: `결함 원인 분석 AI 에이전트(Defect Agent)`), 적용 범위(업무 흐름의 어디부터 어디까지)를 함께 쓴다. 기사마다 원문 표기 **검색어**(`search_terms`)를 붙여 링크 없이도 원문을 찾게 한다(9.6, 9.8) |
 | 설정 | `config_version` 5 | 10: `deck_chars`, `point_chars`, `figure_why_chars`, `read_chars_per_min`, `core_gap`, `core_min_count`, `core_alert_count`, `competitor_core_min`, `search_terms_max`, `internal.competitors` 추가, 분량 키 조정, `newsletter_theme: S6`(2026-11-28 B6에서 변경). 사외 `queries.yaml`에 `competitors`(회사별 검색어) 추가 |
@@ -728,7 +729,7 @@ S8은 발송본(HTML·텍스트)을 만든 직후 완성된 텍스트본까지 �
 | 결과 | 다음 처리 |
 |---|---|
 | 하나 이상 2 | 본문 전체로 분야 확인 후 S3·S4 |
-| 2 없이 1 또는 U | 본문 전체로 재분류. 그래도 어려우면 검토 요청 ①의 대기 목록에 '판단 보류'로 올림 |
+| 2 없이 1 또는 U | 본문 전체로 재분류. 그래도 어려우면 검토 요청 ①의 대기 목록에 '판단 보류'('분야 판정 불가')로 올림. 사외 프로필(9.12)은 이 보류로는 검토 요청 ①을 부르지 않는다 |
 | 모두 0 | 제외 사유가 본문에 명확할 때만 제외 후보. 불명확하면 U로 되돌림. 제외 후보 일부는 검토 요청 ①의 제외 표본(X)으로 보임 |
 
 제외 코드는 다음과 같다.
@@ -1164,6 +1165,25 @@ review_log: []             # 검토 요청 응답과 적용 결과
 
 ---
 
+### 9.12 사외 전체 진행 프로필 (2026-12-01)
+
+사내 단계(S1~S8)는 그대로 두고, 같은 코드를 **사외에서 처음부터 끝까지** 돌릴 때 쓰는 설정 묶음이다. 결과물(`out_internal/{주차}/`의 소식지 HTML·메일 초안)만 사내로 반입한다.
+
+- 실행: `python -m internal run --package out/{주차}/package --profile external`, 이어서 `python -m internal resume --profile external …`. 프로필 이름과 파일은 `internal/settings.py`의 `PROFILES`(`external` → `config.external.yaml`)다.
+- 설정: `config.external.yaml`을 `config.yaml` 위에 덮어쓴다(중첩 설정은 키마다). 프로필 없이 실행하면 이 파일을 읽지 않으므로 사내 실행은 바뀌지 않는다.
+- 진행 상태(`state.json`)에 `profile`을 남긴다. 시작한 프로필과 다른 프로필로 `resume`하면 멈추고 맞는 명령을 알려 준다. 시범 로그 `pilot.csv`에도 `profile` 열(`internal` / `external`)이 있다.
+- 사외 프로필이 바꾸는 값:
+
+| 키 | 사내 기본 | 사외 프로필 | 내용 |
+|---|---|---|---|
+| `review1_ask_stage1_hold` | true | false | 1단계 '분야 판정 불가' 보류 자료는 검토 요청 ①을 부르지 않는다. 관련 단서(1)나 B 경로 전이가 있으면 '더 볼 거리' 후보가 되고, 없으면 대장에 hold로만 남는다. 1단계 '자동 판정 실패'는 판정이 아예 없으므로 계속 묻는다. 검토 요청 ①이 다른 이유로 나오면 이 자료도 대기(H) 목록에 보이고 끌어올릴 수 있다 |
+| `auto_fix_format` | false | true | S2·S4(재채점 포함) 모델 응답의 **형식 자동 정정**. 판정 내용은 고치지 않고 형식만 고친다: doc_id·event_id를 입력 값으로, 제공되지 않은·없는 근거 ID 지우기, 모두 U인 응답의 근거 ID 비우기, 쓸 수 없는 제외 코드 비우기(1단계의 `NO_AI_OPS` 포함), 숫자 문자열 구간을 숫자로. 근거를 새로 만들지 않으므로 PASS인데 근거가 모두 지워지면 검증에 걸려 다시 요청한다. 고친 문서·사건에는 `형식 자동 정정` 표시를 붙인다 |
+| `edit_log_dir` | "" (`log/`) | "" (개인 기록 저장소를 쓰면 경로) | 편성 수정 이력(9.10) 폴더. 상대 경로는 data_root 기준 |
+| `llm.backend` | http(사내 모델 서버) | file | 사외에는 사내 모델 서버가 없다. 에이전트가 모델 역할을 하거나(AGENTS.md 11번), OpenAI 호환 사외 주소로 바꾼다 |
+
+- 사외 전체 진행에서는 편성·원고 판단이 사외 모델과 사외 저장 공간을 거친다. 이 운영이 회사 정보보호 기준에서 허용되는지 먼저 확인한다. 사내 실행에서는 1장의 "사외 → 사내 한 방향" 원칙이 그대로다.
+- 두 값은 사내 기본에서도 켤 수 있다(`config.yaml`에서 바꾸고 `config_version`을 올린다).
+
 ## 10. 설정값
 
 `config.yaml`이 유일한 정의다. 값을 바꾸면 `config_version`을 올리고 적용 주차를 시범 로그에 남긴다.
@@ -1185,6 +1205,7 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `internal.core_gap` / `core_min_count` / `competitor_core_min` | 10 / 4 / 2, `core_max` 6 (v4.7 개편. `core_alert_count`는 `core_max`보다 커서 쓰이지 않아 `config_version` 12에서 없앰) | 9.5 |
 | `internal.competitor_fill_min_score` | 0 (최소 핵심 채우기에 쓰는 경쟁사 사건의 점수 하한, 0 = 하한 없음. 게재 상한이 단신인 사건은 쓰지 않음) | 9.5 |
 | `internal.review1_ask` / `rescore_check` | when_needed / true | 9.2, 9.5 |
+| `internal.review1_ask_stage1_hold` / `auto_fix_format` / `edit_log_dir` | true / false / "" (사외 프로필 `config.external.yaml`: false / true / "") | 9.2, 9.3, 9.4, 9.10, 9.12 |
 | `internal.competitors` | 경쟁 칩메이커 이름과 별칭 목록(1장) | 9.5 경쟁사 판정 |
 | `internal.search_terms_max` | 3 | 9.6 검색어 |
 | `internal.ledger_lookback_issues` | 12 | 7.2 |

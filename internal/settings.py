@@ -7,10 +7,14 @@ from collector.settings import ROOT, TOPIC_CODES, load_yaml
 TOPICS = TOPIC_CODES
 
 
+PROFILES = {"external": "config.external.yaml"}     # 실행 프로필 → 덮어쓰기 설정 파일(저장소 루트)
+
+
 @dataclass
 class Settings:
     config: dict
     data_root: Path        # review/, ledger/, out_internal/, log/ 가 놓이는 곳(기본: 저장소 루트)
+    profile: str = None    # None = 사내(기본), "external" = 사외 전체 진행
 
     @property
     def internal(self):
@@ -58,8 +62,10 @@ class Settings:
 
     @property
     def edit_log_path(self):
-        """편성 수정 이력(호를 넘어 쌓인다, 설계서 9.5·11장). 나중에 편성 규칙을 더 자동화할 근거로 쓴다."""
-        return self.data_root / "log" / "selection-edits.jsonl"
+        """편성 수정 이력(호를 넘어 쌓인다, 설계서 9.5·11장). 나중에 편성 규칙을 더 자동화할 근거로 쓴다.
+        internal.edit_log_dir가 있으면 그 폴더(상대 경로는 data_root 기준, 예: 개인 기록 저장소 ../axpi-editor-log/edits)에 둔다."""
+        d = self.internal.get("edit_log_dir")
+        return (self.data_root / d if d else self.data_root / "log") / "selection-edits.jsonl"
 
     def out_dir(self, week):
         return self.data_root / "out_internal" / week
@@ -80,6 +86,21 @@ class Settings:
         return self.review_path(week, "review-log.jsonl")
 
 
-def load(data_root=None, config_path=None):
+def deep_merge(base, over):
+    """over의 값으로 base를 덮어쓴 새 dict(중첩 dict는 키마다 합친다)."""
+    out = dict(base)
+    for k, v in (over or {}).items():
+        out[k] = deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def load(data_root=None, config_path=None, profile=None):
+    """profile: None(사내 기본) 또는 PROFILES의 이름. 프로필 파일은 config.yaml 위에 덮어쓴다(설계서 9.12)."""
     cfg = load_yaml(config_path or ROOT / "config.yaml")
-    return Settings(cfg, Path(data_root) if data_root else ROOT)
+    if profile:
+        if profile not in PROFILES:
+            raise ValueError(f"알 수 없는 프로필: {profile} (가능: {', '.join(PROFILES)})")
+        over = load_yaml(ROOT / PROFILES[profile])
+        over.pop("profile", None)
+        cfg = deep_merge(cfg, over)
+    return Settings(cfg, Path(data_root) if data_root else ROOT, profile)
