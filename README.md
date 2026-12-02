@@ -1,6 +1,6 @@
 # axpi_weekly_report
 
-MTC AX/PI팀이 매주 내는 **제조 AI 동향 소식지 "MTC AX Tech Brief"**를 만드는 저장소입니다.
+MTC AX/PI팀이 매주 내는 **제조 AI 동향 소식지 "Global FAB 제조 AX Weekly News"**를 만드는 저장소입니다.
 매주 화요일에 지난 7일(지난주 화요일~이번 주 월요일)의 공개 기사를 사외에서 모으고(Part 1), 고르고 써서 사내에서 메일로 발송합니다(Part 2 · 사내 또는 사외에서 편집).
 
 - 기준 문서: [`docs/MTC-AX-Unified-Design-v4.7.md`](docs/MTC-AX-Unified-Design-v4.7.md) (설계서, 모든 규칙의 원본)
@@ -117,7 +117,8 @@ python -m internal status                          # 진행 상태
 - 레이아웃은 `internal/templates/newsletter-*.html`과 `internal/templates/themes.yaml`의 테마로 정합니다. 현재 기본은 **S6 레이더 매거진**입니다.
 - S6 구성: 머리띠 → 헤드라인·한 줄 요약 → 이번 주 브리핑 → **경쟁사 레이더** → 숫자로 보는 이번 주(맨 앞에 가장 놀라운 숫자) → 이번 주 핵심 → 단신 → 더 볼 거리 → 이번 호 용어 사전.
 - 메일 호환을 위해 표 기반 배치와 인라인 스타일만 씁니다. 원격 이미지·스크립트는 넣지 않습니다(코드가 검사).
-- 링크: 이번 주 브리핑의 번호를 누르면 해당 기사로 이동하고, 기사 출처마다 `원문` 링크가 붙습니다. 원문 링크는 사내 보안 점검 전 임시 조치라 `config.yaml`의 `internal.newsletter_source_links`를 `false`로 바꾸면 빠집니다(설계서 9.8 '링크').
+- 머리띠: `Global FAB 제조 AX Weekly News` · 두 줄 부제 · 주차와 '매주 화요일 07시 발행', 노란 띠에 발행 팀과 기간(`config.yaml`의 `newsletter_*`). 단신도 제목 위에 분야 카드가 붙습니다.
+- 링크: 이번 주 브리핑의 번호를 누르면 해당 기사로 이동하고, 기사 끝의 `▲ RETURN`을 누르면 브리핑 맨 위로 돌아오며, 기사 출처마다 `원문` 링크가 붙습니다. 원문 링크는 사내 보안 점검 전 임시 조치라 `config.yaml`의 `internal.newsletter_source_links`를 `false`로 바꾸면 빠집니다(설계서 9.8 '링크').
 - 이미 만든 호를 다른 레이아웃이나 원고 사본으로 다시 그려 보기:
 
 ```bash

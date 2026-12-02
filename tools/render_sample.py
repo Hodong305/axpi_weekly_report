@@ -23,6 +23,7 @@ def sample_ctx(theme, cfg):
     return {"issue_week": "2026-W48", "period": "2026-11-15 ~ 2026-11-21", "period_short": "11.15 ~ 11.21", "issue_type": "정규호",
             "counts": {"pass_docs": 14, "published": 6}, "events": [], "status_rows": [], "corrections": [], "note": "",
             "newsletter_name": cfg["newsletter_name"], "newsletter_tagline": cfg["newsletter_tagline"], "newsletter_team": cfg["newsletter_team"],
+               "newsletter_publisher": cfg.get("newsletter_publisher", ""), "newsletter_schedule": cfg.get("newsletter_schedule", ""),
             "theme": theme, "issue_no": 1, "n_docs": 39, "read_chars_per_min": cfg.get("read_chars_per_min", 500)}
 
 

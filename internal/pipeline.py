@@ -870,6 +870,7 @@ class Pipeline:
                "events": self.state["events"], "status_rows": self.status_rows() if it == "현황호" else [],
                "corrections": corrections, "note": note, "newsletter_name": self.cfg["newsletter_name"],
                "newsletter_tagline": self.cfg["newsletter_tagline"], "newsletter_team": self.cfg["newsletter_team"],
+               "newsletter_publisher": self.cfg.get("newsletter_publisher", ""), "newsletter_schedule": self.cfg.get("newsletter_schedule", ""),
                "theme": self.cfg.get("newsletter_theme", "A"),
                "period_short": render.period_short(self.pkg.doc["window_start"], self.pkg.doc["window_end_exclusive"]),
                "issue_no": metrics.issue_number(self.s.pilot_csv, self.week), "n_docs": len(self.records)}

@@ -314,7 +314,7 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     # 산출물: eml(cid) + 미리 보기 html(data URI) + txt
     out = tmp_path / "out_internal" / WEEK
     eml = email.message_from_bytes((out / "newsletter.eml").read_bytes(), policy=email.policy.default)
-    assert eml["Subject"].startswith("MTC AX Tech Brief ") and eml["To"] is None and eml["From"] is None and eml["X-Unsent"] == "1"
+    assert eml["Subject"].startswith("Global FAB 제조 AX Weekly News ") and eml["To"] is None and eml["From"] is None and eml["X-Unsent"] == "1"
     assert eml.get_content_type() == "multipart/alternative"
     parts = list(eml.iter_parts())
     assert parts[0].get_content_type() == "text/plain" and parts[1].get_content_type() == "multipart/related"
@@ -460,7 +460,7 @@ def test_verify_static_allows_only_embedded_images():
 
 
 def strip_allowed_links(doc):
-    """발송본에서 허용된 링크(기사 이동 #art-NN, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
+    """발송본에서 허용된 링크(기사 이동 #art-NN·브리핑 복귀 #briefing, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
     import re as _re
-    doc = _re.sub(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', "", doc)
+    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
