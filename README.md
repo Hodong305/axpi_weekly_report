@@ -10,41 +10,13 @@ MTC AX/PI팀이 매주 내는 **제조 AI 동향 소식지 "MTC AX Tech Brief"**
 
 ## 전체 흐름 (한눈에 보기)
 
-```mermaid
-flowchart TD
-    A["① 수집 · 사외 PC · 매주<br/>기간 계산 → 탐색 프롬프트 생성<br/>→ LLM이 후보 URL만 찾음 → 원문 수집·검증 → 패키지"]
-    UA{{"사람 · 필요할 때만<br/>재조사: 자료가 기준보다 적을 때<br/>수동 보완: 못 가져온 자료가 있을 때"}}
-    Q{"② 편집 시작<br/>이 PC는 사내 PC인가?<br/>PC마다 처음 한 번 묻고 기억"}
-    IN["사내 프로세스<br/>패키지를 메일로 사내 반입<br/>사내 모델 서버로 판정·작성"]
-    EX["사외 전체 진행<br/>패키지를 그대로 사용<br/>에이전트 또는 사외 모델로 판정·작성"]
-    E["③ 판정·편성 · 자동<br/>분야 적합도 → 사건 묶음 → 채점<br/>→ 핵심·단신 편성 → 재채점"]
-    UE{{"사람 · 필요할 때만<br/>재채점 확인: 핵심↔단신이 뒤집힐 때<br/>검토 ① 선정: 보류·중복 의심·경계 동점이 있을 때"}}
-    W["④ 원고·검사 · 자동<br/>기사·헤드라인·요약 작성 → 숫자·출처·글자 수 검사"]
-    R2{{"사람 · 매주<br/>검토 ② 헤드라인·제목 승인"}}
-    R3{{"사람 · 매주<br/>발송 확인 + 경쟁사 레이더 입력"}}
-    F["⑤ 발송본 · 자동<br/>소식지 HTML·메일 초안 → 사건 대장 갱신"]
-    S{{"사람 · 매주<br/>사내에서 받는 사람을 넣어 발송"}}
+전체 흐름은 두 파트입니다. 같은 화요일에 Part 1(소스 수집)을 사외 PC에서 하고, Part 2(편집·발행)를 사내 또는 사외 PC에서 합니다. 그림을 누르면 크게 볼 수 있습니다.
 
-    A -.- UA
-    A --> Q
-    Q -- "1 · 사내" --> IN
-    Q -- "2 · Enter · 답 없음" --> EX
-    IN --> E
-    EX --> E
-    E -.- UE
-    E --> W --> R2 --> R3 --> F --> S
+| Part 1 · 소스 수집 | Part 2 · 편집·발행 |
+|---|---|
+| [![Part 1 소스 수집](docs/diagrams/part1-collect.png)](docs/diagrams/part1-collect.png) | [![Part 2 편집·발행](docs/diagrams/part2-edit-publish.png)](docs/diagrams/part2-edit-publish.png) |
 
-    classDef human fill:#fff3b0,stroke:#b58900,color:#222
-    classDef split fill:#ffffff,stroke:#222,stroke-width:2px,color:#222
-    classDef inside fill:#e8f0fe,stroke:#0b1f4b,color:#0b1f4b
-    classDef outside fill:#fdebf2,stroke:#b0124f,color:#6b0b30
-    class UA,UE,R2,R3,S human
-    class Q split
-    class IN inside
-    class EX outside
-```
-
-노란 육각형은 사람이 판단하는 곳입니다. 나머지는 코드가 자동으로 진행합니다.
+그림 원본(Mermaid)과 설명은 [`docs/diagrams/`](docs/diagrams/)에 있습니다. 그림 속 모양은 오른쪽 그림 우상단 범례를 따릅니다: 노란 사다리꼴은 사람이 판단·승인하는 곳이고, 나머지는 프로그램·AI가 자동으로 진행합니다.
 
 **사내·사외가 갈리는 기준과 차이**: 수집은 인터넷이 필요해 항상 사외에서 합니다. 편집을 시작하는 `python -m internal run`을 그 PC에서 처음 실행할 때 "이 PC는 사내 PC입니까?"를 한 번 묻고 답을 기억합니다. 사내로 확인될 때만 사내 프로세스로, 그 밖(답이 `2`·Enter이거나 답할 사람이 없을 때)에는 사외로 진행합니다.
 
