@@ -65,7 +65,7 @@ MORE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["re
                "properties": {"ref": {"type": "string"}, "line": {"type": "string", "minLength": 1},
                               "evidence_ids": {"type": "array", "items": {"type": "string"}}}}
 
-TOPIC_LABEL = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "장비사", "T3_SOLUTION": "제조 솔루션", "T4_PHYSICAL_AI": "Physical AI",
+TOPIC_LABEL = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "설비사", "T3_SOLUTION": "제조 솔루션", "T4_PHYSICAL_AI": "Physical AI",
                "B": "기반기술 전이 사례"}
 EVIDENCE_LABEL = {30: "독립 검증·기관 확정", 22: "운영사 발표", 15: "당사자 발표", 8: "언론 보도"}
 
@@ -118,14 +118,54 @@ SUMMARY_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
 
 GLOSSARY_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["term", "meaning", "evidence_ids"],
                    "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "minLength": 1},
+                                  "kind": {"enum": ["term", "name"]},
                                   "evidence_ids": {"type": "array", "items": {"type": "string"}}}}
 
 
 # 출처 정보 --------------------------------------------------------------------
 
-def format_credit(rec):
-    """설계서 1장 활용 원칙 4: `발행처, 「원제」, YYYY-MM-DD`. 한국어가 아니면 `(영문)` 등, 언론은 `발행처(기자명)`. URL은 쓰지 않는다."""
-    pub = rec["publisher"]
+# 발행처 표시 이름(9.8 출처, 2026-12-03): 수집 레코드의 publisher가 도메인뿐이면 렌더 단계의 URL·도메인 지우기에 걸려
+# 출처 줄이 ", 「원제」"로 비는다(W49 arXiv). 도메인은 이 표의 이름으로, 표에 없으면 도메인의 회사 부분으로 바꾼다.
+PUBLISHER_NAMES = {"arxiv.org": "arXiv", "zeiss.com": "ZEISS", "nvidia.com": "NVIDIA", "news.samsung.com": "Samsung Newsroom",
+                   "semiconductor.samsung.com": "Samsung Semiconductor", "news.skhynix.com": "SK hynix Newsroom",
+                   "ieee.org": "IEEE", "ieeexplore.ieee.org": "IEEE Xplore", "semi.org": "SEMI", "mdpi.com": "MDPI",
+                   "sciencedirect.com": "ScienceDirect", "nature.com": "Nature", "github.com": "GitHub", "youtube.com": "YouTube",
+                   "linkedin.com": "LinkedIn", "medium.com": "Medium", "prnewswire.com": "PR Newswire", "businesswire.com": "Business Wire",
+                   "globenewswire.com": "GlobeNewswire"}
+_SLD = {"co", "com", "ac", "or", "go", "ne", "net", "org", "gov", "edu"}
+_DOMAIN_RE = re.compile(r"^(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})/?$", re.I)
+
+
+def publisher_name(pub, names=None):
+    """발행처 표시 이름: 도메인 표기(`arxiv.org`, `www.zeiss.com`)를 이름으로 바꾼다. 도메인이 아니면 그대로."""
+    pub = (pub or "").strip()
+    m = _DOMAIN_RE.match(pub)
+    if not m:
+        return pub
+    host = m.group(1).lower()
+    table = {**PUBLISHER_NAMES, **{k.lower(): v for k, v in (names or {}).items()}}
+    parts = host.split(".")
+    for i in range(len(parts) - 1):
+        if ".".join(parts[i:]) in table:
+            return table[".".join(parts[i:])]
+    core = [p for p in parts[:-1] if p not in _SLD] or parts[:1]
+    label = core[-1]
+    return label.upper() if len(label) <= 4 else label.capitalize()
+
+
+def fix_credit_publisher(credit):
+    """이미 만든 출처 줄(`arxiv.org, 「원제」, …`)의 도메인 발행처를 이름으로 바꾼다(렌더 단계 안전망, 9.8)."""
+    m = re.match(r"^([^,「]+?)((?:\([^)]*\))?, 「)", credit or "")
+    if not m:
+        return credit
+    name = publisher_name(m.group(1))
+    return name + credit[len(m.group(1)):] if name != m.group(1).strip() else credit
+
+
+def format_credit(rec, names=None):
+    """설계서 1장 활용 원칙 4: `발행처, 「원제」, YYYY-MM-DD`. 한국어가 아니면 `(영문)` 등, 언론은 `발행처(기자명)`. URL은 쓰지 않는다.
+    발행처가 도메인 표기뿐이면 이름으로 바꾼다(publisher_name, 9.8)."""
+    pub = publisher_name(rec["publisher"], names) or rec.get("publisher") or ""
     if rec["source_type"] == "press" and rec.get("author"):
         pub = f"{pub}({rec['author']})"
     base = (rec.get("language") or "ko").split("-")[0].lower()
@@ -177,9 +217,32 @@ def _article_user(judge, ev, slot, records, cfg, feedback):
 
 
 def clean_sub_topics(subs, primary):
-    """보조 분야(9.8): 주 분야와 중복·알 수 없는 코드를 빼고 고정 순서(칩메이커 → 장비사 → 제조 솔루션 → Physical AI)로 최대 SUB_TOPICS_MAX개."""
+    """보조 분야(9.8): 주 분야와 중복·알 수 없는 코드를 빼고 고정 순서(칩메이커 → 설비사 → 제조 솔루션 → Physical AI)로 최대 SUB_TOPICS_MAX개."""
     got = set(subs or []) - {primary}
     return [t for t in TOPIC_CODES if t in got][:SUB_TOPICS_MAX]
+
+
+def is_equipment_maker(name, cfg=None):
+    """설비사 판정(9.8): 이름이 설정 equipment_makers의 회사 이름·별칭과 대소문자 무시로 같거나 그것으로 시작하면 참."""
+    n = (name or "").strip().lower()
+    if not n:
+        return False
+    for c in (cfg or {}).get("equipment_makers") or []:
+        for x in [c["name"]] + list(c.get("aliases") or []):
+            x = x.lower()
+            if n == x or n.startswith(x + " ") or n.startswith(x + ","):
+                return True
+    return False
+
+
+def equipment_card(ev, primary, subs, cfg=None):
+    """설비사 카드 규칙(9.8, 2026-12-03): 사건 주체 중 설비사가 있고 주 분야가 설비사가 아니면 설비사 카드를 보조 분야에 더한다."""
+    if primary == "T2_EQUIPMENT" or "T2_EQUIPMENT" in subs:
+        return subs
+    parts = [p.strip() for p in re.split(r"[·,/]|\s및\s", ev.get("subject") or "") if p.strip()]
+    if any(is_equipment_maker(p, cfg) for p in parts):
+        return clean_sub_topics(list(subs) + ["T2_EQUIPMENT"], primary)
+    return subs
 
 
 def gen_article(judge, ev, slot, records, cfg, feedback=None):
@@ -232,6 +295,7 @@ def gen_article(judge, ev, slot, records, cfg, feedback=None):
         art["figure"] = {"value": r["figure"]["value"].strip(), "label": r["figure"]["label"].strip(),
                          **({"why": r["figure"]["why"].strip()} if (r["figure"].get("why") or "").strip() else {})}
     subs = clean_sub_topics(r.get("sub_topics"), ev.get("primary_topic"))
+    subs = equipment_card(ev, ev.get("primary_topic"), subs, cfg)
     if subs:
         art["sub_topics"] = subs
     terms = clean_search_terms(r.get("search_terms"), cfg.get("search_terms_max", SEARCH_TERMS_MAX))
@@ -506,13 +570,22 @@ def gen_glossary(judge, term, contexts, records):
             errs.append(f"term이 입력과 다름: {obj['term']}")
         if len(obj["meaning"].strip()) > GLOSS_MAX:
             errs.append(f"풀이가 {len(obj['meaning'].strip())}자로 한도 {GLOSS_MAX}자를 넘음")
+        if obj.get("kind") != "name" and gloss_tautology(term, obj["meaning"]):
+            errs.append(f"풀이에 용어 '{term}'가 그대로 들어 있음(동어 반복). 용어를 쓰지 말고 뜻을 풀어 써라")
         errs += evidence_errors(obj["evidence_ids"], records, allowed)
         return errs
     try:
         r = judge.ask("s6_glossary", _glossary_user(judge, term, contexts), GLOSSARY_SCHEMA, validate)
     except AutoJudgeFailed:
         return None
+    if r.get("kind") == "name":          # 회사·제품·모델·기관·행사 이름은 용어 사전에 싣지 않는다(9.8 용어 사전, 2026-12-03)
+        return {"term": term, "meaning": "", "source": "name"}
     return {"term": term, "meaning": r["meaning"].strip(), "source": "model"}
+
+
+def gloss_tautology(term, meaning):
+    """동어 반복 풀이: 풀이 안에 용어가 그대로(대소문자 무시) 들어 있으면 참. 예: CT → 'CT 분석'."""
+    return bool(term) and re.search(rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])", meaning or "", re.I) is not None
 
 
 # 파일 -----------------------------------------------------------------------

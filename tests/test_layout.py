@@ -137,14 +137,14 @@ def test_core_article_schema_requires_watch_and_figures_and_retries():
     c = FakeClient({"s6_article": lambda u: next(seq)})
     art, failed = draftmod.gen_article(Judge(c), ev, "core", recs, CFG)
     assert not failed and art["key_figures"] == [{"value": "30%", "label": "최대 단축"}] and c.steps() == ["s6_article", "s6_article"]
-    assert art["watch"] == "확인할 지표" and art["tags"] == ["장비사", "운영사 발표"]
+    assert art["watch"] == "확인할 지표" and art["tags"] == ["설비사", "운영사 발표"]
     nowatch = {k: v for k, v in good.items() if k != "watch"}
     c = FakeClient({"s6_article": lambda u: nowatch})
     art, failed = draftmod.gen_article(Judge(c), ev, "core", recs, CFG)
     assert failed                                   # 두 번 모두 스키마 위반 → 자동 작성 실패(대체 문구)
     brief = {k: good[k] for k in ("event_id", "title", "title_alternatives", "body", "evidence_ids")}
     art, failed = draftmod.gen_article(Judge(FakeClient({"s6_article": lambda u: brief})), ev, "brief", recs, CFG)
-    assert not failed and "watch" not in art and art["tags"] == ["장비사"]
+    assert not failed and "watch" not in art and art["tags"] == ["설비사"]
 
 
 # 더 볼 거리 한 줄 · S7 ------------------------------------------------------------------
@@ -394,7 +394,7 @@ def test_pipeline_more_section_end_to_end(tmp_path):
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     assert len(d["more"]) == 1 and d["more"][0]["topic"] == "T2_EQUIPMENT" and d["more"][0]["line"].endswith(" (보도)")
     assert d["more"][0]["credit"].startswith("Example News(Lee Reporter), 「Foundry tests") and d["excluded_count"] == 1
-    assert "F1 장비사 · 더 볼 거리 한 줄 요약이다. (보도)" in io.text
+    assert "F1 설비사 · 더 볼 거리 한 줄 요약이다. (보도)" in io.text
     html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "더 볼 거리" in html_doc and "http" not in strip_allowed_links(html_doc)
     assert "ISSUE" not in html_doc and "매주 화요일 07시 발행" in html_doc and "메모리 제조기술센터 MTC AX/PI팀 발행" in html_doc   # S6 머리띠: 주차 + 발행 주기, 노란 띠: 발행 팀 + 기간

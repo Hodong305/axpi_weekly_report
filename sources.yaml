@@ -148,7 +148,7 @@ sources:
     home_url: https://www.screen.co.jp/spe/en/
     verified: false
 
-  # ── ② 반도체 장비사 ───────────────────────────────────────────
+  # ── ② 반도체 설비사 ───────────────────────────────────────────
   - id: lam-research
     publisher: Lam Research
     domains: [lamresearch.com, newsroom.lamresearch.com]
@@ -270,7 +270,7 @@ sources:
     home_url: https://ir.kla.com/news-events/press-releases
     verified: false
 
-  # ── ③ 장비사 외 제조 솔루션 공급사 ─────────────────────────────
+  # ── ③ 설비사 외 제조 솔루션 공급사 ─────────────────────────────
   - id: synopsys
     publisher: Synopsys
     domains: [synopsys.com, news.synopsys.com]

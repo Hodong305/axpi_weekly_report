@@ -13,7 +13,7 @@ import yaml
 from . import checks, draft as draftmod, fingerprint, glossary as glossmod, events as ev_mod, fit as fit_mod, metrics, render, review as rv, score as sc_mod
 from . import select as sel
 from .common import add_flag
-from .draft import SUMMARY_SCHEMA, load_draft, save_draft
+from .draft import SUMMARY_SCHEMA, load_draft, publisher_name, save_draft
 from .intake import IntakeError, load_package
 from .llm import AutoJudgeFailed, Pending, ResponseCache, is_truncated
 from .review import ReviewError
@@ -24,7 +24,7 @@ from .settings import TOPICS
 STAGES = ["S1", "S2", "S2X", "S3", "S4", "S5", "S5R", "R1", "S6", "S7", "R2", "R3", "S8", "DONE"]
 STEP_NAME = {"S1": "S1 반입 검증", "S2": "S2 1단계 적합도", "S2X": "S2X 보강 수집", "S3": "S3 사건 묶음·대장 대조", "S4": "S4 2단계 중요도",
              "S5": "S5 자동 편성", "S5R": "S5R 재채점 확인", "S6": "S6 원고·머리부 초안", "S7": "S7 원고 자동 검사", "S8": "S8 발송·대장 갱신"}
-TOPIC_NAME = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "반도체 장비사", "T3_SOLUTION": "장비사 외 제조 솔루션 공급사",
+TOPIC_NAME = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "반도체 설비사", "T3_SOLUTION": "설비사 외 제조 솔루션 공급사",
               "T4_PHYSICAL_AI": "Physical AI"}
 
 
@@ -378,7 +378,7 @@ class Pipeline:
             e["auto_slot"], e["auto_rank"] = e["slot"], e["rank"]
         self.state["counts"] = self.counts()
         self.state["rescore"] = None
-        sel.write_csv(self.s.selection_path(self.week), evs, self.records)
+        sel.write_csv(self.s.selection_path(self.week), evs, self.records, self.cfg)
         self.goto("S5R")
 
     # 재채점 확인(9.5, 2026-12-01) -------------------------------------------------------
@@ -442,7 +442,7 @@ class Pipeline:
                 add_flag(ev, "재채점 확인")
             sel.rerank(evs, self.records)
             self.state["counts"] = self.counts()
-            sel.write_csv(self.s.selection_path(self.week), evs, self.records)
+            sel.write_csv(self.s.selection_path(self.week), evs, self.records, self.cfg)
         self.goto("R1")
 
     def event_brief(self, ev):
@@ -590,7 +590,7 @@ class Pipeline:
             if not result.get("auto"):
                 self.io.write("[적용 결과] " + ("자동 편성안 그대로 승인" if result["approved"] else "편성을 바꿔 승인"))
                 self.io.write(rv.render_table(self.state["events"]))
-            sel.write_csv(self.s.selection_path(self.week), self.state["events"], self.records)
+            sel.write_csv(self.s.selection_path(self.week), self.state["events"], self.records, self.cfg)
         self.state["counts"] = self.counts()
         self.state["issue_type"] = "현황호" if not self.records else sel.issue_type(self.state["events"], self.cfg)
         self.goto("S6")
@@ -884,7 +884,7 @@ class Pipeline:
         rec = self.pkg.records.get(doc_id)
         m = next((x for x in (rec or {}).get("media") or [] if x["id"] == mid), None)
         data = self.pkg.image_bytes(m["file"]) if m else None
-        return (data, rec["publisher"]) if data else None
+        return (data, publisher_name(rec["publisher"]) or rec["publisher"]) if data else None
 
     def corrections(self):
         p = self.s.review_path(self.week, "corrections.json")
@@ -910,7 +910,9 @@ class Pipeline:
                "theme": self.cfg.get("newsletter_theme", "A"),
                "period_short": render.period_short(self.pkg.doc["window_start"], self.pkg.doc["window_end_exclusive"]),
                "issue_no": metrics.issue_number(self.s.pilot_csv, self.week), "n_docs": len(self.records)}
-        ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]     # 레이더: 이번 주 소식 없는 경쟁사
+        ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]
+        ctx["own_company"] = self.cfg.get("own_company") or None       # 레이더 당사 행(9.8, 2026-12-03)
+        ctx["own_row_shade"] = self.cfg.get("own_row_shade", "")     # 레이더: 이번 주 소식 없는 경쟁사
         d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
         ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}

@@ -63,7 +63,7 @@ def test_b3_layout_elements_without_image():
     # 머리띠: 민트 블록 + 흰 글씨 + 이름 강조 + 꼭지 번호
     assert f'background:{th["hero"]};border-radius:18px 18px 0 0' in h and "linear-gradient" not in h
     assert 'MTC AX <span style="color:#0b2b3c;">Tech Brief</span>' in h and "메모리 제조기술센터 AX/PI팀이 매주 정리하는 팹 AI 브리프" in h
-    assert "01 칩메이커 &nbsp;·&nbsp; 02 장비사 &nbsp;·&nbsp; 03 제조 솔루션 &nbsp;·&nbsp; 04 Physical AI" in h and "제3호 · 2026-W49" in h and "11.15 ~ 11.21" in h
+    assert "01 칩메이커 &nbsp;·&nbsp; 02 설비사 &nbsp;·&nbsp; 03 제조 솔루션 &nbsp;·&nbsp; 04 Physical AI" in h and "제3호 · 2026-W49" in h and "11.15 ~ 11.21" in h
     # 헤드라인 · 총론(왼쪽 강조선) · 어두운 한 방 상자
     assert "이번 주 헤드라인" in h and f"border-left:3px solid {th['accent']};padding-left:12px" in h
     assert f'background:{th["punch_bg"]};border-radius:14px' in h and "이번 주 가장 놀라운 숫자" in h and f"color:{th['punch_big']}" in h
@@ -119,7 +119,7 @@ def test_b3_eml_uses_same_layout_and_structure():
     html_part = next(parts[1].iter_parts())
     assert "01 칩메이커" in html_part.get_content() and "Tech Brief" in html_part.get_content()
     assert re.findall(r'<img src="cid:([^"]+)"', html_part.get_content()) == [built["images"][0][0]]
-    assert "MTC AX Tech Brief는" in parts[0].get_content() and "01 칩메이커 · 02 장비사" in parts[0].get_content()
+    assert "MTC AX Tech Brief는" in parts[0].get_content() and "01 칩메이커 · 02 설비사" in parts[0].get_content()
     ctx["newsletter_from"] = "brief@company.example"
     assert render.build_eml(d, ctx, built)["From"] == "brief@company.example"
 

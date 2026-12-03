@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "16"
+config_version: "17"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -80,6 +80,29 @@ internal:
     - {name: "Winbond", aliases: ["華邦電", "华邦电", "Winbond Electronics", "윈본드"]}
     - {name: "PSMC", aliases: ["力積電", "力积电", "Powerchip", "Powerchip Semiconductor"]}
     - {name: "Rapidus", aliases: ["ラピダス", "라피더스"]}
+  # 당사(9.8 경쟁사 레이더, 2026-12-03): 사건 주체가 이름·별칭과 일치하면 레이더에 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영을 넣는다.
+  own_company: {name: "Samsung Electronics", display: "당사(삼성전자)", aliases: ["Samsung", "삼성전자", "삼성", "Samsung Semiconductor", "삼성 DS"]}
+  own_row_shade: "#efefef"    # 당사 행 음영(빈칸 = 음영 없음)
+  # 설비사(반도체 장비 회사, 9.8 분야 카드, 2026-12-03): 사건 주체가 이름·별칭과 일치하고 주 분야가 다른 분야면 설비사 카드를 함께 붙인다.
+  equipment_makers:
+    - {name: "Applied Materials", aliases: ["AMAT", "어플라이드 머티어리얼즈", "어플라이드머티어리얼즈", "어플라이드"]}
+    - {name: "Lam Research", aliases: ["Lam", "램리서치"]}
+    - {name: "Tokyo Electron", aliases: ["TEL", "도쿄일렉트론", "東京エレクトロン"]}
+    - {name: "ASML", aliases: ["에이에스엠엘"]}
+    - {name: "KLA", aliases: ["KLA Corporation", "케이엘에이"]}
+    - {name: "SCREEN", aliases: ["SCREEN Semiconductor Solutions", "SCREEN Holdings", "스크린"]}
+    - {name: "Hitachi High-Tech", aliases: ["히타치 하이테크", "日立ハイテク"]}
+    - {name: "Advantest", aliases: ["어드반테스트", "アドバンテスト"]}
+    - {name: "Teradyne", aliases: ["테라다인"]}
+    - {name: "Onto Innovation", aliases: ["온투 이노베이션"]}
+    - {name: "Nova", aliases: ["Nova Ltd", "노바"]}
+    - {name: "ZEISS", aliases: ["Carl Zeiss", "ZEISS SMT", "자이스"]}
+    - {name: "Kokusai Electric", aliases: ["고쿠사이 일렉트릭"]}
+    - {name: "ASM International", aliases: ["ASM", "ASMI"]}
+    - {name: "세메스", aliases: ["SEMES"]}
+    - {name: "원익IPS", aliases: ["Wonik IPS"]}
+    - {name: "주성엔지니어링", aliases: ["Jusung Engineering"]}
+    - {name: "한미반도체", aliases: ["Hanmi Semiconductor"]}
   verbatim_max_run: 30
   brief_max: 6                # 단신 최대 건수(v4.7 개편)
   brief_background_max: 1     # 단신 중 산업 배경(적용 영역 10점) 사건 최대 건수

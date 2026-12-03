@@ -1,16 +1,34 @@
 """S7 원고 자동 검사 실행(설계서 9.7): 자동 보정 → 재생성 1회 → 남은 문제는 경고(검토 요청 ②의 [E]). 약어 풀이 용어 모으기와 제안(G)도 여기서 한다."""
+import re
+
 from . import checks, glossary
 from .draft import apply_header, gen_article, gen_glossary, gen_header, gen_more, more_item_for, _glossary_user, GLOSSARY_SCHEMA
 from .evidence import prune_invalid_evidence, prune_invalid_images
 from .review import article_labels
 
 
-def update_glossary(judge, draft, by_id, records, terms, common, warns=None):
+def glossary_name_words(draft, by_id, cfg=None):
+    """용어 사전에서 뺄 이름(9.8, 2026-12-03): 이번 호 기사 사건의 주체·경쟁사 이름과 회사 별칭(경쟁사·설비사·당사·CO_ALIASES)의 단어."""
+    names = []
+    for a in draft.get("articles") or []:
+        ev = by_id.get(a.get("event_id")) or {}
+        names += [ev.get("subject") or "", ev.get("competitor") or "", a.get("company") or ""]
+    for g in checks.alias_groups(cfg):
+        names += g
+    for c in (cfg or {}).get("equipment_makers") or []:
+        names += [c["name"]] + list(c.get("aliases") or [])
+    own = (cfg or {}).get("own_company") or {}
+    names += [own.get("name") or ""] + list(own.get("aliases") or [])
+    return {w for n in names for w in re.split(r"[\s·,/()]+", n) if w}
+
+
+def update_glossary(judge, draft, by_id, records, terms, common, warns=None, cfg=None):
     """이번 호에 쓴 용어를 draft['glossary']로 다시 모은다. glossary.yaml에 없는 약어는 모델이 원문 근거로 풀이를 제안한다(source: model).
     풀이를 만들지 못한 약어는 풀이 없이 목록에 남아 검토 요청 ②의 [G]에서 직접 입력할 수 있다."""
     previous = [g for g in draft.get("glossary") or [] if g["source"] != "glossary"]
     have = {g["term"] for g in previous}
     ignore = {w for r in records.values() for w in (r["publisher"] or "").replace("·", " ").split()}
+    ignore |= glossary_name_words(draft, by_id, cfg)
     unknown = [t for t in glossary.find_unknown(draft, terms, common, ignore) if t not in have]
     reqs = {t: glossary.term_contexts(t, draft, by_id, records) for t in unknown}
     if judge.batching:
@@ -18,6 +36,8 @@ def update_glossary(judge, draft, by_id, records, terms, common, warns=None):
     failed = []
     for t in unknown:
         r = gen_glossary(judge, t, reqs[t], records) if reqs[t] else None
+        if r and r["source"] == "name":     # 모델이 이름으로 판정한 것은 싣지 않는다
+            continue
         if r:
             previous.append(r)
         else:
@@ -78,6 +98,12 @@ def run_s7(judge, draft, events, records, cfg, issue_type, counts, failed_gen=()
         warns.append({"scope": "기사", "quote": ref[:40], "kind": "이미지", "message": "재생성 후에도 후보에 없는 대표 이미지를 뺐습니다", "fix": None})
     warns += checks.autofix(draft, records)
     labels = {i: lab for lab, i in article_labels(draft).items()}
+    if cfg.get("title_company_first", True):     # 회사 이름 맨 앞 폴백(9.6): 재생성 뒤에도 어기면 '기업 이름, 제목'
+        for i, a in enumerate(draft["articles"]):
+            new = checks.fix_title_company(a, by_id[a["event_id"]], cfg)
+            if new:
+                warns.append({"scope": labels[i], "quote": new[:40], "kind": "제목 맨 앞 회사",
+                              "message": "재생성 뒤에도 회사 이름으로 시작하지 않아 '기업 이름, 제목' 꼴로 고쳤습니다", "fix": None})
     # 글자 수 한도를 넘는 후보·대안은 빼지 않고 남긴다. 검토 요청 ②가 사유와 함께 보여 주고, 고를 수 없게 한다.
     ok = [c for c in draft["issue_title_candidates"] if len(c) <= cfg["issue_title_max"]]
     if ok and draft["issue_title_candidates"][0] not in ok:       # 추천안(첫째)이 한도를 넘으면 한도 안의 후보를 앞에 둔다
@@ -89,5 +115,5 @@ def run_s7(judge, draft, events, records, cfg, issue_type, counts, failed_gen=()
         warns.append({"scope": scope, "quote": "", "kind": kind, "message": f"재생성 후에도 남음: {msg}", "fix": None})
     warns += checks.soft_warnings(draft, by_id, records, cfg, issue_type)
     if glossary_data is not None:
-        update_glossary(judge, draft, by_id, records, *glossary_data, warns=warns)
+        update_glossary(judge, draft, by_id, records, *glossary_data, warns=warns, cfg=cfg)
     return draft, checks.number_ids(warns)

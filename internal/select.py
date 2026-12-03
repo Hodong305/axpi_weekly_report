@@ -267,8 +267,10 @@ def ordered(events):
     return sorted(events, key=lambda e: (order.get(e["slot"], 4), e["rank"] or 9999, e["event_id"]))
 
 
-def write_csv(path, events, records):
+def write_csv(path, events, records, cfg=None):
+    """편성표 CSV. 같은 폴더에 편성 점검표(…-ranking.md)도 쓴다."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.with_name(path.name.replace("selection.csv", "ranking.md")).write_text(ranking_md(events, records, cfg), encoding="utf-8")
     with open(path, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
         w.writeheader()
@@ -281,6 +283,41 @@ def write_csv(path, events, records):
                         "evidence": evidence_excerpt(e, records), "ledger": ledger_label(e) if e["kind"] == "event" else "NEW",
                         "flags": ";".join(e["flags"]), "note": e["note"], "competitor": e.get("competitor") or "",
                         "sources": len(e.get("doc_ids") or []), "latest_published": latest_published(e, records)[:10]})
+
+
+RANK_TOPIC = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "설비사", "T3_SOLUTION": "제조 솔루션", "T4_PHYSICAL_AI": "Physical AI", "B": "기반기술"}
+RANK_SLOT = {"core": "핵심", "brief": "단신", "hold": "보류", "out": "제외"}
+
+
+def ranking_md(events, records, cfg=None):
+    """편성 점검표(9.5, 2026-12-03): 점수 순위별 회사·분야·한 줄과 지표 점수, 편성 결과·사유. 채점 체계 점검과 편집자 판단용.
+    점수가 없는 보류·제외 자료는 사유별로 묶어 제목만 싣는다. 파일만 쓰고 묻지 않는다."""
+    cfg = cfg or {}
+    scored = sorted((e for e in events if e.get("score") and e["score"].get("total") is not None),
+                    key=lambda e: (-e["score"]["total"], e["event_id"]))
+    L = ["# 편성 점검표", "",
+         f"핵심 자격 {cfg.get('core_min_score', '-')}점 · 게재 하한 {cfg.get('brief_min_score', '-')}점. "
+         "지표: 영역(30/20/10) · 대상(15/5) · 근거(30/22/15/8) · 구체(15/10/5) · 변화(10/5/0).", "",
+         "| 순위 | 점수 | 영역·대상·근거·구체·변화 | 결과 | 분야 | 회사 | 한 줄 | 사유 |", "|---|---|---|---|---|---|---|---|"]
+    for n, e in enumerate(scored, 1):
+        t = e["score"].get("tiers") or {}
+        tiers = "·".join(str(t.get(k, "-")) for k in ("mtc_area", "mtc_target", "evidence_level", "specificity", "weekly_change"))
+        why = "; ".join(x for x in [e.get("note") or "", ", ".join(e.get("cap_reasons") or []), ";".join(e.get("flags") or [])] if x)
+        cell = lambda x: str(x or "").replace("|", "/").replace("\n", " ")
+        L.append(f"| {n} | {e['score']['total']} | {tiers} | {RANK_SLOT.get(e['slot'], e['slot'])} | {RANK_TOPIC.get(e.get('primary_topic'), '-')} "
+                 f"| {cell(e.get('subject'))} | {cell(trunc(e.get('title_draft') or '', 60))} | {cell(why)} |")
+    rest = [e for e in events if e not in scored]
+    if rest:
+        groups = {}
+        for e in rest:
+            groups.setdefault(e.get("note") or RANK_SLOT.get(e["slot"], e["slot"]), []).append(e)
+        L += ["", f"## 점수 없이 빠진 자료 {len(rest)}건(사유별)", ""]
+        for why, es in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            L.append(f"- **{why}** {len(es)}건")
+            for e in es:
+                rec = records.get(e.get("rep_doc_id")) or {}
+                L.append(f"  - {trunc(rec.get('publisher') or e.get('subject') or '', 24)} · {trunc(rec.get('title') or e.get('title_draft') or '', 70)}")
+    return "\n".join(L) + "\n"
 
 
 TOPIC_ORDER = ["T1_CHIPMAKER", "T2_EQUIPMENT", "T3_SOLUTION", "T4_PHYSICAL_AI", "B"]

@@ -11,7 +11,7 @@ import re
 import unicodedata
 
 from .common import evidence_errors, evidence_text, figure_value_errors
-from .draft import find_candidate, format_credit, image_candidates
+from .draft import find_candidate, fix_credit_publisher, format_credit, image_candidates
 from .review import article_labels
 
 _URL_CHARS = r"[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]"
@@ -30,6 +30,14 @@ def strip_urls(text):
         removed.append("http")
         text = re.sub(r"https?:?/*", "", text, flags=re.I)
     return re.sub(r"[ \t]{2,}", " ", text).strip(), removed
+
+
+def credit_blank_publisher(credit):
+    """출처 줄에서 URL·도메인을 지운 뒤 발행처 자리가 비면 참(렌더 결과가 ', 「원제」'가 되는 경우)."""
+    if not credit:
+        return False
+    shown = strip_urls(fix_credit_publisher(credit))[0]
+    return bool(re.match(r"^[\s,(（]*「", shown)) or shown.startswith(",")
 
 
 def norm(text):
@@ -212,6 +220,30 @@ def title_company_issue(title, ev, cfg=None):
         if tok.startswith(n) or (len(tok) >= 2 and n.startswith(tok)):
             return None
     return f"제목이 회사·기관 이름으로 시작하지 않음(첫 어절 '{m.group(1)}'). '{names[0]}' 같은 주체 이름을 맨 앞에 두어라"
+
+
+def title_prefix_name(ev, text="", cfg=None):
+    """제목 앞에 붙일 주체 이름(9.6 폴백): 주체·별칭 중 기사 글에 실제로 나온 이름(한글 표기 우선), 없으면 주체 첫 이름."""
+    parts = [p.strip() for p in re.split(r"[·,/]|\s및\s", ev.get("subject") or "") if p.strip()]
+    first = parts[0] if parts else (ev.get("competitor") or "")
+    cands = title_names({"subject": first, "competitor": "" if parts else ev.get("competitor")}, cfg) if first else []
+    low = (text or "").lower()
+    hits = [n for n in cands if len(n) >= 2 and n.lower() in low]
+    hits.sort(key=lambda n: (not re.search(r"[가-힣]", n), -len(n)))
+    return hits[0] if hits else first
+
+
+def fix_title_company(article, ev, cfg=None):
+    """회사 이름 맨 앞 폴백(9.6, 2026-12-03): 재생성 뒤에도 제목이 주체 이름으로 시작하지 않으면 '주체, 제목'으로 고친다. 고친 제목 또는 None."""
+    if not title_company_issue(article.get("title"), ev, cfg):
+        return None
+    text = " ".join([article.get("title") or "", article.get("deck") or "", article.get("body") or "",
+                     " ".join((article.get("points") or {}).values())])
+    name = title_prefix_name(ev, text, cfg)
+    if not name:
+        return None
+    article["title"] = f"{name}, {article['title'].strip()}"
+    return article["title"]
 
 
 def alias_groups(cfg=None):
@@ -474,6 +506,15 @@ def soft_warnings(draft, events_by_id, records, cfg, issue_type):
     warns = []
     al = alias_groups(cfg)
     labels = {i: lab for lab, i in article_labels(draft).items()}
+    for i, a in enumerate(draft["articles"]):        # 출처 발행처 빈칸(9.8, 2026-12-03 재발 방지): 렌더 단계 도메인 지우기 뒤 기준
+        for c in a.get("credits") or []:
+            if credit_blank_publisher(c):
+                warns.append({"scope": labels[i], "quote": c[:40], "kind": "출처 발행처",
+                              "message": "출처 줄의 발행처가 비어 보입니다(도메인 표기만 있음). 발행처 이름을 확인하세요", "fix": None})
+    for j, m_ in enumerate(draft.get("more") or []):
+        if credit_blank_publisher(m_.get("credit") or ""):
+            warns.append({"scope": f"F{j + 1}", "quote": (m_.get("credit") or "")[:40], "kind": "출처 발행처",
+                          "message": "출처 줄의 발행처가 비어 보입니다(도메인 표기만 있음). 발행처 이름을 확인하세요", "fix": None})
     all_src, all_pairs = "", []
     for i, a in enumerate(draft["articles"]):
         ev = events_by_id[a["event_id"]]
@@ -534,7 +575,7 @@ PLACEHOLDER_PATTERNS = [
     (re.compile(r"홍길동|김철수|이영희|아무개"), "가상 인물"),
     (re.compile(r"(?i)\blorem\b|\bipsum\b|\bplaceholder\b|\bdummy\b|\bTODO\b|\bTBD\b|\bFIXME\b"), "자리 표시 글자"),
     (re.compile(r"XXX|○○|OOO|△△|＊＊＊"), "자리 표시 글자"),
-    (re.compile(r"(?:장비사|칩메이커|파운드리|메모리|솔루션|로봇|반도체|경쟁|소재|부품)?\s*(?:기업|회사|업체|경쟁사|장비사|칩메이커|솔루션사)\s?[A-Z](?![A-Za-z0-9])"),
+    (re.compile(r"(?:설비사|장비사|칩메이커|파운드리|메모리|솔루션|로봇|반도체|경쟁|소재|부품)?\s*(?:기업|회사|업체|경쟁사|설비사|장비사|칩메이커|솔루션사)\s?[A-Z](?![A-Za-z0-9])"),
      "가려 쓴 회사 이름"),
 ]
 

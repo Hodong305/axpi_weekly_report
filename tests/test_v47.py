@@ -224,7 +224,8 @@ def _radar_draft():
     return d, core
 
 
-def test_s6_radar_quiet_list_uses_competitor_name_not_display_name():
+def test_s6_radar_no_quiet_list_when_rows_exist():
+    """2026-12-03: 칩메이커 소식이 있는 주에는 소식 없는 경쟁사를 나열하지 않는다(0건 주에만 한 줄 문구)."""
     d, core = _radar_draft()
     c = ctx("S6")
     c["events"] = [{"event_id": core[0]["event_id"], "competitor": "SK hynix", "subject": "x", "primary_topic": "T1_CHIPMAKER", "ledger": None},
@@ -233,9 +234,9 @@ def test_s6_radar_quiet_list_uses_competitor_name_not_display_name():
     out = render.build_all(d, c)
     h, t = out["html_preview"], out["text"]
     assert "경쟁사 레이더" in h and "삼성 표시 이름" in h and "팹 지도" not in h
-    quiet = t.split("이번 주 제조 AI 소식 없음:")[1].splitlines()[0]
-    assert "TSMC" in quiet and "SK hynix" not in quiet                 # 표시 이름이 달라도 소식 있는 경쟁사로 본다
-    assert "GlobalFoundries" not in t.split("[경쟁사 레이더]")[1].split("이번 주 제조 AI")[0]   # 칩메이커가 아닌 사건은 레이더에 없다
+    assert "제조 AI 소식 없음" not in h and "제조 AI 소식 없음" not in t and "TSMC" not in t.split("[경쟁사 레이더]")[1].split("\n\n")[0]
+    assert render.RADAR_EMPTY_TEXT not in h
+    assert "GlobalFoundries" not in t.split("[경쟁사 레이더]")[1].split("\n\n")[0]   # 칩메이커가 아닌 사건은 레이더에 없다
 
 
 def test_s6_punch_heads_numbers_section_and_is_not_repeated():
@@ -281,11 +282,10 @@ def test_radar_rows_only_this_weeks_companies_and_columns_fixed_seven():
     assert "삼성 표시 이름" in table and "TSMC" not in table and "Micron" not in table   # 소식 없는 경쟁사는 행이 아니다
     for head in ("공정 최적화", "검사·계측", "결함·수율", "팹 물류", "설비 보전·", "테스트·", "팹 전체"):
         assert head in table, head                              # 소식이 한 영역뿐이어도 기본 7열은 모두 싣는다
-    quiet = radar[radar.index("제조 AI 소식 없음"):]
-    assert "TSMC" in quiet and "Micron" in quiet                 # 소식 없는 경쟁사는 표 아래 한 줄로만
+    assert "제조 AI 소식 없음" not in radar                     # 소식 있는 주에는 소식 없는 경쟁사를 나열하지 않는다
 
 
-def test_sample_draft_shows_radar_with_quiet_list():
+def test_sample_draft_shows_radar_own_company_first():
     """견본 원고에는 레이더 예시 값이 있어 견본 소식지에도 경쟁사 레이더 섹션이 나온다(형식 확인용)."""
     c = ctx("S6")
     c["competitors"] = ["SK hynix", "TSMC", "GlobalFoundries"]
@@ -295,8 +295,29 @@ def test_sample_draft_shows_radar_with_quiet_list():
     for co in ("삼성전자", "GlobalFoundries", "메모리 경쟁사 K", "파운드리 경쟁사 T", "칩메이커 C"):
         assert co in radar, co
     assert "장비사 A" not in radar                                    # 칩메이커가 아닌 기사는 행이 아니다
-    quiet = t.split("이번 주 제조 AI 소식 없음:")[1].splitlines()[0]
-    assert "SK hynix" in quiet and "TSMC" in quiet and "GlobalFoundries" not in quiet
+    assert "제조 AI 소식 없음" not in radar
+
+
+def test_radar_own_company_row_first_shaded_and_joint_split():
+    """당사(9.8, 2026-12-03): 삼성 기사는 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영. 공동 주체는 회사마다 한 행."""
+    d, core = _radar_draft()
+    c = ctx("S6")
+    c["own_company"] = {"name": "Samsung Electronics", "display": "당사(삼성전자)", "aliases": ["삼성전자", "삼성"]}
+    c["own_row_shade"] = "#efefef"
+    core[0].update(company="SK하이닉스", chipmaker=True)
+    core[1].update(company="삼성전자·TSMC", chipmaker=True)
+    h, t = (lambda o: (o["html_preview"], o["text"]))(render.build_all(d, c))
+    radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
+    table = radar[radar.index("회사</td>"):]
+    assert table.index("당사(삼성전자)") < table.index("SK하이닉스") < table.index("TSMC")
+    row = table[table.rindex("<tr>", 0, table.index("당사(삼성전자)")):table.index("</tr>", table.index("당사(삼성전자)"))]
+    assert "background:#efefef" in row and "background:#efefef" not in table[table.index("SK하이닉스"):]
+    sec = t.split("[경쟁사 레이더]")[1]
+    assert sec.index("당사(삼성전자)") < sec.index("SK하이닉스")
+    c["own_row_shade"] = ""
+    h2 = render.build_all(d, c)["html_preview"]
+    assert "#efefef" not in h2 and "당사(삼성전자)" in h2          # 음영은 설정으로 뺄 수 있다
+    assert render.own_display("Samsung", c["own_company"]) is None and render.own_display("삼성", c["own_company"]) == "당사(삼성전자)"
 
 
 def test_radar_empty_week_keeps_section_header_and_one_line_without_listing_companies():
@@ -418,7 +439,7 @@ def test_s6_sub_topic_cards_beside_primary():
     assert h.count(chip) == n + 2
     seg = h.split('id="art-01"', 1)[1].split("</table>", 1)[0]
     main = render.B3_NAME[render.LABEL_CODE[a["tags"][0]]]
-    assert seg.index(chip + main) < seg.index(chip + "장비사") < seg.index(chip + "Physical AI")
+    assert seg.index(chip + main) < seg.index(chip + "설비사") < seg.index(chip + "Physical AI")
 
 
 def test_clean_sub_topics_drops_primary_unknown_and_orders():
@@ -437,3 +458,85 @@ def test_title_company_first_check():
     assert f("AGIBOT 로봇, JCET 칩 테스트 라인서 시운전", {"subject": "AGIBOT·JCET"}) is None
     msg = f("팹 로봇 약 100대→1만대 전망…삼성·SK하이닉스", {"subject": "삼성전자·SK하이닉스"})
     assert msg and "'팹'" in msg
+
+
+def test_equipment_card_rule():
+    """설비사 카드(9.8, 2026-12-03): 주체가 설비사이고 주 분야가 다르면 설비사 카드를 함께 붙인다. 표시명은 '설비사'."""
+    cfg = settings_mod.load().config["internal"]
+    f = draftmod.equipment_card
+    assert f({"subject": "ASML"}, "T4_PHYSICAL_AI", [], cfg) == ["T2_EQUIPMENT"]
+    assert f({"subject": "삼성전자·Lam Research"}, "T1_CHIPMAKER", ["T4_PHYSICAL_AI"], cfg) == ["T2_EQUIPMENT", "T4_PHYSICAL_AI"]
+    assert f({"subject": "ASML"}, "T2_EQUIPMENT", [], cfg) == []                 # 주 분야가 설비사면 그대로
+    assert f({"subject": "AGIBOT·JCET"}, "T4_PHYSICAL_AI", [], cfg) == []          # 설비사 아님
+    assert not draftmod.is_equipment_maker("ASMPT", cfg) and draftmod.is_equipment_maker("asm", cfg)
+    assert draftmod.TOPIC_LABEL["T2_EQUIPMENT"] == "설비사"
+    html = render.topic_cards({"tags": ["Physical AI"], "sub_topics": ["T2_EQUIPMENT"]}, "#ffd400", "#111111")
+    assert ">설비사</span>" in html and "장비사" not in html
+    assert render.topic_cards({"tags": ["장비사"]}, "#ffd400", "#111111").count(">설비사</span>") == 1   # 예전 원고 표기도 읽는다
+
+
+def test_title_company_fallback_prefix():
+    """회사 이름 맨 앞 폴백(9.6): 재생성 뒤에도 어기면 '기업 이름, 제목'으로 고친다. 기사 글에 나온 한글 표기를 고른다."""
+    a = {"title": "팹 로봇 1만 대 시대 온다", "deck": "삼성전자가 로봇 계획을 밝혔다.", "body": ""}
+    assert checks.fix_title_company(a, {"subject": "Samsung Electronics"}) == "삼성전자, 팹 로봇 1만 대 시대 온다"
+    assert checks.title_company_issue(a["title"], {"subject": "Samsung Electronics"}) is None
+    b = {"title": "ASML, 노광 장비 고장 예측", "body": ""}
+    assert checks.fix_title_company(b, {"subject": "ASML"}) is None and b["title"] == "ASML, 노광 장비 고장 예측"
+    c = {"title": "서브팹 점검 9만 건", "body": "로봇개가 점검했다."}
+    assert checks.fix_title_company(c, {"subject": "GlobalFoundries"}) == "GlobalFoundries, 서브팹 점검 9만 건"
+
+
+def test_publisher_domain_becomes_name():
+    """출처 발행처 빈칸 재발 방지(9.8, 2026-12-03): 도메인뿐인 발행처는 이름으로 바꾸고, 그래도 비면 경고한다."""
+    f = draftmod.publisher_name
+    assert f("arxiv.org") == "arXiv" and f("www.zeiss.com") == "ZEISS" and f("https://export.arxiv.org/") == "arXiv"
+    assert f("blog.siemens.com") == "Siemens" and f("kla.com") == "KLA" and f("example.co.kr") == "Example"
+    assert f("전자신문") == "전자신문" and f("Applied Materials") == "Applied Materials"
+    rec = {"publisher": "arxiv.org", "source_type": "research_lab", "title": "ADClaw", "published_date": "2026-11-26", "language": "en"}
+    c = draftmod.format_credit(rec)
+    assert c.startswith("arXiv, 「ADClaw」") and not checks.credit_blank_publisher(c)
+    assert not checks.credit_blank_publisher("arxiv.org, 「ADClaw」, 2026-11-26 (영문)")     # 렌더 안전망이 이름으로 바꾼다
+    assert draftmod.fix_credit_publisher("arxiv.org, 「ADClaw」, 2026-11-26 (영문)") == "arXiv, 「ADClaw」, 2026-11-26 (영문)"
+    assert not checks.credit_blank_publisher("머니투데이, 「삼성 로봇」, 2026-11-26")
+
+
+def test_punch_tile_dedupe_ignores_qualifiers():
+    """가장 놀라운 숫자와 같은 값의 타일은 수식어(약·이상·~ 등)가 달라도 한 번만(9.8, 2026-12-03)."""
+    assert render.same_number("약 100배", "100배") and render.same_number("50,000", "50000") and render.same_number("1만대 이상", "1만대")
+    assert not render.same_number("1만대", "100배") and not render.same_number("", "")
+
+
+def test_glossary_quality_rules():
+    """용어 사전 품질(9.8, 2026-12-03): 동어 반복 풀이는 다시 쓰게 하고, 회사·제품·행사 이름은 싣지 않는다."""
+    assert draftmod.gloss_tautology("CT", "자동 검사에 쓰는 CT 분석") and not draftmod.gloss_tautology("CT", "컴퓨터 단층 촬영")
+    assert not draftmod.gloss_tautology("PM", "설비 예방정비(PMS 아님)")
+    assert "kind" in draftmod.GLOSSARY_SCHEMA["properties"]
+    from internal import s7
+    cfg = settings_mod.load().config["internal"]
+    d = {"articles": [{"event_id": "E1", "company": ""}]}
+    words = s7.glossary_name_words(d, {"E1": {"subject": "AGIBOT·JCET", "competitor": ""}}, cfg)
+    assert {"AGIBOT", "JCET", "ZEISS", "삼성전자", "SK하이닉스"} <= words
+
+    class J:
+        batching = False
+        def __init__(self, resp): self.resp = resp
+        def source(self, rec, ids): return ""
+        def phrase(self, k): return ""
+        def ask(self, step, user, schema, validate):
+            assert not [e for e in validate(self.resp) if "근거" not in e]
+            return self.resp
+    rec = {"doc_id": "d1"}
+    r = draftmod.gen_glossary(J({"term": "CES", "meaning": "미국 전시회", "kind": "name", "evidence_ids": ["d1/P1"]}), "CES", [(rec, ["d1/P1"])], {"d1": {"doc_id": "d1", "blocks": [{"id": "P1"}]}})
+    assert r == {"term": "CES", "meaning": "", "source": "name"}
+
+
+def test_ranking_md_lists_scores_and_unscored_by_reason():
+    """편성 점검표(9.5, 2026-12-03): 점수 순위·지표·결과와 점수 없이 빠진 자료(사유별)."""
+    from internal import select as sel
+    evs = [{"event_id": "E1", "slot": "core", "subject": "삼성전자", "primary_topic": "T1_CHIPMAKER", "title_draft": "삼성 로봇팀",
+            "score": {"total": 73, "tiers": {"mtc_area": 30, "mtc_target": 15, "evidence_level": 8, "specificity": 10, "weekly_change": 10}},
+            "note": "", "cap_reasons": [], "flags": []},
+           {"event_id": "E2", "slot": "out", "subject": "x", "rep_doc_id": "d2", "title_draft": "", "score": None, "note": "NO_AI_OPS", "flags": []}]
+    md = sel.ranking_md(evs, {"d2": {"publisher": "NVIDIA Blog", "title": "GeForce NOW"}}, {"core_min_score": 80, "brief_min_score": 55})
+    assert "| 1 | 73 | 30·15·8·10·10 | 핵심 | 칩메이커 | 삼성전자 | 삼성 로봇팀 |" in md
+    assert "**NO_AI_OPS** 1건" in md and "NVIDIA Blog · GeForce NOW" in md

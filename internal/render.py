@@ -3,6 +3,7 @@ HTML은 internal/templates/newsletter.html(표 기반, 인라인 스타일, 최�
 테마(A|B|C)에서 가져온다. 구조는 하나이고 색만 다르다. 의존성 없음.
 템플릿 문법: {{키}}(HTML 이스케이프 치환), {{{키}}}(코드가 만든 HTML 그대로), <!--IF 키-->…<!--END 키-->(값이 참일 때), <!--LOOP 키-->…<!--END 키-->(목록 반복)."""
 import base64
+import copy
 import html
 import io
 import re
@@ -14,15 +15,16 @@ import yaml
 from PIL import Image
 
 from .checks import strip_urls
-from .draft import POINT_LABELS, TOPIC_LABEL
+from .draft import POINT_LABELS, TOPIC_LABEL, fix_credit_publisher
 from .glossary import annotate, gloss_fields
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 TEMPLATE = TEMPLATE_DIR / "newsletter.html"
-LABEL_CODE = {v: k for k, v in {"T1": "칩메이커", "T2": "장비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}.items()}
+LABEL_CODE = {v: k for k, v in {"T1": "칩메이커", "T2": "설비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}.items()}
+LABEL_CODE["장비사"] = "T2"      # 2026-12-03 이전 원고(장비사 표기)도 읽는다
 TOPIC_CODE = {"T1_CHIPMAKER": "T1", "T2_EQUIPMENT": "T2", "T3_SOLUTION": "T3", "T4_PHYSICAL_AI": "T4", "B": "B"}
 TOPIC_ICON = {"T1": "🏭", "T2": "⚙️", "T3": "📊", "T4": "🤖", "B": "🧪"}
-TOPIC_NAME = {"T1": "칩메이커", "T2": "장비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}
+TOPIC_NAME = {"T1": "칩메이커", "T2": "설비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}
 GLOSS_STYLE = "color:#7a8597;font-size:12.5px;"
 SEMAFORM_LABELS = {"what": "사실 · 무슨 일", "how_much": "사실 · 얼마나", "why": "해석 · 왜 중요", "scope": "해석 · 근거와 한계"}
 
@@ -125,7 +127,7 @@ def prepare_image(data, max_kb, width=624):
 
 # 내용 -------------------------------------------------------------------------
 
-B3_NAME = {"T1": "칩메이커", "T2": "장비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술"}
+B3_NAME = {"T1": "칩메이커", "T2": "설비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술"}
 B3_NUM = {"T1": "01", "T2": "02", "T3": "03", "T4": "04", "B": "+"}
 
 
@@ -168,6 +170,24 @@ def read_minutes(draft, show_body, cpm):
     full += sum(len(m["line"]) for m in draft.get("more") or [])
     skim = len(draft.get("issue_title", "")) + sum(len(a.get("deck") or a["title"]) for a in arts)
     return max(1, round(full / cpm)), max(10, round(skim / cpm * 60 / 10) * 10)
+
+
+_NUM_QUAL = re.compile(r"^(?:약|최대|최소|무려|단|총|연|월|평균|대략|거의|~|∼|\+)+|(?:이상|이하|초과|미만|가량|정도|여|남짓|\+|~|∼)+$")
+
+
+def number_key(value):
+    """숫자 비교용 값(9.8, 2026-12-03): 공백·쉼표를 지우고 앞뒤 수식어(약·최대·이상·~·+ 등)를 뗀다. '약 100배' → '100배'."""
+    v = re.sub(r"[\s,]", "", value or "")
+    prev = None
+    while prev != v:
+        prev, v = v, _NUM_QUAL.sub("", v)
+    return v
+
+
+def same_number(a, b):
+    """가장 놀라운 숫자와 타일이 같은 값인지: 수식어를 뗀 값이 같으면 같다."""
+    ka, kb = number_key(a), number_key(b)
+    return bool(ka) and ka == kb
 
 
 def value_size(value, big=23):
@@ -342,10 +362,26 @@ def radar_guide_html(th):
     return f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 10px 0;">{trs}</table>'
 
 
-def overview_items(draft, nums, by_id=None):
-    """판도에 쓸 기사: [{num, company, chipmaker, area, stage}] (area·stage가 알려진 코드인 것만, 브리핑 번호 순).
+_CO_SPLIT = re.compile(r"\s*(?:[·,/]|\s및\s|\s&\s)\s*")
+
+
+def own_display(name, own=None):
+    """당사 표기(9.8, 2026-12-03): 이름이 설정 own_company의 이름·별칭이면 표시 이름('당사(삼성전자)'), 아니면 None."""
+    if not own or not name:
+        return None
+    n = name.strip().lower()
+    for x in [own.get("name", "")] + list(own.get("aliases") or []) + [own.get("display", "")]:
+        x = (x or "").strip().lower()
+        if x and (n == x or n.startswith(x + " ")):
+            return own.get("display") or own.get("name")
+    return None
+
+
+def overview_items(draft, nums, by_id=None, own=None):
+    """판도에 쓸 기사: [{num, company, chipmaker, area, stage, own}] (area·stage가 알려진 코드인 것만, 브리핑 번호 순).
     회사는 원고의 company(편집자가 고친 값)가 우선이고, 없으면 사건의 경쟁사 이름 → 주체(subject). 칩메이커 여부도 같은 순서
-    (원고의 chipmaker → 경쟁사이거나 분야가 칩메이커인 사건)."""
+    (원고의 chipmaker → 경쟁사이거나 분야가 칩메이커인 사건). 회사가 둘 이상(`삼성전자·SK하이닉스`)이면 회사마다 한 행에 같은 칸을 싣고,
+    당사(own_company)는 표시 이름 '당사(삼성전자)'로 바꾼다(9.8, 2026-12-03)."""
     out = []
     for i, a in enumerate(draft.get("articles") or []):
         ev = (by_id or {}).get(a.get("event_id")) or {}
@@ -353,22 +389,26 @@ def overview_items(draft, nums, by_id=None):
         chip = a["chipmaker"] if "chipmaker" in a else (bool(ev.get("competitor")) or ev.get("primary_topic") == "T1_CHIPMAKER")
         area = _s(a.get("area") or "").strip()
         if i in nums and area and a.get("stage") in STAGES and company:
-            out.append({"num": nums[i], "company": _s(company), "chipmaker": bool(chip), "area": area, "stage": a["stage"],
-                        "key": ev.get("competitor") or _s(company)})     # 소식 유무 판정은 경쟁사 목록 이름으로(표시 이름은 바꿀 수 있다)
+            for part in [p for p in _CO_SPLIT.split(_s(company)) if p] or [_s(company)]:
+                mine = own_display(part, own)
+                out.append({"num": nums[i], "company": mine or part, "chipmaker": bool(chip), "area": area, "stage": a["stage"],
+                            "own": bool(mine), "key": ev.get("competitor") or part})
     return sorted(out, key=lambda x: x["num"])
 
 
 RADAR_EMPTY_TEXT = "이번 주 소식지 내에 경쟁사 칩메이커의 제조 AX관련 소식 없음"     # 칩메이커 소식이 0건인 주(9.8, 2026-12-03)
 
 
-def radar_html(items, th, competitors=()):
-    """칩메이커 레이더: 회사(행) × 영역(열), 칸에는 단계 꼬리표와 브리핑 번호. 이번 주 소식이 없는 경쟁사는 표 아래 한 줄로.
+def radar_html(items, th, competitors=(), own_shade=""):
+    """칩메이커 레이더: 회사(행) × 영역(열), 칸에는 단계 꼬리표와 브리핑 번호. 당사 행은 맨 첫 행에 고정하고 own_shade 음영(9.8, 2026-12-03).
+    칩메이커 소식이 0건인 주에만 행 자리에 '소식 없음' 한 줄을 싣는다. 소식이 있는 주에는 소식 없는 경쟁사를 나열하지 않는다.
     정렬: 머리줄·칸은 가운데(가로·세로), 회사 칸은 왼쪽·세로 가운데, 줄 높이는 같게(40px)."""
     by_co = {}
     for it in items:
         if it["chipmaker"]:
             by_co.setdefault(it["company"], {}).setdefault(it["area"], []).append(it)
-    rows = list(by_co.items())
+    own_names = {it["company"] for it in items if it.get("own")}
+    rows = sorted(by_co.items(), key=lambda kv: kv[0] not in own_names)      # 당사 먼저(나머지는 처음 나온 순서 그대로)
     cols = area_columns([x for x in items if x["chipmaker"]])
     b = th.get("ov_grid", th["card_border"])
     cell = f"border:1px solid {b};vertical-align:middle;word-break:keep-all;"
@@ -379,20 +419,15 @@ def radar_html(items, th, competitors=()):
         body = (f'<tr><td colspan="{len(cols) + 1}" align="center" height="40" style="{cell}text-align:center;padding:10px;font-size:13px;'
                 f'font-weight:bold;color:{th.get("muted", "#777777")};">{html.escape(RADAR_EMPTY_TEXT)}</td></tr>')
     for name, cells in rows:
-        tds = "".join(f'<td align="center" height="40" style="{cell}text-align:center;padding:6px 3px;">'
+        bg = f"background:{own_shade};" if (own_shade and name in own_names) else ""
+        tds = "".join(f'<td align="center" height="40" style="{cell}{bg}text-align:center;padding:6px 3px;">'
                       + ("<br>" if th.get("radar_cell", "chip") == "chip" else '<div style="height:8px;"></div>').join(radar_cell(x, th) for x in cells.get(k, []))
                       + "</td>" for k, _ in cols)
-        body += (f'<tr><td align="left" height="40" style="{cell}text-align:left;padding:4px 10px;font-size:13px;font-weight:800;line-height:1.3;">'
+        body += (f'<tr><td align="left" height="40" style="{cell}{bg}text-align:left;padding:4px 10px;font-size:13px;font-weight:800;line-height:1.3;">'
                  f'{html.escape(name)}</td>{tds}</tr>')
-    seen = {x["key"] for x in items if x["chipmaker"]}
-    quiet = [c for c in competitors if c not in seen] if rows else []
-    quiet_html = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;"><tr>'
-                  f'<td width="112" valign="top" style="font-size:12.5px;font-weight:bold;color:{th["ink"]};padding:0 0 0 10px;">제조 AI 소식 없음</td>'
-                  f'<td valign="top" style="font-size:12.5px;line-height:1.6;color:{th.get("muted", "#777777")};">{html.escape(" · ".join(quiet))}</td></tr></table>'
-                  if quiet else "")
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;">'
             f'<tr><td width="112" align="left" height="40" style="{cell}text-align:left;padding:4px 10px;font-size:11.5px;font-weight:bold;'
-            f'color:{th.get("muted", "#777777")};background:{th["soft"]};">회사</td>{head}</tr>{body}</table>{quiet_html}')
+            f'color:{th.get("muted", "#777777")};background:{th["soft"]};">회사</td>{head}</tr>{body}</table>')
 
 
 def fabmap_html(items, th):
@@ -437,11 +472,8 @@ def overview_text(items, competitors=(), with_map=True, enabled=False):
     if not any(x["chipmaker"] for x in items) and not with_map:
         return ["[경쟁사 레이더]", RADAR_EMPTY_TEXT, ""]
     L = ["[이번 주 판도]", "칩메이커 레이더 (회사 · 영역 · 단계 · 브리핑 번호)"] if with_map else ["[경쟁사 레이더] (회사 · 영역 · 단계 · 브리핑 번호)"]
-    chips = [x for x in items if x["chipmaker"]]
+    chips = sorted((x for x in items if x["chipmaker"]), key=lambda x: not x.get("own"))     # 당사 먼저
     L += [f"- {x['company']}: {area_label(x['area'])} · {STAGES[x['stage']][0]} ({x['num']})" for x in chips]
-    quiet = [c for c in competitors if c not in {x["key"] for x in chips}]
-    if quiet:
-        L.append("이번 주 제조 AI 소식 없음: " + " · ".join(quiet))
     if not with_map:
         return L + [""]
     L.append("팹 지도 (영역별 이번 주 소식)")
@@ -473,6 +505,12 @@ def build(draft, ctx):
 def build_all(draft, ctx):
     """발송본 전체. 반환: {"html_eml"(이미지는 cid:), "html_preview"(data URI), "text", "images": [(cid, 바이트, mime)]}.
     ctx["image_loader"](media_ref) → (원본 바이트, 발행처) 또는 None. 없으면 이미지 없이 만든다. ctx["image_max_kb"] 기본 300."""
+    draft = copy.deepcopy(draft)          # 출처 줄의 도메인 발행처를 이름으로(예전 원고 안전망, 9.8). 원고 자체는 바꾸지 않는다
+    for a in draft.get("articles") or []:
+        a["credits"] = [fix_credit_publisher(c) for c in a.get("credits") or []]
+    for m in draft.get("more") or []:
+        if m.get("credit"):
+            m["credit"] = fix_credit_publisher(m["credit"])
     images, imgs = [], {}
     loader = ctx.get("image_loader")
     for i, a in enumerate(draft["articles"]):
@@ -591,12 +629,12 @@ def _build(draft, ctx, imgs, mode):
             numbers.append({"num": c["num"], "value": k["value"], "label": k["label"], "why": k.get("why") or "", "vsize": value_size(k["value"]),
                             "topic_name": c["topic_name"], "topic_fg": c["topic_fg"], "topic_bg": c["topic_bg"], "article_title": a["title"]})
     nums = {i: c["num"] for c, (i, a) in zip(core_ctx + brief_ctx, core + brief)}
-    ov_items = overview_items(draft, nums, by_id) if th.get("overview") else []
+    ov_items = overview_items(draft, nums, by_id, ctx.get("own_company")) if th.get("overview") else []
     competitors = list(ctx.get("competitors") or [])
-    radar = radar_html(ov_items, th, competitors) if th.get("overview") else ""     # 레이더 테마는 소식이 없는 주에도 섹션을 싣는다
+    radar = radar_html(ov_items, th, competitors, ctx.get("own_row_shade") or "") if th.get("overview") else ""     # 레이더 테마는 소식이 없는 주에도 섹션을 싣는다
     fabmap = fabmap_html(ov_items, th) if th.get("overview") in (True, "all") else ""     # overview: radar면 레이더만
     if th.get("punch_in_numbers") and punch:        # S6: 가장 놀라운 숫자가 숫자 섹션 맨 앞에 오므로 같은 값의 타일은 한 번만
-        numbers = [x for x in numbers if x["value"].replace(" ", "") != punch["big"].replace(" ", "")]
+        numbers = [x for x in numbers if not same_number(x["value"], punch["big"])]
     summary_html = to_html(segs[("summary",)], gmode) if ("summary",) in segs else html.escape(_s(draft["summary"]))
     first = re.split(r"(?<=다\.)\s", _s(draft["summary"]), maxsplit=1)[0]
     index = [{"name": n, "count": c} for n, c in (("브리핑", len(tldr)), ("숫자로 보는 이번 주", len(numbers)), ("이번 주 핵심", len(core)),
@@ -658,9 +696,9 @@ def ctx_theme_flag(ctx, key):
 def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3=False, show_body=True):
     imgs = imgs or {}
     L = [f"{ctx['newsletter_name']} · 제{ctx['issue_no']}호 · {ctx['issue_week']}", ctx["newsletter_tagline"].replace("\n", " "),
-         f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 장비사 · 03 제조 솔루션 · 04 Physical AI" if b3 else
-         "칩메이커 · 장비사 · 제조 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
-         "🏭 칩메이커 · ⚙️ 장비사 · 📊 제조 솔루션 · 🤖 Physical AI", "",
+         f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 설비사 · 03 제조 솔루션 · 04 Physical AI" if b3 else
+         "칩메이커 · 설비사 · 제조 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
+         "🏭 칩메이커 · ⚙️ 설비사 · 📊 제조 솔루션 · 🤖 Physical AI", "",
          "[이번 주 헤드라인]", draft["issue_title"], "", "[한 줄 요약]", to_plain(segs[("summary",)]) if ("summary",) in segs else draft["summary"], ""]
     if t["tldr"]:
         brief_name = "30초 브리핑" if t.get("show_footer", True) else "이번 주 브리핑"   # B6·S4는 HTML과 같은 이름

@@ -59,6 +59,7 @@ def main():
                "newsletter_publisher": cfg.get("newsletter_publisher", ""), "newsletter_schedule": cfg.get("newsletter_schedule", ""),
            "theme": a.theme, "issue_no": metrics.issue_number(s.pilot_csv, week), "n_docs": len(recs),
            "competitors": [c["name"] for c in cfg.get("competitors") or []],
+           "own_company": cfg.get("own_company") or None, "own_row_shade": cfg.get("own_row_shade", ""),
            "source_links": bool(cfg.get("newsletter_source_links", False)), "doc_urls": {k: r.get("source_url") or "" for k, r in recs.items()},
            "image_loader": load_image, "image_max_kb": cfg["image_max_kb"], "read_chars_per_min": cfg.get("read_chars_per_min", 500)}
     built = render.build_all(d, ctx)

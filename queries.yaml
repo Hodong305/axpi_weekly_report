@@ -160,10 +160,10 @@ topics:
       - "언론 보도로만 확인된 사건의 원발표(뉴스룸·IR·고객사 발표)"
 
   T2:
-    name: "② 반도체 장비사 (T2_EQUIPMENT)"
+    name: "② 반도체 설비사(장비 회사) (T2_EQUIPMENT)"
     scope: |
       대상: Lam Research, Applied Materials, ASML, Tokyo Electron, KLA 등.
-      채택: 고객 팹에서의 계측·검사·제어·보전 AI, 장비사 자체 제조 현장의 조립·검사 AI. 어느 현장인지 명시된 것.
+      채택: 고객 팹에서의 계측·검사·제어·보전 AI, 설비사 자체 제조 현장의 조립·검사 AI. 어느 현장인지 명시된 것.
       오탐: 칩·장비 제품 설계 최적화, 설계용 시뮬레이션, AI 칩용 장비 수주.
     queries:
       - "Lam Research AI chamber matching / equipment intelligence / fleet"
@@ -175,13 +175,13 @@ topics:
       - "virtual metrology equipment vendor"
       - "equipment predictive maintenance semiconductor AI"
     resurvey_queries:
-      - "각 장비사 뉴스룸 외 기술 블로그·고객 사례·백서(이번 기간)"
-      - "장비사 실적 발표·투자자 행사 중 고객 팹 AI 적용 언급"
+      - "각 설비사 뉴스룸 외 기술 블로그·고객 사례·백서(이번 기간)"
+      - "설비사 실적 발표·투자자 행사 중 고객 팹 AI 적용 언급"
       - "일본어 원문(TEL, SCREEN, Hitachi High-Tech), 네덜란드어·영문(ASML)"
-      - "장비사 협력 발표를 고객사(칩메이커) 쪽에서 낸 원발표"
+      - "설비사 협력 발표를 고객사(칩메이커) 쪽에서 낸 원발표"
 
   T3:
-    name: "③ 장비사 외 제조 솔루션 공급사 (T3_SOLUTION)"
+    name: "③ 설비사 외 제조 솔루션 공급사 (T3_SOLUTION)"
     scope: |
       대상: Synopsys, Siemens, PDF Solutions, Gauss Labs 등.
       채택: 실제 제조 데이터를 활용한 가상계측·수율 분석·배치 최적화·MES 연계, 또는 반도체 제조 조건을 명시한 검증.

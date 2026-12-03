@@ -1265,7 +1265,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "16"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "17"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):
