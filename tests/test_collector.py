@@ -394,3 +394,26 @@ def test_news_search_unwrap_and_queries(site):
     assert [c["url"] for c in cands] == ["https://news.ex.com/a1"]
     assert cands[0]["discovery"] == {"route": "registry", "agent": "script", "source_id": "news_search", "query": "SK hynix fab AI"}
     assert logs[0]["kept"] == 1 and logs[0]["status"] == 200
+
+
+def test_browser_launch_failure_does_not_stop_run(monkeypatch):
+    """playwright는 있는데 브라우저가 없으면 렌더링 재시도만 건너뛴다(2026-12-03, W49 비교 실행에서 발견)."""
+    pytest.importorskip("playwright.sync_api")
+    import playwright.sync_api as pw
+    from collector.fetch import Fetcher
+
+    class Chromium:
+        def launch(self, **kw):
+            raise RuntimeError("Executable doesn't exist\nmore")
+
+    class PW:
+        chromium = Chromium()
+        def start(self): return self
+        def stop(self): pass
+    monkeypatch.setattr(pw, "sync_playwright", lambda: PW())
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+    cfg["collection"]["browser_executable"] = "/nonexistent/chrome"
+    f = Fetcher(cfg)
+    assert f.render("https://example.com/") is None
+    assert f.browser_error.startswith("RuntimeError: Executable") and not f.browser_available()
+    f.close()

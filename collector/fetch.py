@@ -65,6 +65,7 @@ class Fetcher:
         self._last = {}
         self._browser = None
         self._pw = None
+        self.browser_error = None
 
     def _wait_host(self, url):
         host = urlsplit(url).hostname or ""
@@ -115,11 +116,18 @@ class Fetcher:
         if self._browser is None:
             self._pw = sync_playwright().start()
             try:
-                self._browser = self._pw.chromium.launch()
-            except Exception:
-                if not self.browser_exe:
-                    raise
-                self._browser = self._pw.chromium.launch(executable_path=self.browser_exe)
+                try:
+                    self._browser = self._pw.chromium.launch()
+                except Exception:
+                    if not self.browser_exe:
+                        raise
+                    self._browser = self._pw.chromium.launch(executable_path=self.browser_exe)
+            except Exception as e:      # 브라우저가 없으면 렌더링 재시도만 건너뛰고 수집은 계속한다
+                self.browser_enabled = False
+                self.browser_error = f"{type(e).__name__}: {str(e).splitlines()[0]}"[:200]
+                self._pw.stop()
+                self._pw = None
+                return None
         at = now_kst()
         page = self._browser.new_page()
         try:
@@ -133,6 +141,6 @@ class Fetcher:
             page.close()
 
     def close(self):
-        if self._browser is not None:
+        if self._browser is not None and self._pw is not None:
             self._browser.close()
             self._pw.stop()

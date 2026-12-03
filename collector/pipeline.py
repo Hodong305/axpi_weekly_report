@@ -238,7 +238,11 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             else:
                 rec["attempts"] = new["attempts"]
                 touched[did] = rec
-        log(f"  pass2: 재시도 {len(touched)}건, 브라우저 {'사용' if stats['browser'] else '미설치'}")
+        stats["browser_error"] = getattr(fetcher, "browser_error", None)
+        if stats["browser_error"]:
+            stats["browser"] = False
+        log(f"  pass2: 재시도 {len(touched)}건, 브라우저 {'사용' if stats['browser'] else '미설치'}"
+            + (f" (실행 실패: {stats['browser_error']})" if stats["browser_error"] else ""))
 
         # 별칭 통합: 발행처와 본문 해시가 같으면 하나로
         by_hash = {}

@@ -119,6 +119,9 @@ def write_report(settings, docs, stats, meta, errors, path):
     if m.get("resurvey"):
         L.append(f"- 재조사: {m['resurvey']['report']}")
     L.append(f"- 기간 이후 발행이라 다음 주로 넘긴 후보: {len(stats['future'])}건")
+    if stats.get("browser_error"):
+        L.append(f"- ⚠ 브라우저 재시도를 못 했습니다({stats['browser_error']}). `playwright install chromium`을 하거나 "
+                 f"이미 있는 Chromium 경로를 `MTCAX_BROWSER`(또는 config `collection.browser_executable`)에 적으세요.")
     agents = {g.get("agent") for g in stats.get("llm_files") or [] if g.get("agent") and g.get("valid")}
     missing = [x for x in ("claude", "gpt", "gemini") if x not in agents]
     if missing:      # 세 모델 탐색이 기본(4.2, 2026-12-03). Claude는 수집을 실행하는 에이전트가 직접 돌린다
