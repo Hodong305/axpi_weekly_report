@@ -1,6 +1,6 @@
 %%{init: {"theme":"base","flowchart":{"htmlLabels":true,"curve":"basis","nodeSpacing":30,"rankSpacing":40,"wrappingWidth":420,"padding":14},"themeVariables":{"fontSize":"14px","primaryTextColor":"#111827","lineColor":"#94a3b8"},"themeCSS":".g{color:#6b7280 !important;font-size:12.5px;font-weight:normal} .t{color:#c2410c !important;font-size:11.5px;font-family:Menlo,Consolas,monospace;font-weight:normal} .nodeLabel b{font-size:15px} .cluster-label .nodeLabel{font-weight:bold;font-size:15px;color:#334155}"}}%%
 flowchart TD
-    S0["<b>이번 주 기간 정하기</b><br/><span class='g'>지난주 일요일 0시 ~ 이번 주 일요일 0시(7일)</span><br/><span class='t'>python -m collector window</span>"]:::auto
+    S0["<b>이번 주 기간 정하기</b><br/><span class='g'>직전 주 월요일 0시 ~ 이번 주 월요일 0시(7일)</span><br/><span class='t'>python -m collector window</span>"]:::auto
     S1["<b>AI에게 줄 질문지 만들기</b><br/><span class='g'>분야별 5종. 맨 앞에 '경쟁 칩메이커 15개사의<br/>제조 AI 소식을 최우선, 설계·개발 소식은 제외'</span><br/><span class='t'>python -m collector prompt · prompts/discovery.md + queries.yaml</span>"]:::auto
     S2["<b>여러 AI가 기사 후보 찾기</b><br/><span class='g'>같은 질문지를 Claude·GPT·Gemini에 그대로 넣고 웹 검색.<br/>AI는 기사 주소만 찾고, 내용은 쓰지 않음</span><br/><span class='t'>candidates/{claude|gpt|gemini}-T1.json … · 통합본 ALL.txt</span>"]:::ai
     S3["<b>등록된 뉴스룸 자동 순회</b><br/><span class='g'>회사 뉴스룸·전문지 목록을 정해진 방식으로 확인</span><br/><span class='t'>sources.yaml · RSS / sitemap / 목록 페이지</span>"]:::auto

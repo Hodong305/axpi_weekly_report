@@ -38,7 +38,7 @@ def test_migrate_rules():
     for doc in (merged, intake):
         errs, _ = check(doc, 40, 10)
         assert errs == [], errs
-    assert merged["window_start"] == "2026-11-17T00:00:00+09:00" and merged["window_weeks"] == 1
+    assert merged["window_start"] == "2026-11-16T00:00:00+09:00" and merged["window_weeks"] == 1
     assert merged["summary"]["records"] == 4 and merged["summary"]["drop"] == 1 and intake["summary"]["complete"] == 3
     assert len(aborted) == 1 and "다름" in aborted[0]["note"]
     by = {r["title"]: r for r in merged["records"]}

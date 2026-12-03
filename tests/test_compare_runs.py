@@ -9,7 +9,7 @@ import compare_runs as cr  # noqa: E402
 
 from collector import ref  # noqa: E402
 
-WIN = {"window_start": "2026-11-24T00:00:00+09:00", "window_end_exclusive": "2026-12-01T00:00:00+09:00"}
+WIN = {"window_start": "2026-11-23T00:00:00+09:00", "window_end_exclusive": "2026-11-30T00:00:00+09:00"}
 
 
 def rec(url, title, publisher, date, status="complete", codes=(), topics=(), agents=("claude",), with_id=True):
@@ -47,8 +47,8 @@ def test_loader_shapes():
     assert shape == "events[].sources[]" and items[0]["topics"] == ["T2"]
     shape, items, _ = cr.extract([{"url": "https://a.example.org/4", "title": "L"}, {"nothing": 1}])
     assert shape.startswith("객체 목록") and len(items) == 1
-    shape, items, w = cr.extract({"meta": {"x": 1}, "weird": {"deep": [{"normalized_url": "https://a.example.org/5", "name": "N"}]}, **{"window_start": "2026-11-24T00:00:00+09:00", "window_end_exclusive": "2026-12-01T00:00:00+09:00"}})
-    assert shape.startswith("알 수 없는 구조") and len(items) == 1 and items[0]["title"] == "N" and w == ("2026-11-24", "2026-12-01")
+    shape, items, w = cr.extract({"meta": {"x": 1}, "weird": {"deep": [{"normalized_url": "https://a.example.org/5", "name": "N"}]}, **{"window_start": "2026-11-23T00:00:00+09:00", "window_end_exclusive": "2026-11-30T00:00:00+09:00"}})
+    assert shape.startswith("알 수 없는 구조") and len(items) == 1 and items[0]["title"] == "N" and w == ("2026-11-23", "2026-11-30")
     shape, items, _ = cr.extract({"articles": []})      # 알려진 키가 비어 있으면 재귀 탐색으로
     assert shape.startswith("알 수 없는 구조") and items == []
 
@@ -97,7 +97,7 @@ def test_report_reasons_gz_and_json(tmp_path, capsys):
     assert s["matched"] == {"URL 정규화 일치": 3} and s["only_old"] == 4 and s["matched_not_complete"] == 2 and s["only_new"] == 3
     assert s["only_old_reasons"] == {"new 쪽 drop (PAYWALL)": 1, "new 쪽 partial (BODY_TRUNCATED)": 1, "OUT_OF_WINDOW 가능": 2, "후보 미발견": 2}
     assert "# 수집 결과 비교" in md and "OUT_OF_WINDOW 가능" in md and "후보 미발견" in md and "new 쪽 drop (PAYWALL)" in md
-    assert "gemini, gpt" in md and "T1_CHIPMAKER" in md and "기간 이전" in md and "2026-11-24 이상 ~ 2026-12-01 미만" in md
+    assert "gemini, gpt" in md and "T1_CHIPMAKER" in md and "기간 이전" in md and "2026-11-23 이상 ~ 2026-11-30 미만" in md
     assert "| 발행처 | 구판 | 신판 |" in md
 
 

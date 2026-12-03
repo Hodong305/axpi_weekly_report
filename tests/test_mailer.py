@@ -91,7 +91,7 @@ def test_send_builds_four_attachments_and_sent_file(env, capsys):
         "mtc-ax-2026W49-intake-r1.json.gz", "mtc-ax-2026W49-intake-r1.json", "mtc-ax-2026W49-report-r1.md", "mtc-ax-2026W49-manifest-r1.json"]
     assert [a.get_content_type() for a in atts] == ["application/gzip", "application/json", "text/markdown", "application/json"]
     body = msg.get_body().get_content()
-    assert "2026-11-24 ~ 2026-12-01 00:00" in body and "complete 6" in body and "K10" in body and "python -m internal run --package" in body
+    assert "2026-11-23 ~ 2026-11-30 00:00" in body and "complete 6" in body and "K10" in body and "python -m internal run --package" in body
     assert "mtc-ax-2026W49-intake-r1.json.gz" in body and len(__import__("re").findall(r"[0-9a-f]{64}", body)) == 4
     sent = json.loads((pkg / "sent-r1.json").read_text(encoding="utf-8"))
     assert sent["recipients"] == 2 and len(sent["attachments"]) == 4 and sent["message_id"].startswith("<")
