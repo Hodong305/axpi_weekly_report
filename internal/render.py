@@ -346,6 +346,9 @@ def overview_items(draft, nums, by_id=None):
     return sorted(out, key=lambda x: x["num"])
 
 
+RADAR_EMPTY_TEXT = "이번 주 소식지 내에 경쟁사 칩메이커의 제조 AX관련 소식 없음"     # 칩메이커 소식이 0건인 주(9.8, 2026-12-03)
+
+
 def radar_html(items, th, competitors=()):
     """칩메이커 레이더: 회사(행) × 영역(열), 칸에는 단계 꼬리표와 브리핑 번호. 이번 주 소식이 없는 경쟁사는 표 아래 한 줄로.
     정렬: 머리줄·칸은 가운데(가로·세로), 회사 칸은 왼쪽·세로 가운데, 줄 높이는 같게(40px)."""
@@ -354,14 +357,15 @@ def radar_html(items, th, competitors=()):
         if it["chipmaker"]:
             by_co.setdefault(it["company"], {}).setdefault(it["area"], []).append(it)
     rows = list(by_co.items())
-    if not rows:
-        return ""
     cols = area_columns([x for x in items if x["chipmaker"]])
     b = th.get("ov_grid", th["card_border"])
     cell = f"border:1px solid {b};vertical-align:middle;word-break:keep-all;"
     head = "".join(f'<td align="center" height="40" style="{cell}text-align:center;padding:4px 3px;font-size:11.5px;font-weight:bold;line-height:1.3;'
                    f'color:{th["ink"]};background:{th["soft"]};">{html.escape(n)}</td>' for _, n in cols)
     body = ""
+    if not rows:      # 칩메이커 소식이 없는 주도 같은 형식: 머리줄(회사 + 기본 7열)은 두고 행 자리에 한 줄. 경쟁사 이름은 나열하지 않는다
+        body = (f'<tr><td colspan="{len(cols) + 1}" align="center" height="40" style="{cell}text-align:center;padding:10px;font-size:13px;'
+                f'font-weight:bold;color:{th.get("muted", "#777777")};">{html.escape(RADAR_EMPTY_TEXT)}</td></tr>')
     for name, cells in rows:
         tds = "".join(f'<td align="center" height="40" style="{cell}text-align:center;padding:6px 3px;">'
                       + ("<br>" if th.get("radar_cell", "chip") == "chip" else '<div style="height:8px;"></div>').join(radar_cell(x, th) for x in cells.get(k, []))
@@ -369,7 +373,7 @@ def radar_html(items, th, competitors=()):
         body += (f'<tr><td align="left" height="40" style="{cell}text-align:left;padding:4px 10px;font-size:13px;font-weight:800;line-height:1.3;">'
                  f'{html.escape(name)}</td>{tds}</tr>')
     seen = {x["key"] for x in items if x["chipmaker"]}
-    quiet = [c for c in competitors if c not in seen]
+    quiet = [c for c in competitors if c not in seen] if rows else []
     quiet_html = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;"><tr>'
                   f'<td width="112" valign="top" style="font-size:12.5px;font-weight:bold;color:{th["ink"]};padding:0 0 0 10px;">제조 AI 소식 없음</td>'
                   f'<td valign="top" style="font-size:12.5px;line-height:1.6;color:{th.get("muted", "#777777")};">{html.escape(" · ".join(quiet))}</td></tr></table>'
@@ -414,10 +418,12 @@ def stage_legend_html(th=None):
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>{tds}</tr></table>'
 
 
-def overview_text(items, competitors=(), with_map=True):
-    """텍스트본의 [이번 주 판도](레이더 + 팹 지도) 또는 [경쟁사 레이더](레이더만)."""
+def overview_text(items, competitors=(), with_map=True, enabled=False):
+    """텍스트본의 [이번 주 판도](레이더 + 팹 지도) 또는 [경쟁사 레이더](레이더만). enabled: 레이더를 쓰는 테마."""
     if not items:
-        return []
+        return (["[경쟁사 레이더]", RADAR_EMPTY_TEXT, ""] if enabled else [])
+    if not any(x["chipmaker"] for x in items) and not with_map:
+        return ["[경쟁사 레이더]", RADAR_EMPTY_TEXT, ""]
     L = ["[이번 주 판도]", "칩메이커 레이더 (회사 · 영역 · 단계 · 브리핑 번호)"] if with_map else ["[경쟁사 레이더] (회사 · 영역 · 단계 · 브리핑 번호)"]
     chips = [x for x in items if x["chipmaker"]]
     L += [f"- {x['company']}: {area_label(x['area'])} · {STAGES[x['stage']][0]} ({x['num']})" for x in chips]
@@ -575,7 +581,7 @@ def _build(draft, ctx, imgs, mode):
     nums = {i: c["num"] for c, (i, a) in zip(core_ctx + brief_ctx, core + brief)}
     ov_items = overview_items(draft, nums, by_id) if th.get("overview") else []
     competitors = list(ctx.get("competitors") or [])
-    radar = radar_html(ov_items, th, competitors)
+    radar = radar_html(ov_items, th, competitors) if th.get("overview") else ""     # 레이더 테마는 소식이 없는 주에도 섹션을 싣는다
     fabmap = fabmap_html(ov_items, th) if th.get("overview") in (True, "all") else ""     # overview: radar면 레이더만
     if th.get("punch_in_numbers") and punch:        # S6: 가장 놀라운 숫자가 숫자 섹션 맨 앞에 오므로 같은 값의 타일은 한 번만
         numbers = [x for x in numbers if x["value"].replace(" ", "") != punch["big"].replace(" ", "")]
@@ -602,7 +608,7 @@ def _build(draft, ctx, imgs, mode):
          "has_overview": bool(radar or fabmap), "has_radar": bool(radar), "radar_html": radar, "has_fabmap": bool(fabmap), "fabmap_html": fabmap,
          "stage_legend_html": stage_legend_html(th),
          # 레이더 안내: 두 줄, 줄마다 맨 앞에 글 높이만 한 예시 상자(칸과 같은 모양) + 설명
-         "radar_guide_html": radar_guide_html(th), "overview_text": overview_text(ov_items, competitors, bool(fabmap)),
+         "radar_guide_html": radar_guide_html(th), "overview_text": overview_text(ov_items, competitors, bool(fabmap), bool(th.get("overview"))),
          "overview_both": bool(radar and fabmap), "overview_title": "이번 주 판도" if (radar and fabmap) else "경쟁사 레이더",
          "semaform": th.get("core_layout") == "semaform",
          "show_footer": th.get("footer", True),

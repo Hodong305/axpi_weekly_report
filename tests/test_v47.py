@@ -246,7 +246,8 @@ def test_s6_punch_heads_numbers_section_and_is_not_repeated():
     assert h.index("숫자로 보는 이번 주") < h.index(d["punch"]["label"])
     sec = t.split("[숫자로 보는 이번 주]")[1].split("[이번 주 핵심]")[0]
     assert sec.lstrip().startswith(d["punch"]["label"]) and sec.count(f"- {big} ") == 0
-    assert "[이번 주 가장 놀라운 숫자]" not in t and "경쟁사 레이더" not in h          # area·stage가 없으면 레이더도 없다
+    assert "[이번 주 가장 놀라운 숫자]" not in t
+    assert "경쟁사 레이더" in h and render.RADAR_EMPTY_TEXT in h                        # 칩메이커 소식이 없어도 섹션은 같은 형식으로 싣는다
 
 
 def test_radar_columns_base_set_plus_this_weeks_new_area():
@@ -296,6 +297,25 @@ def test_sample_draft_shows_radar_with_quiet_list():
     assert "장비사 A" not in radar                                    # 칩메이커가 아닌 기사는 행이 아니다
     quiet = t.split("이번 주 제조 AI 소식 없음:")[1].splitlines()[0]
     assert "SK hynix" in quiet and "TSMC" in quiet and "GlobalFoundries" not in quiet
+
+
+def test_radar_empty_week_keeps_section_header_and_one_line_without_listing_companies():
+    """2026-12-03 확정: 칩메이커 소식이 0건인 주도 레이더 섹션(제목·머리줄 7열·범례)을 싣고, 행 자리에 한 줄만 적는다.
+    경쟁사 이름은 나열하지 않는다."""
+    c = ctx("S6")
+    c["competitors"] = ["SK hynix", "TSMC", "Micron"]
+    out = render.build_all(bare(), c)
+    h, t = out["html_preview"], out["text"]
+    radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
+    assert render.RADAR_EMPTY_TEXT == "이번 주 소식지 내에 경쟁사 칩메이커의 제조 AX관련 소식 없음"
+    assert render.RADAR_EMPTY_TEXT in radar and 'colspan="8"' in radar
+    for head in ("공정 최적화", "검사·계측", "결함·수율", "팹 물류", "설비 보전·", "테스트·", "팹 전체"):
+        assert head in radar, head
+    assert "제조 AI 소식 없음" not in radar and "SK hynix" not in radar and "TSMC" not in radar
+    sec = t.split("[경쟁사 레이더]")[1].split("[")[0]
+    assert render.RADAR_EMPTY_TEXT in sec and "SK hynix" not in sec
+    b3 = render.build_all(bare(), ctx("B3"))
+    assert "경쟁사 레이더" not in b3["html_preview"] and "[경쟁사 레이더]" not in b3["text"]     # 레이더를 쓰지 않는 테마는 그대로
 
 
 def test_writing_prompts_end_with_humanizer_review_and_examples_follow_it():
