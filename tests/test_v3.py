@@ -349,7 +349,8 @@ def test_config_v3_keys():
     for gone in ("one_line_max", "abstract_chars", "hook_chars"):
         assert gone not in cfg
     assert cfg["summary_chars"] == [140, 240] and cfg["punch_chars"] == 320 and cfg["article_title_max"] == 50
-    assert cfg["newsletter_name"] == "MTC AX Tech Brief" and cfg["newsletter_theme"] == "S6" and "팹 AI 브리프" in cfg["newsletter_tagline"]
+    assert cfg["newsletter_name"] == "Global FAB 제조 AX Weekly News" and cfg["newsletter_theme"] == "S6" and "AX Insight 제공" in cfg["newsletter_tagline"]
+    assert cfg["newsletter_publisher"] == "메모리 제조기술센터 MTC AX/PI팀 발행" and cfg["newsletter_schedule"] == "매주 화요일 07시 발행"
     assert cfg["newsletter_team"].endswith("AX/PI팀")
     assert settings_mod.load().config["config_version"] == "14"
 

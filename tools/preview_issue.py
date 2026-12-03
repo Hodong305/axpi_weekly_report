@@ -56,6 +56,7 @@ def main():
            "issue_type": state["issue_type"], "counts": {"pass_docs": state["counts"]["pass_docs"], "published": pub},
            "events": state["events"], "status_rows": [], "corrections": [], "note": "",
            "newsletter_name": cfg["newsletter_name"], "newsletter_tagline": cfg["newsletter_tagline"], "newsletter_team": cfg["newsletter_team"],
+               "newsletter_publisher": cfg.get("newsletter_publisher", ""), "newsletter_schedule": cfg.get("newsletter_schedule", ""),
            "theme": a.theme, "issue_no": metrics.issue_number(s.pilot_csv, week), "n_docs": len(recs),
            "competitors": [c["name"] for c in cfg.get("competitors") or []],
            "source_links": bool(cfg.get("newsletter_source_links", False)), "doc_urls": {k: r.get("source_url") or "" for k, r in recs.items()},

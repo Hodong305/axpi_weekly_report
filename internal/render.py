@@ -48,6 +48,14 @@ def period_short(window_start, window_end_exclusive):
     return f"{s.month}.{s.day} ~ {e.month}.{e.day}"
 
 
+def period_compact(period):
+    """S6 노란 띠의 대상 기간: '2026-11-15 ~ 2026-11-21' → '2026-11-15 ~ 11-21'(해가 바뀌면 끝 날짜에도 연도를 남긴다)."""
+    a, sep, b = str(period).partition(" ~ ")
+    if sep and a[:4] == b[:4] and len(b) == 10:
+        return f"{a} ~ {b[5:]}"
+    return str(period)
+
+
 # 치환기 ------------------------------------------------------------------------
 
 _BLOCK = re.compile(r"<!--(IF|LOOP) (\w+)-->(.*?)<!--END \2-->", re.S)
@@ -72,13 +80,13 @@ _IMG = re.compile(r"<img\b[^>]*>", re.I)
 _IMG_SRC = re.compile(r'\bsrc="(cid:[^"]+|data:image/(?:jpeg|png);base64,[A-Za-z0-9+/=]+)"')
 
 
-_ANCHOR_LINK = re.compile(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', re.I)       # 브리핑 번호 → 기사(같은 문서 안)
+_ANCHOR_LINK = re.compile(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', re.I)   # 브리핑 번호 → 기사, 기사 끝 RETURN → 브리핑(같은 문서 안)
 _SOURCE_LINK = re.compile(r'<a href="https?://[^"<>\s]+" class="src"[^>]*>', re.I)       # 출처 원문 링크(source_links를 켰을 때만)
 
 
 def verify_static(doc, allow_source_links=False):
     """외부 스크립트·원격 이미지·링크 금지. 이미지는 cid: 또는 data: 주소로 내장된 것만 허용한다(base64 안에는 어떤 글자열이든 우연히 나올 수 있어 검사에서 뺀다).
-    예외: 같은 문서 안 기사로 가는 링크(#art-NN)는 늘 허용하고, 출처 원문 링크(class="src")는 allow_source_links일 때만 허용한다(설정 newsletter_source_links)."""
+    예외: 같은 문서 안 링크(브리핑 → 기사 #art-NN, 기사 → 브리핑 #briefing)는 늘 허용하고, 출처 원문 링크(class="src")는 allow_source_links일 때만 허용한다(설정 newsletter_source_links)."""
     doc = _ANCHOR_LINK.sub("", doc)
     if allow_source_links:
         doc = _SOURCE_LINK.sub("", doc)
@@ -605,7 +613,10 @@ def _build(draft, ctx, imgs, mode):
          "has_image": bool(imgs),
          "hero_dark": th["hero_dark"], "hero_light": not th["hero_dark"],
          "title_tag": f"{ctx['newsletter_name']} {ctx['issue_week']} {draft['issue_title']}", "name": ctx["newsletter_name"],
-         "name_html": name_html(ctx["newsletter_name"], th["accent"], th), "tagline": ctx["newsletter_tagline"], "team": ctx["newsletter_team"],
+         "name_html": name_html(ctx["newsletter_name"], th["accent"], th), "tagline": ctx["newsletter_tagline"].replace("\n", " "), "team": ctx["newsletter_team"],
+         "tagline_html": "<br>".join(html.escape(_s(x)) for x in ctx["newsletter_tagline"].split("\n")),     # S6: 설정의 \n에서 줄을 바꾼다
+         "publisher": ctx.get("newsletter_publisher") or ctx["newsletter_team"], "schedule": ctx.get("newsletter_schedule") or "",
+         "period_compact": period_compact(ctx["period"]),
          "issue_no": ctx["issue_no"], "issue_week": ctx["issue_week"], "period_short": ctx["period_short"], "period": ctx["period"],
          "masthead_chips": [{"chip": chip(th, c, "11.5px")} for c in ("T1", "T2", "T3", "T4")],
          "n_docs": ctx["n_docs"], "n_pub": ctx["counts"]["published"], "note": note,
@@ -628,7 +639,7 @@ def ctx_theme_flag(ctx, key):
 
 def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3=False, show_body=True):
     imgs = imgs or {}
-    L = [f"{ctx['newsletter_name']} · 제{ctx['issue_no']}호 · {ctx['issue_week']}", ctx["newsletter_tagline"],
+    L = [f"{ctx['newsletter_name']} · 제{ctx['issue_no']}호 · {ctx['issue_week']}", ctx["newsletter_tagline"].replace("\n", " "),
          f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 장비사 · 03 제조 솔루션 · 04 Physical AI" if b3 else
          "칩메이커 · 장비사 · 제조 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
          "🏭 칩메이커 · ⚙️ 장비사 · 📊 제조 솔루션 · 🤖 Physical AI", "",

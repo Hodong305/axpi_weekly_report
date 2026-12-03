@@ -25,6 +25,7 @@ def ctx(theme):
     return {"issue_week": "2026-W48", "period": "2026-11-15 ~ 2026-11-21", "period_short": "11.15 ~ 11.21", "issue_type": "정규호",
             "counts": {"pass_docs": 14, "published": 8}, "events": [], "status_rows": [], "corrections": [], "note": "",
             "newsletter_name": CFG["newsletter_name"], "newsletter_tagline": CFG["newsletter_tagline"], "newsletter_team": CFG["newsletter_team"],
+            "newsletter_publisher": CFG["newsletter_publisher"], "newsletter_schedule": CFG["newsletter_schedule"],
             "theme": theme, "issue_no": 1, "n_docs": 39, "read_chars_per_min": 500}
 
 
@@ -100,7 +101,7 @@ def test_s4_number_tiles_and_core_cards():
     assert "모았습니다" not in h and "MTC AX Insight →" in h
     for gone in ("이번 호 ▸", "주간 소식지</div>", "현장 실증·적용", "무엇을 잰 숫자이고", "이 메일을 받는 이유"):
         assert gone not in h, gone
-    assert h.count(CFG["newsletter_tagline"]) == 1                                   # 부제는 한 번만
+    assert h.count(CFG["newsletter_tagline"].replace("\n", " ")) == 1                                   # 부제는 한 번만
 
 
 def test_jargon_is_explained_at_first_appearance_at_the_top():
@@ -333,6 +334,27 @@ def test_s6_briefing_numbers_jump_to_articles_and_source_links_follow_setting():
         render.verify_static('<a href="https://evil.example">x</a>', allow_source_links=True)
     with pytest.raises(ValueError):
         render.verify_static('<a href="https://example.org" class="src">x</a>', allow_source_links=False)
+
+
+def test_s6_masthead_brief_chip_and_return_to_briefing():
+    d = sample()
+    h = build("S6", d)["html_preview"]
+    render.verify_static(h)
+    # 머리띠: 이름(끝 두 단어 강조) · 두 줄 부제 · 오른쪽 주차와 발행 주기 / 노란 띠: 발행 팀 · 기간(끝 날짜는 월-일)
+    assert 'Global FAB 제조 AX <span style="color:#ffd60a;">Weekly News</span>' in h
+    assert "반도체 제조 분야 글로벌 AX 기술 동향 및<br>주요 산업 이슈 공유를 통한 AX Insight 제공" in h
+    assert "매주 화요일 07시 발행" in h and "메모리 제조기술센터 MTC AX/PI팀 발행" in h and "2026-11-15 ~ 11-21" in h
+    assert "ISSUE" not in h and "브리핑 3" not in h
+    assert render.period_compact("2026-12-27 ~ 2027-01-02") == "2026-12-27 ~ 2027-01-02"     # 해가 바뀌면 연도를 남긴다
+    # 기사마다 출처 아래 RETURN → 브리핑 맨 위
+    n = len([a for a in d["articles"] if a["slot"] in ("core", "brief")])
+    assert 'id="briefing"' in h and '<a name="briefing"></a>' in h and h.count('href="#briefing"') == n and h.count("&#9650; RETURN") == n
+    # 단신도 제목 위에 분야 카드(핵심과 같은 검정 바탕·노랑 글자)
+    chip = 'background:#111111;color:#ffd60a;font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">'
+    assert h.count(chip) == n
+    assert "· 출처 · " not in h.split(">단신</span>", 1)[1]                       # 단신 출처 줄 앞의 분야 이름은 카드로 옮겼다
+    txt = build("S6", d)["text"]
+    assert "및 주요 산업 이슈" in txt                                           # 텍스트본은 부제를 한 줄로
 
 
 def test_newsletter_html_file_name_follows_setting():

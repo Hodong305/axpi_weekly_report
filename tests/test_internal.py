@@ -70,7 +70,7 @@ def sample_records():
 
 def make_package(tmp, records, week=WEEK, revision=1, mutate_manifest=None, media_files=None):
     doc = {"schema_version": "4.6", "phase": "intake", "revision": revision, "issue_week": week, "window_weeks": 1,
-           "window_start": "2026-11-24T00:00:00+09:00", "window_end_exclusive": "2026-12-01T00:00:00+09:00",
+           "window_start": "2026-11-23T00:00:00+09:00", "window_end_exclusive": "2026-11-30T00:00:00+09:00",
            "generated_at": "2026-11-29T02:00:00+09:00",
            "generator": {"name": "mtcax-collector", "version": "0.1.0", "registry_version": "t", "config_version": "1"},
            "summary": {"records": len(records), "complete": len(records), "partial": 0, "drop": 0, "paywall": 0},
@@ -286,7 +286,7 @@ def test_s1_bad_hash_bytes_and_schema(tmp_path):
     recs = sample_records()
     recs[0]["doc_id"] = "url1_" + "0" * 64
     doc = {"schema_version": "4.6", "phase": "intake", "revision": 1, "issue_week": WEEK, "window_weeks": 1,
-           "window_start": "2026-11-24T00:00:00+09:00", "window_end_exclusive": "2026-12-01T00:00:00+09:00",
+           "window_start": "2026-11-23T00:00:00+09:00", "window_end_exclusive": "2026-11-30T00:00:00+09:00",
            "generated_at": "2026-11-29T02:00:00+09:00",
            "generator": {"name": "x", "version": "1", "registry_version": "1", "config_version": "1"},
            "summary": {"records": 6, "complete": 6, "partial": 0, "drop": 0, "paywall": 0}, "records": recs}
@@ -1314,7 +1314,7 @@ def test_s6_radar_input_file_written_at_send_check_and_applied(tmp_path):
 
 
 def strip_allowed_links(doc):
-    """발송본에서 허용된 링크(기사 이동 #art-NN, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
+    """발송본에서 허용된 링크(기사 이동 #art-NN·브리핑 복귀 #briefing, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
     import re as _re
-    doc = _re.sub(r'<a href="#art-\d{2}"[^>]*>|<a name="art-\d{2}"[^>]*>', "", doc)
+    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)

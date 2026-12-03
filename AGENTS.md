@@ -8,14 +8,14 @@
 
 | 언제 | 어디서 | 명령 | 사람이 정하는 곳 |
 |---|---|---|---|
-| 화요일 오전 · Part 1 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send`. 수집 기간은 지난주 화요일 0시 ~ 이번 주 화요일 0시(화~월) | 재조사, 수동 보완(사외 전체 진행이면 묻지 않음, 3-1부) |
-| 화요일 · Part 2 | 사내 PC(사내 모델) | `python -m internal run --package DIR`(처음 한 번 '사내 PC' 확인) → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
-| 화요일 · Part 2 끝 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 입력, 최종 발송 |
+| 월요일 오전 · Part 1 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send`. 수집 기간은 직전 주 월요일 0시 ~ 이번 주 월요일 0시(월~일) | 재조사, 수동 보완(사외 전체 진행이면 묻지 않음, 3-1부) |
+| 월요일 · Part 2 편집·검토 | 사내 PC(사내 모델) | `python -m internal run --package DIR`(처음 한 번 '사내 PC' 확인) → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
+| 월요일 발송 확인 → 화요일 07시 발행 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 입력, 최종 발송 |
 
 - 자료는 사외 → 사내 한 방향으로만 흐른다. 사내의 판단·원고·팀 관점은 사외 설정이나 외부 AI에 넣지 않는다.
 - 기본 브랜치는 `main`이다. 설치: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`, 확인: `python -m pytest -q`.
 
-# 1부. 사외 수집 (Part 1, 화요일 오전)
+# 1부. 사외 수집 (Part 1, 월요일 오전)
 
 ## 에이전트가 지켜야 할 규칙
 
@@ -30,7 +30,7 @@
    MarkItDown은 그림·차트를 버린다. 소식지에 PDF 그림을 넣으려면 그 쪽만 원본 PDF에서 다시 연다. 이미지 정책 대상 발행처의 PDF면 수집기가 그림 영역을 `media[]`에 자동으로 잘라 넣는다(`url`이 `…#page=N`).
    놓친 그림은 `work/YYYY-Www/manual/overrides.yaml`에 `{doc_id}: {media_pages: [쪽], note: "..."}`를 적고 `run`을 다시 실행해 넣는다. 결과 JSON을 직접 고치지 않는다.
 
-## 매주 수집 절차(발행 화요일 0시 이후)
+## 매주 수집 절차(발행 주 월요일 0시 이후)
 
 0. 준비(처음 한 번): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`
    - 선택: `pip install playwright && playwright install chromium` (봇 차단·자바스크립트 페이지 재시도)
@@ -74,7 +74,7 @@
 
 모든 명령에 `--weeks 2`를 붙인다. 수집 기간이 직전 14일이 된다. 같은 주차를 1주·2주로 섞어 실행하지 않는다.
 
-# 2부. 사내 편집·발행 (Part 2, 화요일)
+# 2부. 사내 편집·발행 (Part 2, 월요일 편집·검토 → 화요일 07시 발행)
 
 설계서 9장(S1~S8)을 코드가 그대로 수행한다. 에이전트는 명령을 실행하고, 검토 지점에서 사용자에게 묻고, 답을 그대로 넘긴다.
 
@@ -115,8 +115,10 @@
 
 - 기본 레이아웃은 **S6 레이더 매거진**(`config.yaml`의 `internal.newsletter_theme: S6`)이다. 사용자가 다른 버전을 요청하기 전까지 레이아웃 수정은 S6(`internal/templates/newsletter-s6.html`, `themes.yaml`의 `S6`)에 적용한다. B 계열(B6·B7·B8)은 요청이 있을 때만 만든다.
 - S6 구성: 머리띠 → 헤드라인·한 줄 요약 → 이번 주 브리핑 → 경쟁사 레이더 → 숫자로 보는 이번 주(맨 앞에 가장 놀라운 숫자, 같은 값의 타일은 한 번만) → 이번 주 핵심 → 단신 → 더 볼 거리 → 이번 호 용어 사전 → 정정.
+- S6 머리띠: 왼쪽에 `Global FAB 제조 AX Weekly News`와 두 줄 부제, 오른쪽에 주차(`2026-W48`)와 '매주 화요일 07시 발행'. 노란 띠는 왼쪽 '메모리 제조기술센터 MTC AX/PI팀 발행', 오른쪽 기간(`2026-11-15 ~ 11-21`). 문구는 `config.yaml`의 `newsletter_name`·`newsletter_tagline`·`newsletter_publisher`·`newsletter_schedule`.
+- 핵심·단신 모두 제목 위에 분야 카드(칩메이커·장비사 등)를 두고, 출처 아래 오른쪽 끝에 `▲ RETURN` 상자(이번 주 브리핑 맨 위로 이동)를 둔다.
 - 경쟁사 레이더: 행은 그 주에 게재한 칩메이커 기사의 회사만(누적하지 않음), 열은 기본 7개 영역(고정 순서) + 그 주에만 나온 새 영역. 칸에는 위에 기사 번호 배지(브리핑 번호와 같은 검정 사각·노랑 숫자), 아래에 단계 꼬리표. 둘은 같은 크기 상자(46×24px). 단계 색은 계획 흰색 → 실증 연노랑 → 적용 노랑 → 확대 짙은 금색 + 굵은 검정 테두리(`themes.yaml`의 `stage_colors`).
-- 발송본은 메일용이다. 표 기반 배치와 인라인 스타일만 쓰고, `<style>` 블록을 쓰지 않는다. 링크는 두 가지만 허용된다: 브리핑 번호 → 기사 이동(`#art-NN`), 출처 원문 링크(`class="src"`, 설정 `internal.newsletter_source_links`가 `true`일 때만). 출처 원문 링크는 사내 보안 점검 전 임시 조치다. 점검에서 문제가 나오면 설정을 `false`로 바꾼다(설계서 9.8 '링크'). 그 밖의 외부 링크·원격 이미지·스크립트는 `render.verify_static`이 막는다. 그라데이션은 못 그리는 메일 프로그램을 생각해 바탕색·테두리만으로도 구분되게 한다.
+- 발송본은 메일용이다. 표 기반 배치와 인라인 스타일만 쓰고, `<style>` 블록을 쓰지 않는다. 링크는 두 가지만 허용된다: 문서 안 이동(브리핑 번호 → 기사 `#art-NN`, 기사 끝 RETURN → 브리핑 `#briefing`), 출처 원문 링크(`class="src"`, 설정 `internal.newsletter_source_links`가 `true`일 때만). 출처 원문 링크는 사내 보안 점검 전 임시 조치다. 점검에서 문제가 나오면 설정을 `false`로 바꾼다(설계서 9.8 '링크'). 그 밖의 외부 링크·원격 이미지·스크립트는 `render.verify_static`이 막는다. 그라데이션은 못 그리는 메일 프로그램을 생각해 바탕색·테두리만으로도 구분되게 한다.
 - 시안은 확정 원고를 건드리지 않고 만든다.
   - 이미 만든 호: `python tools/preview_issue.py --issue-week YYYY-Www --theme S6 [--overlay review/YYYY-Www-radar.yaml] [--draft 원고사본.yaml --suffix=-이름] [--eml]` → `out_internal/YYYY-Www-preview/`
   - 견본 원고: `python tools/render_sample.py --themes S6`
