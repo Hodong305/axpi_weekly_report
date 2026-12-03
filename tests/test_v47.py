@@ -255,6 +255,25 @@ def test_radar_columns_base_set_plus_this_weeks_new_area():
     assert "환경·안전" not in h2 and "설비 보전·" in h2       # 새 영역이 없는 주에는 기본 열만
 
 
+def test_radar_rows_only_this_weeks_companies_and_columns_fixed_seven():
+    """2026-12-03 확정: 행은 그 주에 소식이 있는 경쟁사만, 열은 기본 7개 고정(소식이 없는 열도 빈 칸으로)."""
+    d, core = _radar_draft()
+    c = ctx("S6")
+    c["events"] = [{"event_id": core[0]["event_id"], "competitor": "SK hynix", "subject": "x", "primary_topic": "T1_CHIPMAKER", "ledger": None}]
+    core[1].pop("area"), core[1].pop("stage")                  # 경쟁사 기사 1건만, 영역도 하나(결함·수율)만
+    c["competitors"] = ["SK hynix", "TSMC", "Micron"]
+    h = render.build_all(d, c)["html_preview"]
+    radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
+    start = radar.index("회사</td>")
+    table = radar[start:radar.index("</table>", start)]
+    assert table.count("<tr>") == 1                             # 머리줄 뒤에 소식 있는 회사 1행만
+    assert "삼성 표시 이름" in table and "TSMC" not in table and "Micron" not in table   # 소식 없는 경쟁사는 행이 아니다
+    for head in ("공정 최적화", "검사·계측", "결함·수율", "팹 물류", "설비 보전·", "테스트·", "팹 전체"):
+        assert head in table, head                              # 소식이 한 영역뿐이어도 기본 7열은 모두 싣는다
+    quiet = radar[radar.index("제조 AI 소식 없음"):]
+    assert "TSMC" in quiet and "Micron" in quiet                 # 소식 없는 경쟁사는 표 아래 한 줄로만
+
+
 def test_writing_prompts_end_with_humanizer_review_and_examples_follow_it():
     from internal.prompts import load_steps
     steps = load_steps()
