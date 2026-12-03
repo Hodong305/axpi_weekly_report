@@ -157,6 +157,8 @@ def html_metadata(text, final_url):
 
     pub_src = [("json-ld datePublished", ld.get("datePublished") or ld.get("uploadDate")),
                ("article:published_time", _meta(doc, "article:published_time", "datePublished")),
+               ("citation_date", _meta(doc, "citation_publication_date", "citation_online_date",
+                                       "citation_date", "dc.date.issued", "DC.date.issued", "dc.date", "DC.date")),
                ("time[datetime]", (doc.xpath("//time/@datetime") or [None])[0])]
     m["published_at"] = m["published_date"] = m["date_source"] = None
     m["date_rejected"] = []
@@ -189,9 +191,26 @@ def html_metadata(text, final_url):
     m["page_title"] = normalize_text(page_title)
     body = doc.xpath("//body")
     m["page_text"] = normalize_text(body[0].text_content()) if body else ""
-    m["has_main_table"] = bool(doc.xpath("//article//table | //main//table"))
+    m["has_main_table"] = any(not _is_meta_table(t) for t in doc.xpath("//article//table | //main//table"))
     m["is_video"] = "videoobject" in _types(ld) if ld else False
     return m
+
+
+def _is_meta_table(t):
+    """논문 사이트의 '주제·인용' 같은 항목:값 표는 본문 표가 아니다(arXiv 'Additional metadata' 등)."""
+    tag = " ".join(t.xpath("@summary | @class | ancestor::*/@class")).lower()
+    if "metadata" in tag or "metatable" in tag:
+        return True
+    rows = t.xpath(".//tr")
+    if not rows:
+        return True
+    labels = []
+    for r in rows:
+        cells = r.xpath("./td | ./th")
+        if len(cells) != 2:
+            return False
+        labels.append(_cell_text(cells[0]))
+    return all(not x or x.endswith(":") for x in labels) and any(labels)
 
 
 def _cell_text(el):

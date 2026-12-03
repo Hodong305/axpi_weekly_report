@@ -311,3 +311,18 @@ def test_report_flags_network_blocked_hosts_as_environment_problem():
     lines = "\n".join(report.network_block_lines(["a.example.com"], "2026-W49"))
     assert "네트워크 제한으로 막힌 사이트" in lines and "환경 문제" in lines and "제한이 없어야" in lines
     assert report.network_block_lines([], "2026-W49") == []
+
+
+def test_paper_meta_date_and_metadata_table():
+    from collector.extract import html_metadata
+    html = ("<html lang='en'><head><meta name='citation_date' content='2026/11/24'/>"
+            "<meta name='citation_online_date' content='2026/11/23'/></head><body><main>"
+            "<p>Abstract text</p><div class='metatable'><table summary='Additional metadata'>"
+            "<tr><td>Subjects:</td><td>cs.CV</td></tr><tr><td>Cite as:</td><td>arXiv:1</td></tr>"
+            "</table></div></main></body></html>")
+    m = html_metadata(html, "https://arxiv.org/abs/2611.00001")
+    assert m["published_date"] == "2026-11-23" and m["date_source"] == "citation_date"
+    assert m["has_main_table"] is False
+    data = html.replace("<div class='metatable'><table summary='Additional metadata'>", "<div><table>") \
+               .replace("Subjects:", "Model").replace("Cite as:", "Acc")
+    assert html_metadata(data, "https://x.example/a")["has_main_table"] is True

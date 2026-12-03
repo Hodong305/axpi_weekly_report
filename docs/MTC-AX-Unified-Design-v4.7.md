@@ -238,7 +238,7 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 
 | 항목 | 우선순위 |
 |---|---|
-| 발행 시각·날짜 | JSON-LD `datePublished`(또는 `uploadDate`) → `article:published_time` → `<time datetime>` → 피드 `pubDate` → URL 경로의 날짜 → PDF `CreationDate` → 수동 확인(`overrides.yaml`). 사용한 출처는 observation에 기록. **말이 안 되는 날짜는 버리고 다음 출처로 넘어간다(v4.7)**: 1995-01-01 이전(사이트가 빈 칸에 넣는 기본값 `1970-01-01`, `1900-01-01`, `0001-01-01` 등)이거나 수집일 +2일보다 미래인 값. 버린 값은 observation에 `버린 발행일(기본값·불가능한 날짜): 출처=값`으로 남긴다. 남는 출처가 없으면 `DATE_UNCERTAIN`(partial, 수동 보완 큐)이며 `OUT_OF_WINDOW`로 제외하지 않는다 |
+| 발행 시각·날짜 | JSON-LD `datePublished`(또는 `uploadDate`) → `article:published_time` → 논문 메타 `citation_publication_date`·`citation_online_date`·`citation_date`·`dc.date`(arXiv 등, `YYYY/MM/DD`도 읽음) → `<time datetime>` → 피드 `pubDate` → URL 경로의 날짜 → PDF `CreationDate` → 수동 확인(`overrides.yaml`). 사용한 출처는 observation에 기록. **말이 안 되는 날짜는 버리고 다음 출처로 넘어간다(v4.7)**: 1995-01-01 이전(사이트가 빈 칸에 넣는 기본값 `1970-01-01`, `1900-01-01`, `0001-01-01` 등)이거나 수집일 +2일보다 미래인 값. 버린 값은 observation에 `버린 발행일(기본값·불가능한 날짜): 출처=값`으로 남긴다. 남는 출처가 없으면 `DATE_UNCERTAIN`(partial, 수동 보완 큐)이며 `OUT_OF_WINDOW`로 제외하지 않는다 |
 | 수정 시각 | JSON-LD `dateModified` → `article:modified_time` (`change_at`) |
 | 제목 | JSON-LD `headline` → `og:title` → `<title>`에서 사이트명 제거 → 첫 heading. PDF는 메타데이터 Title → 첫 블록 |
 | 발행처 | 레지스트리 `publisher` → `og:site_name` → 호스트 이름 |
