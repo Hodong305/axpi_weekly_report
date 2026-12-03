@@ -756,15 +756,24 @@ class Pipeline:
         return bool(render.load_themes().get(self.cfg.get("newsletter_theme", "A"), {}).get("overview"))
 
     def write_radar_template(self, d):
-        """레이더를 쓰는 테마(S6 등)이고 입력 파일이 없으면, 게재 기사마다 빈 칸과 채점 성숙도를 적은 틀을 만든다. 반환: 경로 또는 None."""
+        """레이더를 쓰는 테마(S6 등)이고 입력 파일이 없으면 틀을 만든다(설계서 9.8, 2026-12-03 확정).
+        칩메이커 기사는 모델이 쓴 초안(area·stage·company)을 미리 채우고 이유·근거를 주석으로 단다. 편집자는 특이사항만 고친다.
+        모델 판정이 실패한 기사는 빈 칸으로 남긴다. 반환: 경로 또는 None."""
         path = self.radar_path()
         if not self.theme_has_overview() or path.exists():
             return path if path.exists() else None
         by_id = {e["event_id"]: e for e in self.state["events"]}
+        drafts = {}
+        if self.cfg.get("radar_draft", True) and self.judge is not None:
+            from .radar import draft_radar
+            drafts = draft_radar(self.judge, d, self.state["events"], self.records)      # 파일 백엔드면 여기서 Pending
+        self.state["radar_draft"] = {k: v for k, v in drafts.items() if v}
+        self.state["radar_missing"] = [k for k, v in drafts.items() if v is None]
         codes = " · ".join(f"{k} {n}" for k, n in render.AREAS + (render.AREA_FABWIDE,))
         stages = " · ".join(f"{k} {v[0]}({v[3]})" for k, v in render.STAGES.items())
         lines = ["# 경쟁사 레이더 입력(설계서 9.8). 칩메이커 기사(chipmaker: true)만 레이더에 나온다.",
-                 "# area·stage를 채우고 발송 확인에서 1을 고르면 발송본에 반영된다. 비워 두면 그 기사는 레이더에서 빠진다.",
+                 "# 칩메이커 기사의 area·stage·company는 AI가 판정 기준대로 채운 초안이다. 소식지를 검토하다가 이상한 칸만 고치고 발송 확인에서 1을 고른다.",
+                 "# 비어 있는 칸은 AI 판정이 실패한 기사다. 채우지 않으면 그 기사는 레이더에서 빠진다.",
                  f"# area: {codes} (기본에 없는 영역이면 이름을 글로, 예: 환경·안전)",
                  f"# stage: {stages}. 채점 성숙도(아래 주석)와 어긋나지 않게 정한다.",
                  "# company: 표에 보일 이름(비우면 경쟁사 목록 이름 → 사건 주체). 기사 본문 표기와 맞춘다(예: SK하이닉스).",
@@ -777,11 +786,38 @@ class Pipeline:
             ev = by_id.get(a["event_id"], {})
             chip = bool(ev.get("competitor")) or ev.get("primary_topic") == "T1_CHIPMAKER"
             mat = (ev.get("score") or {}).get("maturity") or "-"
-            lines += ["", f"# {n:02d} {a['title']}", f"# 채점 성숙도: {mat}",
-                      f"{a['event_id']}:", f"  chipmaker: {'true' if chip else 'false'}", "  area: ", "  stage: ", "  company: "]
+            dr = drafts.get(a["event_id"])
+            note = [f"# AI 초안: {dr['reason']} (근거 {', '.join(dr['evidence_ids'][:3])})"] if dr else (
+                ["# AI 초안 실패: 직접 채우거나 비워 두면 레이더에서 빠진다"] if a["event_id"] in drafts else [])
+            q = lambda v: '"' + str(v).replace('"', "'") + '"' if v else ""
+            lines += ["", f"# {n:02d} {a['title']}", f"# 채점 성숙도: {mat}", *note,
+                      f"{a['event_id']}:", f"  chipmaker: {'true' if chip else 'false'}",
+                      f"  area: {q(dr['area']) if dr else ''}".rstrip(), f"  stage: {dr['stage'] if dr else ''}".rstrip(),
+                      f"  company: {q(dr['company']) if dr else ''}".rstrip()]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
+
+    def radar_summary(self, path):
+        """발송 확인 전에 보여 주는 레이더 초안 요약: 칩메이커 기사마다 회사 · 영역 · 단계 — 이유. 빈 칸(판정 실패)은 경고."""
+        over = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        rows, missing = [], []
+        arts = [x for x in load_draft(self.s.draft_path(self.week))["articles"] if x["slot"] in ("core", "brief")]
+        for n, a in enumerate(arts, 1):
+            v = over.get(a["event_id"]) or {}
+            if not v.get("chipmaker"):
+                continue
+            if v.get("area") and v.get("stage") in render.STAGES:
+                why = (self.state.get("radar_draft") or {}).get(a["event_id"], {}).get("reason", "")
+                rows.append(f"  {n:02d} {v.get('company') or '-'} · {render.area_label(v['area'])} · {render.STAGES[v['stage']][0]}"
+                            + (f" — {why}" if why else ""))
+            else:
+                missing.append(f"{n:02d}")
+        out = [f"경쟁사 레이더 초안(AI): {path}"] + (rows or ["  (칩메이커 기사 없음)"])
+        if missing:
+            out.append(f"⚠ 레이더 칸이 비어 있는 칩메이커 기사: {', '.join(missing)} — 채우지 않으면 레이더에서 빠집니다")
+        out.append("이상한 칸이 있으면 위 파일에서 고친 뒤 아래에서 1을 고르세요. 그대로 두면 AI 초안대로 발송본에 실립니다.")
+        return "\n".join(out)
 
     def apply_radar(self, d):
         """입력 파일의 값(빈 칸 제외)을 원고 기사에 입힌다(원고 파일은 고치지 않는다). 알 수 없는 단계 코드는 오류."""
@@ -801,7 +837,7 @@ class Pipeline:
         d = load_draft(self.s.draft_path(self.week))
         radar = self.write_radar_template(d)
         if radar:
-            self.io.write(f"경쟁사 레이더 입력: {radar} — 기사별 area·stage를 채운 뒤 아래에서 1을 고르면 반영됩니다(비우면 레이더 없이 발송).")
+            self.io.write(self.radar_summary(radar))
         sources = len({c for a in d["articles"] for c in a["credits"]})
         placeholders = checks.placeholder_hits(d)
 

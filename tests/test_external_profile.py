@@ -198,3 +198,91 @@ def test_run_asks_then_resume_follows_started_environment(tmp_path, monkeypatch)
     assert cli.main(root + ["resume"], judge=Judge(FakeClient()), io=io2) == 2
     assert not any("시작했습니다" in t for t in io2.out)
     assert cli.main(root + ["resume", "--profile", "internal"], judge=Judge(FakeClient()), io=FakeIO([])) == 1
+
+
+# 경쟁사 레이더 초안(설계서 9.8, 2026-12-03 확정): 모델이 칩메이커 기사의 영역·단계를 채우고 편집자는 특이사항만 고친다 -----
+
+import yaml as _yaml
+
+from internal import render
+from test_internal import FakeIO
+
+
+def chip_client(radar=None):
+    """Lam Research 사건을 칩메이커(T1) 기사로 만든다. radar: s6_radar 응답 함수(없으면 기본 응답)."""
+    c = FakeClient()
+    base = c.r_s4_score
+
+    def s4(user):
+        out = base(user)
+        if '"subject": "Lam Research"' in user:
+            out["primary_topic"] = "T1_CHIPMAKER"
+        return out
+    c.overrides["s4_score"] = s4
+    if radar:
+        c.overrides["s6_radar"] = radar
+    return c
+
+
+def test_radar_draft_prefills_template_and_ships_without_edits(tmp_path):
+    pkg = make_package(tmp_path, sample_records())
+    st = settings_mod.load(data_root=tmp_path, profile="internal")
+    client = chip_client()
+    io = FakeIO(["1", "승인"])
+    assert Pipeline(st, Judge(client), io).start(pkg) == 2                      # 발송 확인에서 답이 없어 멈춤
+    radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
+    tpl = _yaml.safe_load(radar.read_text(encoding="utf-8"))
+    chip = [k for k, v in tpl.items() if v["chipmaker"]]
+    assert len(chip) == 1 and tpl[chip[0]]["area"] == "defect" and tpl[chip[0]]["stage"] == "deployed"
+    assert tpl[chip[0]]["company"] == "표시 회사"
+    assert all(v["area"] is None for k, v in tpl.items() if k not in chip)          # 칩메이커가 아닌 기사는 초안을 쓰지 않는다
+    text = radar.read_text(encoding="utf-8")
+    assert "# AI 초안: 결함 원인 분석을 생산 라인에서 운영 중 (근거 " in text
+    assert "경쟁사 레이더 초안(AI)" in io.text and "표시 회사 · 결함·수율 분석 · 적용 — 결함 원인 분석" in io.text
+    assert sum(1 for n, _ in client.calls if n == "s6_radar") == 1
+    assert Pipeline(st, Judge(client), FakeIO(["1"])).resume(WEEK) == 0         # 편집자가 손대지 않으면 초안대로
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
+    assert "경쟁사 레이더" in html and "표시 회사" in html and ">적용</span>" in html
+
+
+def test_radar_editor_feedback_overrides_draft(tmp_path):
+    pkg = make_package(tmp_path, sample_records())
+    st = settings_mod.load(data_root=tmp_path, profile="internal")
+    client = chip_client()
+    assert Pipeline(st, Judge(client), FakeIO(["1", "승인"])).start(pkg) == 2
+    radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
+    tpl = _yaml.safe_load(radar.read_text(encoding="utf-8"))
+    chip = next(k for k, v in tpl.items() if v["chipmaker"])
+    tpl[chip].update(stage="pilot", company="고친 이름")                         # 특이사항: 단계·표기를 편집자가 고침
+    radar.write_text(_yaml.safe_dump(tpl, allow_unicode=True), encoding="utf-8")
+    assert Pipeline(st, Judge(client), FakeIO(["1"])).resume(WEEK) == 0
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
+    assert "고친 이름" in html and ">실증</span>" in html and "표시 회사" not in html
+    assert sum(1 for n, _ in client.calls if n == "s6_radar") == 1               # 이미 있는 파일은 다시 만들지 않는다
+
+
+def test_radar_draft_failure_leaves_blank_and_warns(tmp_path):
+    pkg = make_package(tmp_path, sample_records())
+    st = settings_mod.load(data_root=tmp_path, profile="internal")
+
+    def bad(user):
+        eid = __import__("re").search(r"event_id: (\S+)", user).group(1)
+        return {"event_id": eid, "area": "unknown_code", "stage": "deployed", "company": "x", "reason": "r", "evidence_ids": []}
+    io = FakeIO(["1", "승인"])
+    assert Pipeline(st, Judge(chip_client(bad)), io).start(pkg) == 2
+    tpl = _yaml.safe_load((tmp_path / "review" / f"{WEEK}-radar.yaml").read_text(encoding="utf-8"))
+    chip = next(k for k, v in tpl.items() if v["chipmaker"])
+    assert tpl[chip]["area"] is None and tpl[chip]["stage"] is None
+    assert "⚠ 레이더 칸이 비어 있는 칩메이커 기사: 01" in io.text
+    assert "# AI 초안 실패" in (tmp_path / "review" / f"{WEEK}-radar.yaml").read_text(encoding="utf-8")
+
+
+def test_radar_draft_validator_accepts_codes_and_short_korean_area():
+    from internal import radar as rd
+    recs = {r["doc_id"]: r for r in sample_records()}
+    d = next(iter(recs))
+    art, ev = {"event_id": "E1"}, {"doc_ids": [d]}
+    v = rd._validator(art, ev, recs)
+    ok = {"event_id": "E1", "area": "logistics", "stage": "plan", "company": "", "reason": "r", "evidence_ids": [f"{d}/P1"]}
+    assert v(ok) == [] and v(dict(ok, area="환경·안전")) == []
+    assert v(dict(ok, area="unknown_code")) and v(dict(ok, area="아주 긴 새 영역 이름 열두 글자 넘음")) and v(dict(ok, evidence_ids=[]))

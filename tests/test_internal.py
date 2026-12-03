@@ -207,6 +207,12 @@ class FakeClient:
                 out["image"] = {"media_ref": json.loads(m.group(1))[0]["media_ref"], "caption": "기사의 핵심 장면을 보여 주는 도식"}
         return out
 
+    def r_s6_radar(self, user):
+        eid = re.search(r"event_id: (\S+)", user).group(1)
+        doc = pick_doc(user)
+        return {"event_id": eid, "area": "defect", "stage": "deployed", "company": "표시 회사",
+                "reason": "결함 원인 분석을 생산 라인에서 운영 중", "evidence_ids": [f"{doc}/P1"]}
+
     def r_s6_image_caption(self, user):
         return {"caption": "바꾼 이미지를 새로 설명한 문장"}
 
@@ -1259,7 +1265,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "14"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "15"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):
@@ -1296,7 +1302,7 @@ def test_s6_radar_input_file_written_at_send_check_and_applied(tmp_path):
     pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1", "승인"])
     assert pipe.start(pkg) in (2, 4)                                         # 발송 확인에서 멈춤(답 대기·중단)
     radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
-    assert radar.exists() and "경쟁사 레이더 입력" in io.text
+    assert radar.exists() and "경쟁사 레이더 초안(AI)" in io.text and "(칩메이커 기사 없음)" in io.text   # 견본 사건은 칩메이커가 아니다
     tpl = yaml.safe_load(radar.read_text(encoding="utf-8"))
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     pub = [a["event_id"] for a in d["articles"] if a["slot"] in ("core", "brief")]
