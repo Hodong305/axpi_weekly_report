@@ -24,6 +24,7 @@ def sample_ctx(theme, cfg):
             "counts": {"pass_docs": 14, "published": 6}, "events": [], "status_rows": [], "corrections": [], "note": "",
             "newsletter_name": cfg["newsletter_name"], "newsletter_tagline": cfg["newsletter_tagline"], "newsletter_team": cfg["newsletter_team"],
                "newsletter_publisher": cfg.get("newsletter_publisher", ""), "newsletter_schedule": cfg.get("newsletter_schedule", ""),
+            "competitors": [c["name"] for c in cfg.get("competitors") or []],     # 레이더 아래 '제조 AI 소식 없음' 줄
             "theme": theme, "issue_no": 1, "n_docs": 39, "read_chars_per_min": cfg.get("read_chars_per_min", 500)}
 
 

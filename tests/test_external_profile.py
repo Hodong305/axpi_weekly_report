@@ -243,6 +243,7 @@ def test_radar_draft_prefills_template_and_ships_without_edits(tmp_path):
     assert Pipeline(st, Judge(client), FakeIO(["1"])).resume(WEEK) == 0         # 편집자가 손대지 않으면 초안대로
     html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "경쟁사 레이더" in html and "표시 회사" in html and ">적용</span>" in html
+    assert "AI 초안" not in html and "결함 원인 분석을 생산 라인에서 운영 중" not in html     # 이유·근거 주석은 radar.yaml에만 있다
 
 
 def test_radar_editor_feedback_overrides_draft(tmp_path):

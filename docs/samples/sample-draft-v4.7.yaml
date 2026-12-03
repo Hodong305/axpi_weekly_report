@@ -1,3 +1,4 @@
+# 경쟁사 레이더(설계서 9.8): 칩메이커 기사의 chipmaker·area·stage·company는 실제 운영에서 발송 확인 직전 AI 초안(review/{주차}-radar.yaml)으로 채워지는 값이다. 견본에서는 원고에 바로 적어 레이더가 보이게 한다.
 # 견본 원고(레이아웃 확인용). 실제 기사가 아니다. 핵심 4건(앞 2건은 설계서 9.6의 예시 문장, 뒤 2건은 경쟁 칩메이커를 가정한 가상 주체)과
 # 단신 4건은 가상 주체(장비사 A 등)를 썼다. 기술 원문 이름(괄호)·적용 범위·검색어(search_terms) 표기를 보여 준다.
 # python tools/render_sample.py --themes B6 S4 로 발송본을 out_internal/samples/에 만든다.
@@ -23,6 +24,10 @@ glossary:
 articles:
   - event_id: EVT-SAMPLE-01
     slot: core
+    chipmaker: true
+    area: defect
+    stage: deployed
+    company: 삼성전자
     title: 수 시간 걸리던 결함 원인 찾기, 삼성 AI 에이전트는 ‘수 분’
     title_alternatives: []
     tags: [칩메이커, 현장 실증·적용, 운영사 발표]
@@ -48,6 +53,10 @@ articles:
     evidence_ids: [sample/P1]
   - event_id: EVT-SAMPLE-02
     slot: core
+    chipmaker: true
+    area: maintenance
+    stage: scaled
+    company: GlobalFoundries
     title: 로봇개가 클린룸 아래 설비층 ‘서브팹’ 9만 건 점검…GF, 팹 4곳으로 확대
     title_alternatives: []
     tags: [Physical AI, 현장 실증·적용, 운영사 발표]
@@ -75,6 +84,10 @@ articles:
     evidence_ids: [sample/P2]
   - event_id: EVT-SAMPLE-07
     slot: core
+    chipmaker: true
+    area: maintenance
+    stage: scaled
+    company: 메모리 경쟁사 K
     title: 메모리 경쟁사 K, 설비 이상을 사흘 전에 알리는 AI 예지보전 팹 전체로
     title_alternatives: []
     tags: [칩메이커, 현장 실증·적용, 운영사 발표]
@@ -100,6 +113,10 @@ articles:
     evidence_ids: [sample/P7]
   - event_id: EVT-SAMPLE-08
     slot: core
+    chipmaker: true
+    area: logistics
+    stage: deployed
+    company: 파운드리 경쟁사 T
     title: 파운드리 경쟁사 T, 웨이퍼 반송 순서를 AI가 정한다…대기 시간 15% 단축
     title_alternatives: []
     tags: [칩메이커, 현장 실증·적용, 운영사 발표]
@@ -125,6 +142,7 @@ articles:
     evidence_ids: [sample/P8]
   - event_id: EVT-SAMPLE-03
     slot: brief
+    chipmaker: false
     title: 장비사 A, 같은 공정 챔버끼리의 결과 차이를 AI로 자동 보정
     title_alternatives: []
     tags: [장비사]
@@ -135,6 +153,7 @@ articles:
     evidence_ids: [sample/P3]
   - event_id: EVT-SAMPLE-04
     slot: brief
+    chipmaker: false
     title: 솔루션 기업 B, 웨이퍼 자동 운반 시스템(AMHS) 배차에 강화학습 적용
     title_alternatives: []
     tags: [제조 솔루션]
@@ -144,6 +163,10 @@ articles:
     evidence_ids: [sample/P4]
   - event_id: EVT-SAMPLE-05
     slot: brief
+    chipmaker: true
+    area: metrology
+    stage: plan
+    company: 칩메이커 C
     title: 칩메이커 C, 실측 없이 공정 결과를 예측하는 ‘가상 계측’을 식각 라인 전체로
     title_alternatives: []
     tags: [칩메이커]
@@ -153,6 +176,7 @@ articles:
     evidence_ids: [sample/P5]
   - event_id: EVT-SAMPLE-06
     slot: brief
+    chipmaker: false
     title: 로봇 기업 D, 클린룸에 들어갈 수 있는 협동 로봇팔 청정도 인증 획득
     title_alternatives: []
     tags: [Physical AI]

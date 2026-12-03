@@ -21,6 +21,15 @@ def sample():
     return yaml.safe_load(SAMPLE.read_text(encoding="utf-8"))
 
 
+def bare():
+    """레이더 입력(chipmaker·area·stage·company)을 뺀 견본. 견본 원고에는 레이더 예시 값이 들어 있다."""
+    d = sample()
+    for a in d["articles"]:
+        for k in ("chipmaker", "area", "stage", "company"):
+            a.pop(k, None)
+    return d
+
+
 def ctx(theme):
     return {"issue_week": "2026-W48", "period": "2026-11-15 ~ 2026-11-21", "period_short": "11.15 ~ 11.21", "issue_type": "정규호",
             "counts": {"pass_docs": 14, "published": 8}, "events": [], "status_rows": [], "corrections": [], "note": "",
@@ -208,7 +217,7 @@ def test_tooltip_mode_wraps_only_the_term_and_inline_mode_unchanged():
 # S6 레이아웃: 경쟁사 레이더 · 숫자 섹션 맨 앞의 가장 놀라운 숫자 -----------------------------------------
 
 def _radar_draft():
-    d = sample()
+    d = bare()
     core = [a for a in d["articles"] if a["slot"] == "core"]
     core[0].update(area="defect", stage="deployed", company="삼성 표시 이름")       # 표시 이름을 바꿔도
     core[1].update(area="maintenance", stage="scaled")
@@ -230,7 +239,7 @@ def test_s6_radar_quiet_list_uses_competitor_name_not_display_name():
 
 
 def test_s6_punch_heads_numbers_section_and_is_not_repeated():
-    d = sample()
+    d = bare()
     out = build("S6", d)
     h, t = out["html_preview"], out["text"]
     big = d["punch"]["big"]
@@ -273,6 +282,20 @@ def test_radar_rows_only_this_weeks_companies_and_columns_fixed_seven():
         assert head in table, head                              # 소식이 한 영역뿐이어도 기본 7열은 모두 싣는다
     quiet = radar[radar.index("제조 AI 소식 없음"):]
     assert "TSMC" in quiet and "Micron" in quiet                 # 소식 없는 경쟁사는 표 아래 한 줄로만
+
+
+def test_sample_draft_shows_radar_with_quiet_list():
+    """견본 원고에는 레이더 예시 값이 있어 견본 소식지에도 경쟁사 레이더 섹션이 나온다(형식 확인용)."""
+    c = ctx("S6")
+    c["competitors"] = ["SK hynix", "TSMC", "GlobalFoundries"]
+    out = render.build_all(sample(), c)
+    h, t = out["html_preview"], out["text"]
+    radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
+    for co in ("삼성전자", "GlobalFoundries", "메모리 경쟁사 K", "파운드리 경쟁사 T", "칩메이커 C"):
+        assert co in radar, co
+    assert "장비사 A" not in radar                                    # 칩메이커가 아닌 기사는 행이 아니다
+    quiet = t.split("이번 주 제조 AI 소식 없음:")[1].splitlines()[0]
+    assert "SK hynix" in quiet and "TSMC" in quiet and "GlobalFoundries" not in quiet
 
 
 def test_writing_prompts_end_with_humanizer_review_and_examples_follow_it():
