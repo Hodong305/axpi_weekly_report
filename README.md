@@ -63,7 +63,7 @@ python -m collector window                                   # 이번 issue_week
 python -m collector prompt --issue-week 2026-W49             # work/2026-W49/prompts/ 에 T1~T4·B 탐색 프롬프트
 ```
 
-1. 프롬프트 파일을 **수정 없이** Claude·GPT·Gemini(웹 검색 켜기)에 넣고, 답을 그대로 `work/2026-W49/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`에 저장합니다. 모델 앱에 한 번만 넣으려면 `python tools/combine_prompts.py combine --issue-week 2026-W49`로 만든 `ALL.txt`를 쓰고, 답은 `split`으로 나눕니다.
+1. 프롬프트 파일을 **수정 없이** Claude·GPT·Gemini(웹 검색 켜기, Gemini는 Deep Research 권장)에 넣고, 답을 그대로 `work/2026-W49/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`에 저장합니다. 모델 앱에 한 번만 넣으려면 `python tools/combine_prompts.py combine --issue-week 2026-W49`로 만든 `ALL.txt`를 쓰고, 답은 `split`으로 나눕니다.
 2. 사람이 찾은 URL은 `work/2026-W49/manual/urls.txt`에 한 줄씩 적습니다.
 3. 수집과 발송:
 

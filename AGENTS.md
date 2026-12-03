@@ -43,6 +43,7 @@
 3. 후보 탐색(LLM, 웹 검색 켜기): 프롬프트 파일 내용을 **수정 없이** 그대로 입력하고, 답을 그대로 저장한다.
    - 저장 위치: `work/YYYY-Www/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`
    - 여러 모델을 돌릴수록 후보가 늘어난다. 같은 URL은 자동으로 하나로 합쳐진다.
+   - 웹 검색이 꺼진 채로 답하면 후보가 0건으로 온다. Gemini는 웹 검색이 되는 모드로 돌린다(Deep Research 권장, 2026-12 시험 중).
    - 사람이 직접 찾은 URL은 `work/YYYY-Www/manual/urls.txt`에 한 줄씩 적는다.
    - (선택) GPT·Gemini 앱에 한 번씩만 넣고 싶을 때: `python tools/combine_prompts.py combine --issue-week YYYY-Www`
      → `work/YYYY-Www/prompts/ALL.txt`를 그대로 입력한다. 받은 답은 파일로 저장해
