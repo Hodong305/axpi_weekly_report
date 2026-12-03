@@ -33,6 +33,7 @@
 ## 매주 수집 절차(발행 주 월요일 0시 이후)
 
 0. 준비(처음 한 번): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`
+   - **수집 PC는 인터넷 접속에 제한이 없어야 한다**(설계서 4.3). 클라우드 세션이면 환경의 네트워크 접근을 '제한 없음'으로 설정한다. 설정하지 않아 조회가 403(`agent proxy: no rule or network setting allows this host`)으로 막히면 리포트 맨 위에 '네트워크 제한으로 막힌 사이트'가 나온다. 이 경우 재조사를 하지 말고 사용자에게 네트워크 설정을 알린다.
    - 선택: `pip install playwright && playwright install chromium` (봇 차단·자바스크립트 페이지 재시도)
    - (선택) `python -m collector check-sources`로 발행처 피드 접속을 점검할 수 있다. 하지 않아도 수집에는 문제가 없다:
      `verified: false`인 발행처는 LLM 프롬프트의 '우선 확인 발행처'에도 들어가 중복으로 확인되고, 순회 실패는 매주 리포트의 '레지스트리 순회' 표에 나온다.

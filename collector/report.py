@@ -68,6 +68,38 @@ def coverage_table(settings, recs, llm_files):
     return L
 
 
+# 네트워크 차단 진단(설계서 4.3, 2026-12-03) ---------------------------------------------------------
+# 수집 PC(클라우드 세션 포함)의 네트워크가 일부 사이트만 허용하면 조회가 403(프록시 거부)으로 실패한다. 이는 사이트 문제가 아니라
+# 환경 문제라 따로 표시하지 않으면 '자료 부족'으로 오해해 재조사만 반복하게 된다.
+BLOCK_MARKERS = ("agent proxy", "no rule or network setting allows this host", "Tunnel connection failed: 403")
+
+
+def blocked_hosts(recs, registry_logs=()):
+    """프록시 거부(환경의 네트워크 제한)로 실패한 호스트 목록. 레코드의 시도 기록과 레지스트리 순회 메모를 본다."""
+    from urllib.parse import urlsplit
+    seen = {}
+    for r in recs:
+        for a in r.get("attempts") or []:
+            obs = a.get("observation") or ""
+            if any(k in obs for k in BLOCK_MARKERS):
+                host = urlsplit(a.get("url") or r.get("source_url") or "").hostname
+                if host:
+                    seen[host] = seen.get(host, 0) + 1
+    for g in registry_logs:
+        if any(k in (g.get("note") or "") for k in BLOCK_MARKERS) and g.get("url_host"):
+            seen[g["url_host"]] = seen.get(g["url_host"], 0) + 1
+    return sorted(seen)
+
+
+def network_block_lines(hosts, issue_week):
+    if not hosts:
+        return []
+    return ["## ⚠ 네트워크 제한으로 막힌 사이트",
+            f"이 PC의 네트워크가 아래 {len(hosts)}개 호스트를 허용하지 않아 조회에 실패했습니다(프록시 403). 자료가 없어서가 아니라 **환경 문제**입니다.",
+            "수집 PC는 인터넷 제한이 없어야 합니다(설계서 4.3). 클라우드 세션이면 환경의 네트워크를 '제한 없음'으로 바꾼 뒤 `run`을 다시 실행하세요.",
+            "- " + ", ".join(hosts), ""]
+
+
 def write_report(settings, docs, stats, meta, errors, path):
     m = docs["merged"]
     recs = m["records"]
@@ -87,7 +119,11 @@ def write_report(settings, docs, stats, meta, errors, path):
     if m.get("resurvey"):
         L.append(f"- 재조사: {m['resurvey']['report']}")
     L.append(f"- 기간 이후 발행이라 다음 주로 넘긴 후보: {len(stats['future'])}건")
+    blocked = blocked_hosts(recs, stats.get("registry") or [])
+    if blocked:
+        L.append(f"- ⚠ **네트워크 제한으로 막힌 사이트 {len(blocked)}곳** — 아래 '네트워크 제한으로 막힌 사이트'를 먼저 확인하세요(재조사로 해결되지 않습니다).")
     L.append("")
+    L += network_block_lines(blocked, m["issue_week"])
 
     errs = {k: v for k, v in errors.items() if v[0] or v[1]}
     L.append("## 검증")

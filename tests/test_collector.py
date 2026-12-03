@@ -298,3 +298,16 @@ def test_epoch_date_is_not_dropped_and_prior_drop_is_rechecked(site):
     docs2, _ = run(st, WEEK, force=True, log=lambda *a: None)
     r2 = recs(docs2["merged"])["news/epoch"]
     assert r2["status"] == "complete" and r2["published_date"] == "2026-11-24" and r2["reason_codes"] == []
+
+
+def test_report_flags_network_blocked_hosts_as_environment_problem():
+    """설계서 4.3(2026-12-03): 프록시 403(환경의 네트워크 제한)은 자료 부족과 구분해 리포트 맨 위에 알린다."""
+    from collector import report
+    obs = "조회 실패: ProxyError: Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)"
+    recs = [{"source_url": "https://a.example.com/x", "attempts": [{"url": "https://a.example.com/x", "observation": obs}]},
+            {"source_url": "https://b.example.com/y", "attempts": [{"url": "https://b.example.com/y", "observation": "HTTP 404"}]}]
+    logs = [{"note": obs, "url_host": "feed.example.org"}, {"note": "", "url_host": "ok.example.net"}]
+    assert report.blocked_hosts(recs, logs) == ["a.example.com", "feed.example.org"]      # HTTP 404 같은 사이트 쪽 실패는 포함하지 않는다
+    lines = "\n".join(report.network_block_lines(["a.example.com"], "2026-W49"))
+    assert "네트워크 제한으로 막힌 사이트" in lines and "환경 문제" in lines and "제한이 없어야" in lines
+    assert report.network_block_lines([], "2026-W49") == []

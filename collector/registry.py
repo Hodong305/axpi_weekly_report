@@ -1,7 +1,7 @@
 """D1 레지스트리 순회: sources.yaml의 발행처 목록에서 후보 URL을 모은다."""
 import re
 from datetime import timedelta
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from lxml import etree, html as lxml_html
 
@@ -77,11 +77,12 @@ def _parse_list(raw, content_type, base, selector):
 
 def crawl_source(src, fetcher, start, end, margin_days, max_items):
     """반환: (후보 목록, 로그 dict)."""
-    log = {"id": src["id"], "method": src["method"], "status": None, "items": 0, "kept": 0, "note": ""}
+    url = src.get("feed_url") or src.get("list_url")
+    log = {"id": src["id"], "method": src["method"], "status": None, "items": 0, "kept": 0, "note": "",
+           "url_host": urlsplit(url).hostname if url else None}      # 네트워크 차단 진단(리포트)용
     if src["method"] not in CRAWL_METHODS:
         log["status"] = "skip"
         return [], log
-    url = src.get("feed_url") or src.get("list_url")
     f = fetcher.get(url)
     log["status"] = f.status if f else None
     if not f or not f.ok:
