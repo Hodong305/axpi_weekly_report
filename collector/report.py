@@ -119,6 +119,11 @@ def write_report(settings, docs, stats, meta, errors, path):
     if m.get("resurvey"):
         L.append(f"- 재조사: {m['resurvey']['report']}")
     L.append(f"- 기간 이후 발행이라 다음 주로 넘긴 후보: {len(stats['future'])}건")
+    agents = {g.get("agent") for g in stats.get("llm_files") or [] if g.get("agent") and g.get("valid")}
+    missing = [x for x in ("claude", "gpt", "gemini") if x not in agents]
+    if missing:      # 세 모델 탐색이 기본(4.2, 2026-12-03). Claude는 수집을 실행하는 에이전트가 직접 돌린다
+        L.append(f"- ⚠ LLM 후보가 없는 모델: {', '.join(missing)} — 세 모델(claude·gpt·gemini) 탐색이 기본입니다. "
+                 f"Claude Code로 실행 중이면 에이전트가 프롬프트로 직접 웹 검색해 `candidates/claude-{{T1..T4,B}}.json`을 저장한 뒤 `run`을 다시 실행하세요.")
     blocked = blocked_hosts(recs, stats.get("registry") or [])
     if blocked:
         L.append(f"- ⚠ **네트워크 제한으로 막힌 사이트 {len(blocked)}곳** — 아래 '네트워크 제한으로 막힌 사이트'를 먼저 확인하세요(재조사로 해결되지 않습니다).")
@@ -171,6 +176,22 @@ def write_report(settings, docs, stats, meta, errors, path):
             continue
         L.append(f"| {g['id']} | {g['method']} | {g['status']} | {g['items']} | {g['kept']} | {g['note']} |")
     L.append("")
+
+    srch = stats.get("search") or []
+    if srch:
+        hit = [r for r in recs if any(d.get("source_id") == "news_search" for d in r["discovery"])]
+        only = [r for r in hit if all(d.get("source_id") == "news_search" for d in r["discovery"])]
+        L.append("## 뉴스 검색 순회")
+        L.append(f"검색어 {len(srch)}개 · 후보 {sum(g['kept'] for g in srch)}건 · complete {sum(1 for r in hit if r['status'] == 'complete')}건"
+                 f"(이 경로만 찾은 complete {sum(1 for r in only if r['status'] == 'complete')}건)")
+        bad = [g for g in srch if g["status"] != 200]
+        if bad:
+            L.append(f"- 실패한 검색어 {len(bad)}개: " + ", ".join(f"{g['query']}({g['note'] or g['status']})" for g in bad[:10]))
+        L.append("| 검색어 | 언어 | 결과 | 채택 |")
+        L.append("|---|---|---|---|")
+        for g in sorted(srch, key=lambda g: -g["kept"])[:40]:
+            L.append(f"| {g['query']} | {g['lang']} | {g['items']} | {g['kept']} |")
+        L.append("")
 
     L.append("## 수동 보완 큐 (선택 사항, 이번 실행에서만 처리)")
     part = [r for r in recs if r["status"] == "partial"]

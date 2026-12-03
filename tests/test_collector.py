@@ -126,7 +126,9 @@ def make_settings(tmp, base):
         "method": "rss", "feed_url": f"{base}/feed.xml", "verified": True}]}
     (tmp / "config.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     (tmp / "sources.yaml").write_text(yaml.safe_dump(src, allow_unicode=True), encoding="utf-8")
-    shutil.copy(ROOT / "queries.yaml", tmp / "queries.yaml")
+    q = yaml.safe_load((ROOT / "queries.yaml").read_text(encoding="utf-8"))
+    q["news_search"]["enabled"] = False          # 시험은 외부 검색을 쓰지 않는다
+    (tmp / "queries.yaml").write_text(yaml.safe_dump(q, allow_unicode=True), encoding="utf-8")
     shutil.copytree(ROOT / "prompts", tmp / "prompts")
     return load_settings(tmp)
 
@@ -326,3 +328,69 @@ def test_paper_meta_date_and_metadata_table():
     data = html.replace("<div class='metatable'><table summary='Additional metadata'>", "<div><table>") \
                .replace("Subjects:", "Model").replace("Cite as:", "Acc")
     assert html_metadata(data, "https://x.example/a")["has_main_table"] is True
+
+
+def test_registry_paging_and_title_filter():
+    """피드 다음 쪽 넘기기와 제목 키워드 필터(4.2, 2026-12-03)."""
+    from collector.registry import crawl_source, title_passes
+    from collector.ref import weekly_window
+    kw = {"include": ["반도체", "fab", "robot"], "exclude": ["갤럭시", "Galaxy"]}
+    assert title_passes("삼성 반도체 공장 로봇", kw) and not title_passes("갤럭시 AI 지우개", kw)
+    assert not title_passes("Odyssey G6 monitor", kw) and title_passes("", kw) and title_passes("아무 제목", None)
+
+    def rss(items):
+        body = "".join(f"<item><title>{t}</title><link>https://ex.com/{u}</link><pubDate>{d}</pubDate></item>" for t, u, d in items)
+        return f'<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>{body}</channel></rss>'.encode()
+
+    pages = {"https://ex.com/feed": rss([("new fab AI", "a1", "Tue, 01 Dec 2026 01:00:00 GMT")]),
+             "https://ex.com/feed?p=2": rss([("robot in fab", "a2", "Wed, 25 Nov 2026 01:00:00 GMT"),
+                                             ("Galaxy fab phone", "a3", "Wed, 25 Nov 2026 02:00:00 GMT"),
+                                             ("cooking show", "a4", "Wed, 25 Nov 2026 03:00:00 GMT")]),
+             "https://ex.com/feed?p=3": rss([("old fab", "a5", "Mon, 10 Nov 2026 01:00:00 GMT")]),
+             "https://ex.com/feed?p=4": rss([("older fab", "a6", "Mon, 02 Nov 2026 01:00:00 GMT")])}
+
+    class F:
+        def __init__(self): self.calls = []
+        def get(self, url):
+            self.calls.append(url)
+            c = pages.get(url)
+            return type("R", (), {"ok": c is not None, "status": 200 if c else 404, "content": c, "content_type": "application/rss+xml",
+                                  "final_url": url, "error": None})() if c else None
+    f = F()
+    src = {"id": "x", "method": "rss", "feed_url": "https://ex.com/feed", "page_url": "https://ex.com/feed?p={page}", "max_pages": 6,
+           "keyword_filter": True}
+    start, end = weekly_window("2026-W49", 1)
+    kept, log = crawl_source(src, f, start, end, 1, 200, kw)
+    assert [k["url"].rsplit("/", 1)[1] for k in kept] == ["a2"]          # a1 기간 뒤, a3 제외어, a4 포함어 없음, a5 기간 앞
+    assert "https://ex.com/feed?p=4" not in f.calls                     # 기간보다 앞선 쪽에서 멈춘다
+    assert log["filtered"] == 2 and "3쪽" in log["note"]
+
+
+def test_news_search_unwrap_and_queries(site):
+    """뉴스 검색 순회(D3): Bing 결과 링크를 원문으로 풀고, 기간·제외 도메인·제목 필터를 거친다. 스키마 그대로 route=registry."""
+    from collector.search import build_queries, search_news, unwrap
+    from collector.fetch import Fetcher
+    from collector.ref import weekly_window
+    base, tmp = site
+    assert unwrap("http://www.bing.com/news/apiclick.aspx?ref=FexRss&url=https%3a%2f%2fex.com%2fa&c=1") == "https://ex.com/a"
+    assert unwrap("https://ex.com/b") == "https://ex.com/b"
+    q = {"news_search": {"enabled": True, "competitor_terms": {"ko": ["팹 AI"]}, "competitors": [{"names": {"ko": ["SK하이닉스"]}}],
+                         "queries": [{"q": "fab robot", "lang": "en", "topics": ["T4_PHYSICAL_AI"]}]}}
+    assert build_queries(q) == [("fab robot", "en", ["T4_PHYSICAL_AI"]), ("SK하이닉스 팹 AI", "ko", ["T1_CHIPMAKER"])]
+    feed = ('<?xml version="1.0"?><rss version="2.0"><channel><title>s</title>'
+            '<item><title>SK hynix fab AI</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fnews.ex.com%2fa1</link><pubDate>Wed, 25 Nov 2026 01:00:00 GMT</pubDate></item>'
+            '<item><title>fab AI repost</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fwww.msn.com%2fx</link><pubDate>Wed, 25 Nov 2026 01:00:00 GMT</pubDate></item>'
+            '<item><title>fab AI old</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fnews.ex.com%2fold</link><pubDate>Mon, 02 Nov 2026 01:00:00 GMT</pubDate></item>'
+            '<item><title>Galaxy fab</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fnews.ex.com%2fg</link><pubDate>Wed, 25 Nov 2026 01:00:00 GMT</pubDate></item>'
+            '</channel></rss>')
+    q["news_search"].update(endpoint=f"{base}/search.xml?q={{q}}&m={{mkt}}", exclude_domains=["msn.com"])
+    q["news_search"]["queries"] = []
+    q["news_search"]["competitors"] = [{"names": {"en": ["SK hynix"]}}]
+    q["news_search"]["competitor_terms"] = {"en": ["fab AI"]}
+    (tmp / "www" / "search.xml").write_text(feed, encoding="utf-8")
+    st = make_settings(tmp, base)
+    start, end = weekly_window("2026-W49", 1)
+    cands, logs = search_news(q, Fetcher(st.c), start, end, 1, {"include": ["fab"], "exclude": ["Galaxy"]}, log=lambda *a: None)
+    assert [c["url"] for c in cands] == ["https://news.ex.com/a1"]
+    assert cands[0]["discovery"] == {"route": "registry", "agent": "script", "source_id": "news_search", "query": "SK hynix fab AI"}
+    assert logs[0]["kept"] == 1 and logs[0]["status"] == 200

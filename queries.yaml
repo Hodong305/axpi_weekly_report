@@ -1,6 +1,6 @@
 # LLM 후보 탐색용 분야 정의와 검색어 묶음 (설계서 v4.7 3장, 4.5).
 # 모든 LLM(Claude·GPT·Gemini)이 같은 정의·같은 검색어를 받는다. 바꾸면 registry_version처럼 날짜를 남긴다.
-queries_version: "2026-11-27.1"
+queries_version: "2026-12-03.1"
 
 # 경쟁 칩메이커 확인 목록(설계서 v4.7 1장, 4.5). 모든 프롬프트의 [최우선 목표]에 이름이 들어가고,
 # T1 프롬프트에는 회사별 공식 채널·검색어가 들어간다. 모델은 목록의 모든 회사를 하나씩 확인한다.
@@ -234,3 +234,64 @@ topics:
       - "NVIDIA Omniverse / Isaac manufacturing release"
       - "Google DeepMind robotics release"
     resurvey_queries: []
+
+# 뉴스 검색 순회(D3, 설계서 4.2, 2026-12-03). LLM 탐색과 별도로 수집기가 매주 같은 검색어로 뉴스 검색 RSS(Bing 뉴스)를 돌린다.
+# 검색 엔진에 넣는 짧은 검색어다(슬래시·괄호 없이). 결과 원문은 수집기가 열어 기간·본문을 판정하고, 분야 판정은 사내 1단계가 한다.
+# competitors × competitor_terms: 회사 이름(언어별 표기)마다 그 언어의 키워드를 붙인 검색어를 만든다.
+news_search:
+  enabled: true
+  max_per_query: 15
+  # 결과에서 건너뛸 도메인: 다른 매체 기사를 다시 싣는 포털(MSN 등), 투자 정보, 개인 블로그 플랫폼. 원문 매체 기사가 따로 잡힌다.
+  exclude_domains: [msn.com, note.com, biggo.com, cryptobriefing.com, seekingalpha.com, fool.com, finance.yahoo.com, yahoo.com,
+                    investing.com, marketbeat.com, zacks.com, benzinga.com, stocktitan.net, tipranks.com, medium.com, youtube.com]
+  competitor_terms:
+    ko: ["팹 AI", "반도체 공장 로봇", "수율 AI", "스마트팩토리"]
+    en: ["fab AI", "manufacturing AI yield", "fab automation robot"]
+    zh: ["智能制造 AI", "晶圆厂 机器人"]
+    ja: ["工場 AI", "半導体 製造 自動化"]
+  competitors:
+    - names: {ko: [삼성전자], en: [Samsung semiconductor]}
+    - names: {ko: [SK하이닉스], en: [SK hynix]}
+    - names: {ko: [마이크론], en: [Micron]}
+    - names: {ko: [TSMC], en: [TSMC], zh: [台积电]}
+    - names: {en: [Intel Foundry]}
+    - names: {en: [GlobalFoundries]}
+    - names: {en: [UMC], zh: [联电]}
+    - names: {en: [SMIC], zh: [中芯国际]}
+    - names: {en: [Kioxia], ja: [キオクシア]}
+    - names: {en: [SanDisk]}
+    - names: {en: [CXMT], zh: [长鑫存储]}
+    - names: {en: [YMTC], zh: [长江存储]}
+    - names: {en: [Nanya Technology]}
+    - names: {en: [Winbond]}
+    - names: {en: [PSMC Powerchip]}
+    - names: {en: [Rapidus], ja: [ラピダス]}
+  queries:
+    # ② 설비사
+    - {q: "Applied Materials AI fab", lang: en, topics: [T2_EQUIPMENT]}
+    - {q: "Lam Research AI equipment", lang: en, topics: [T2_EQUIPMENT]}
+    - {q: "ASML AI machine learning", lang: en, topics: [T2_EQUIPMENT]}
+    - {q: "Tokyo Electron AI", lang: en, topics: [T2_EQUIPMENT]}
+    - {q: "KLA AI inspection", lang: en, topics: [T2_EQUIPMENT]}
+    - {q: "semiconductor equipment predictive maintenance AI", lang: en, topics: [T2_EQUIPMENT]}
+    - {q: "반도체 장비 AI 예지보전", lang: ko, topics: [T2_EQUIPMENT]}
+    # ③ 제조 솔루션
+    - {q: "semiconductor yield analytics AI", lang: en, topics: [T3_SOLUTION]}
+    - {q: "virtual metrology semiconductor", lang: en, topics: [T3_SOLUTION]}
+    - {q: "PDF Solutions AI", lang: en, topics: [T3_SOLUTION]}
+    - {q: "Siemens semiconductor manufacturing AI", lang: en, topics: [T3_SOLUTION]}
+    - {q: "반도체 제조 AI 솔루션 수율", lang: ko, topics: [T3_SOLUTION]}
+    - {q: "가우스랩스", lang: ko, topics: [T3_SOLUTION]}
+    # ④ 팹 Physical AI
+    - {q: "cleanroom robot semiconductor", lang: en, topics: [T4_PHYSICAL_AI]}
+    - {q: "humanoid robot semiconductor factory", lang: en, topics: [T4_PHYSICAL_AI]}
+    - {q: "반도체 공장 휴머노이드", lang: ko, topics: [T4_PHYSICAL_AI]}
+    - {q: "반도체 팹 로봇 자동화", lang: ko, topics: [T4_PHYSICAL_AI]}
+    - {q: "半导体 工厂 人形机器人", lang: zh, topics: [T4_PHYSICAL_AI]}
+    # 업계 매체(피드가 기간을 덮지 못하는 곳은 사이트 검색으로 보완)
+    - {q: "site:thelec.kr 반도체 AI", lang: ko, topics: []}
+    - {q: "site:thelec.kr 팹 자동화", lang: ko, topics: []}
+    - {q: "site:etnews.com 반도체 제조 AI", lang: ko, topics: []}
+    - {q: "site:semiengineering.com AI manufacturing", lang: en, topics: []}
+    - {q: "site:digitimes.com fab AI", lang: en, topics: []}
+    - {q: "제조 AX 반도체", lang: ko, topics: []}

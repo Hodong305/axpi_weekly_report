@@ -42,6 +42,7 @@
    → `work/YYYY-Www/prompts/` 에 `T1.txt T2.txt T3.txt T4.txt B.txt` 생성
 3. 후보 탐색(LLM, 웹 검색 켜기): 프롬프트 파일 내용을 **수정 없이** 그대로 입력하고, 답을 그대로 저장한다.
    - 저장 위치: `work/YYYY-Www/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`
+   - **세 모델(claude·gpt·gemini)을 모두 돌리는 것이 기본이다.** 수집을 실행하는 에이전트가 Claude Code면, 사용자가 GPT·Gemini 답을 주는 것과 별개로 에이전트가 직접 프롬프트 5개(T1~T4·B)를 그대로 읽고 웹 검색으로 후보를 찾아 `claude-{T1..T4,B}.json`에 저장한다(열어 본 URL만, 2번 규칙). 후보 파일이 없는 모델이 있으면 리포트 맨 위에 경고가 나온다.
    - 여러 모델을 돌릴수록 후보가 늘어난다. 같은 URL은 자동으로 하나로 합쳐진다.
    - 웹 검색이 꺼진 채로 답하면 후보가 0건으로 온다. Gemini는 웹 검색이 되는 모드로 돌린다(Deep Research 권장, 2026-12 시험 중).
    - 사람이 직접 찾은 URL은 `work/YYYY-Www/manual/urls.txt`에 한 줄씩 적는다.
@@ -51,6 +52,8 @@
      종료 코드 2(답이 잘림)면 사용자에게 "잘렸으니 이어서 계속 출력해줘"로 받은 답을 추가로 요청하고, 받은 순서대로 파일을 덧붙여 다시 실행한다.
    - (선택) 휴대폰 앱에 붙여 넣기 쉽게: `python tools/prompt_page.py --issue-week YYYY-Www`로 `ALL.txt`를 복사·내려받기 페이지(HTML)로 만든다.
 4. 수집 실행: `python -m collector run --issue-week YYYY-Www`
+   - `run`은 LLM 후보 외에 레지스트리 피드(다음 쪽 넘기기·제목 키워드 필터)와 뉴스 검색 순회(`queries.yaml`의 `news_search`, Bing 뉴스 RSS)를 함께 돈다. 리포트의 '뉴스 검색 순회' 표에서 검색어별 결과를 본다.
+   - 브라우저 재시도는 기본 설치(`requirements.txt`의 playwright)다. 클라우드 세션처럼 playwright 기본 브라우저가 없는 PC는 `MTCAX_BROWSER=/opt/pw-browsers/chromium`처럼 이미 있는 Chromium 경로를 환경변수로 준다.
 5. 리포트 확인: `out/YYYY-Www/mtc-ax-YYYYWww-report-r{n}.md`
 6. **[검토 요청] 재조사** — 리포트에 "재조사 필요"가 있으면 사용자에게 묻는다.
    ```

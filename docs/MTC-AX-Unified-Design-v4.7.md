@@ -20,6 +20,7 @@
 | **주 목적** | 네 분야 동향 전달 | **경쟁 칩메이커의 AX·AI 동향 센싱이 가장 주된 콘텐츠**(1장). 탐색 프롬프트 전체에 최우선 목표로 넣고 회사별 확인 목록·확인 결과(`coverage`)를 받는다(4.5). 핵심 편성에서 경쟁사 사건을 우선한다(9.5) |
 | **가상 데이터 차단** | 없음 | 견본·가상 인물·가려 쓴 회사 이름·자리 표시 글자를 S7에서 재생성, **발송 확인에서 발송 불가**, S8에서 마지막 차단(1장 원칙 6, 9.2 ③, 9.7) |
 | 편성 | 핵심 2~3, 단신 최대 6 | **MTC 연관성 45점 중심 채점(9.4). 핵심은 최소 4건 + 그 뒤 10점 이상 떨어지는 지점에서 자름(최대 6), 단신 최대 6, 더 볼 거리 최대 8**(9.5) |
+| **수집 경로 확장(2026-12-03)** | — | 뉴스 검색 순회 D3(`news_search`, Bing 뉴스 RSS), 피드 다음 쪽 넘기기(`page_url`), 제목 키워드 필터(`keyword_filter`·`registry_keywords`), 세 모델(Claude 포함) 탐색 기본화와 누락 경고, 브라우저 재시도 기본 설치(4.3) |
 | **설비사 표기·당사 행·출처 발행처·용어 사전 품질·편성 점검표(2026-12-03, `config_version` 17)** | — | 반도체 장비 회사 분야의 표시 이름을 '설비사'로 바꾼다(코드 `T2_EQUIPMENT`는 그대로, 예전 원고의 '장비사' 꼬리표도 읽는다). 사건 주체가 설비사이고 주 분야가 다른 분야면 설비사 카드를 함께 붙인다(9.8, `equipment_makers`). 제목이 재생성 뒤에도 회사 이름으로 시작하지 않으면 `기업 이름, …`으로 고친다(9.6). 레이더는 당사(삼성전자)를 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영(`own_company`·`own_row_shade`), 공동 주체는 회사마다 한 행, 소식이 있는 주에는 '제조 AI 소식 없음' 줄을 싣지 않는다(9.8). 도메인뿐인 발행처는 이름으로 바꿔 출처 줄이 비지 않게 하고(W49 arXiv), 가장 놀라운 숫자와 타일은 수식어를 떼고 비교한다(9.8). 용어 사전에서 회사·제품·행사 이름과 동어 반복 풀이를 뺀다(9.8). 편성 때 `review/{issue_week}-ranking.md` 편성 점검표를 쓴다(9.5) |
 | **제목 회사 이름 맨 앞·보조 분야 카드(2026-12-03, `config_version` 16)** | — | 기사 제목은 주체 회사·기관 이름으로 시작한다(9.6, S7 검사·재생성, `title_company_first`). 기사가 다른 분야의 회사·제품을 한 축으로 다루면 그 분야 카드를 주 분야 카드 옆에 함께 싣는다(9.8, 모델의 `sub_topics`, 최대 2개 추가) |
 | **경쟁사 레이더 AI 초안(2026-12-03 확정, `config_version` 15)** | — | 사내·사외 공통으로 모델이 칩메이커 기사의 영역·단계·회사 표기를 판정 기준대로 정해 `radar.yaml`을 미리 채우고, 편집자는 특이사항만 고친다. 레이더 행은 그 주 소식 있는 경쟁사만, 열은 7개 고정(9.8) |
@@ -180,8 +181,8 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 | 파일 | 내용 |
 |---|---|
 | `config.yaml` | 설정값(10장) |
-| `sources.yaml` | 발행처 레지스트리. 항목: `id`, `publisher`, `domains`, `url_prefixes`(같은 도메인을 나눠 쓸 때), `topics`, `track`, `language`, `source_type`, `source_tier`, `method`(rss / sitemap / list_html / llm_only), `feed_url`·`list_url`·`list_selector`, `home_url`, `include_url_patterns`·`exclude_url_patterns`, `verified` |
-| `queries.yaml` | 분야 정의와 검색어 묶음(정규 `queries`, 재조사 `resurvey_queries`) |
+| `sources.yaml` | 발행처 레지스트리. 항목: `id`, `publisher`, `domains`, `url_prefixes`(같은 도메인을 나눠 쓸 때), `topics`, `track`, `language`, `source_type`, `source_tier`, `method`(rss / sitemap / list_html / llm_only), `feed_url`·`list_url`·`list_selector`, `home_url`, `include_url_patterns`·`exclude_url_patterns`, `verified`, `page_url`·`max_pages`(피드·목록 다음 쪽), `keyword_filter`(제목 키워드 필터) |
+| `queries.yaml` | 분야 정의와 검색어 묶음(정규 `queries`, 재조사 `resurvey_queries`), 뉴스 검색 순회 검색어(`news_search`, D3) |
 | `prompts/discovery.md` | 모든 LLM 공통 후보 탐색 프롬프트(4.5) |
 | `work/{issue_week}/candidates/` | LLM 후보 파일 |
 | `work/{issue_week}/manual/` | 수동 보완: `urls.txt`(직접 찾은 URL), `{doc_id}.html`·`.pdf`(저장한 원문), `overrides.yaml`(확인 값) |
@@ -191,6 +192,8 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 
 ### 4.3 단계
 
+**수집 경로 확장(2026-12-03).** W49 진단: 수집 49건 중 피드 순회 31건은 거의 모두 무관한 글이었고, 업계 매체 피드는 기간을 덮지 못해 0건, LLM 탐색은 모델별로 30·3·0건으로 흔들렸다. 그래서 피드 다음 쪽 넘기기·제목 키워드 필터(D1), 세 모델 탐색 기본화(D2), 같은 검색어를 매주 같은 방식으로 돌리는 뉴스 검색 순회(D3), 브라우저 재시도 기본 설치(R)를 더했다. 뉴스 검색 RSS의 이용 조건(개인·비상업 용도 표기)은 회사 기준으로 사용자가 확인하고, 문제가 되면 `news_search.enabled: false`로 끈다.
+
 **수집 환경 요건(2026-12-03 확정): 수집 PC의 인터넷 접속에 제한이 없어야 한다.** 후보 URL은 LLM이 매주 다른 사이트에서 가져오고(수십 개 도메인), 레지스트리 순회 대상도 40곳이 넘어 접속 허용 목록으로는 매주 부족하다.
 - 클라우드 세션(Claude Code 웹 등)에서 수집할 때는 세션의 환경에서 네트워크 접근을 **제한 없음**으로 설정한다. 이 설정은 환경(예: `axpi-weekly-report`)에 저장되므로 한 번만 하면 이후 세션에도 적용된다. 허용 호스트 목록은 환경당 20개까지라 수집에 맞지 않는다.
 - 제한이 남아 있으면 조회가 프록시 403(`agent proxy: no rule or network setting allows this host`)으로 실패한다. 이는 사이트가 아니라 환경 문제이므로, 수집 리포트가 이를 '자료 부족'과 구분해 **맨 위에 '네트워크 제한으로 막힌 사이트'(호스트 목록과 조치)로 알린다**(`report.blocked_hosts`). 이 경우 재조사로 해결되지 않으니 네트워크 설정을 바꾼 뒤 `run`을 다시 실행한다. 이미 complete인 레코드는 다시 조회하지 않고 partial만 다시 시도한다(7.1).
@@ -198,10 +201,11 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 
 | 단계 | 담당 | 명령 | 내용 |
 |---|---|---|---|
-| D1 레지스트리 순회 | 수집기 | `run`에 포함 | 순회 방식 발행처의 피드·사이트맵·목록에서 후보 URL을 모은다. 피드 날짜가 기간보다 `feed_date_margin_days` 이상 벗어난 항목만 건너뛴다(날짜가 없으면 후보로 둔다) |
-| D2 LLM 후보 탐색 | LLM(Claude·GPT·Gemini, 웹 검색) | `prompt` → 수동 실행 → 파일 저장 | 분야 4개 + B 경로 1개 프롬프트. 모델 여러 개를 돌려도 된다 |
+| D1 레지스트리 순회 | 수집기 | `run`에 포함 | 순회 방식 발행처의 피드·사이트맵·목록에서 후보 URL을 모은다. 피드 날짜가 기간보다 `feed_date_margin_days` 이상 벗어난 항목만 건너뛴다(날짜가 없으면 후보로 둔다). `page_url`이 있으면 다음 쪽을 `max_pages`까지 넘기고, 날짜가 있는 쪽이 모두 기간보다 앞서면 멈춘다(피드 한 쪽이 하루치라 수요일 수집 때 기간을 덮지 못하던 SemiEngineering·EE Times, 2026-12-03). `keyword_filter: true`인 발행처(회사 뉴스룸·종합 매체 피드)는 제목이 `collection.registry_keywords`의 포함어를 하나 이상 담고 제외어가 없을 때만 후보로 둔다(W49: 피드 후보 31건 중 갤럭시·게임·인사·가전 글이 대부분). 분야 적합성 판정은 여전히 사내 1단계가 한다 |
+| D2 LLM 후보 탐색 | LLM(Claude·GPT·Gemini, 웹 검색) | `prompt` → 실행 → 파일 저장 | 분야 4개 + B 경로 1개 프롬프트. **세 모델을 모두 돌리는 것이 기본이다(2026-12-03).** Claude는 수집을 실행하는 에이전트(Claude Code)가 같은 프롬프트로 직접 웹 검색해 `claude-*.json`을 쓰고, GPT·Gemini는 사용자가 앱에서 돌린 답을 저장한다. 후보 파일이 없는 모델이 있으면 리포트 맨 위에 경고한다 |
+| D3 뉴스 검색 순회 | 수집기 | `run`에 포함 | `queries.yaml`의 `news_search` 검색어(경쟁사 이름 × 언어별 제조 키워드, 분야별 고정 검색어, 업계 매체 사이트 검색)로 뉴스 검색 RSS(Bing 뉴스)를 매주 같은 방식으로 돌린다. 결과 링크에서 원문 주소를 꺼내고, 피드 날짜·제외 도메인(`exclude_domains`: 재게시 포털·투자 정보·개인 블로그)·제목 키워드(`collection.registry_keywords`)로 거른 뒤 후보로 넣는다. 수집 계약은 그대로다(`discovery.route: registry`, `source_id: news_search`, `query`에 검색어). 리포트에 '뉴스 검색 순회' 표(검색어별 결과·채택, 이 경로만 찾은 complete) |
 | F 수집·추출(pass1) | 수집기 | `run` | 후보 합집합 → doc_id로 묶기 → HTTP 조회 → 추출 → 판정(4.4) |
-| R 자동 보완(pass2) | 수집기 | `run`에 포함 | partial만 대상: `manual/`에 저장 파일이 있으면 그것으로 추출, `FETCH_FAILED`는 재조회, `ACCESS_BLOCKED`·`BODY_*`·`TABLE_MISSING`은 헤드리스 브라우저 렌더링(playwright 설치 시) |
+| R 자동 보완(pass2) | 수집기 | `run`에 포함 | partial만 대상: `manual/`에 저장 파일이 있으면 그것으로 추출, `FETCH_FAILED`는 재조회, `ACCESS_BLOCKED`·`BODY_*`·`TABLE_MISSING`은 헤드리스 브라우저 렌더링(playwright는 2026-12-03부터 기본 설치. 기본 브라우저가 없으면 `collection.browser_executable`·환경변수 `MTCAX_BROWSER`의 Chromium) |
 | V 병합·검증 | 수집기 | `run`에 포함 | 별칭 통합, 같은 주 이전 revision과 병합(7.1), 코드 검사(7.3), 리포트 |
 | S 재조사 | 사람 선택 → LLM → 수집기 | `prompt --resurvey` → `run` | complete < `intake_min`일 때(8장) |
 | P 패키징·발송 | 수집기 | `package --send` | intake 검증 후 발송 파일 생성, 사내 메일 발송(4.7) |
@@ -1259,6 +1263,9 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `collection.per_host_delay_sec` | 1.0 | 4.3 |
 | `collection.browser_fallback` | true (playwright 설치 시) | 4.3 pass2 |
 | `collection.feed_date_margin_days` / `max_items_per_source` | 1 / 200 | 4.3 D1 |
+| `collection.registry_keywords` | 포함어(반도체·팹·제조·로봇·fab·yield…)·제외어(갤럭시·게임·인사·기부…) | 4.3 D1·D3 제목 필터 |
+| `collection.browser_executable` | 빈칸(환경변수 `MTCAX_BROWSER`) | 4.3 R |
+| `queries.yaml` `news_search` | `enabled: true`, `max_per_query: 15`, 경쟁사 16곳 × 언어별 키워드 + 고정 검색어, `exclude_domains` | 4.3 D3 |
 | `collection.media_source_types` / `media_max_per_doc` / `media_min_px` / `media_max_px` | [company_official, standards_body, research_lab] / 5 / 300 / 1200 | 4.4 |
 | `internal.image_caption_chars` / `image_max_kb` | 40 / 300 | 9.8 |
 | `extraction.min_body_chars` | 200 | 4.4 |

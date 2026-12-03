@@ -1,4 +1,5 @@
 """HTTP 조회와 (설치된 경우) 헤드리스 브라우저 렌더링."""
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -52,6 +53,8 @@ class Fetcher:
         self.backoff = c["retry_backoff_sec"]
         self.delay = c["per_host_delay_sec"]
         self.max_bytes = c["max_bytes"]
+        # 브라우저 실행 파일(선택, 2026-12-03): playwright 기본 브라우저가 설치되지 않은 PC에서 이미 있는 Chromium을 쓴다
+        self.browser_exe = c.get("browser_executable") or os.environ.get("MTCAX_BROWSER") or ""
         self.session = requests.Session()
         self.session.headers.update({
             "User-Agent": c["user_agent"],
@@ -111,7 +114,12 @@ class Fetcher:
         from playwright.sync_api import sync_playwright
         if self._browser is None:
             self._pw = sync_playwright().start()
-            self._browser = self._pw.chromium.launch()
+            try:
+                self._browser = self._pw.chromium.launch()
+            except Exception:
+                if not self.browser_exe:
+                    raise
+                self._browser = self._pw.chromium.launch(executable_path=self.browser_exe)
         at = now_kst()
         page = self._browser.new_page()
         try:

@@ -64,6 +64,7 @@ python -m collector prompt --issue-week 2026-W49             # work/2026-W49/pro
 ```
 
 1. 프롬프트 파일을 **수정 없이** Claude·GPT·Gemini(웹 검색 켜기, Gemini는 Deep Research 권장)에 넣고, 답을 그대로 `work/2026-W49/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`에 저장합니다. 모델 앱에 한 번만 넣으려면 `python tools/combine_prompts.py combine --issue-week 2026-W49`로 만든 `ALL.txt`를 쓰고, 답은 `split`으로 나눕니다.
+   세 모델 모두 돌리는 것이 기본이며, Claude Code로 수집하면 에이전트가 직접 웹 검색해 `claude-*.json`을 씁니다. 빠진 모델이 있으면 리포트 맨 위에 경고가 나옵니다.
 2. 사람이 찾은 URL은 `work/2026-W49/manual/urls.txt`에 한 줄씩 적습니다.
 3. 수집과 발송:
 
@@ -72,6 +73,7 @@ python -m collector run --issue-week 2026-W49                # 원문 수집·�
 python -m collector package --issue-week 2026-W49 --send     # 압축 intake·리포트·manifest(·이미지 묶음)를 사내 메일로
 ```
 
+- `run`은 LLM 후보 말고도 발행처 피드(다음 쪽 넘기기·제목 키워드 필터)와 **뉴스 검색 순회**(`queries.yaml`의 `news_search`: 경쟁사 × 제조 키워드, 분야별·업계 매체 검색어를 Bing 뉴스 RSS로)를 매주 같은 방식으로 돕니다. 이용 조건은 회사 기준으로 확인하고, 문제가 되면 `news_search.enabled: false`로 끕니다.
 - 리포트(`out/2026-W49/mtc-ax-2026W49-report-r{n}.md`)에 "재조사 필요"가 있으면 `prompt --resurvey`로 다시 찾고 `run`을 다시 합니다.
 - 첫 발송 전에는 `python -m collector send --issue-week 2026-W49 --dry-run`으로 확인합니다.
 - 지난주를 건너뛰었을 때만 모든 명령에 `--weeks 2`를 붙입니다.

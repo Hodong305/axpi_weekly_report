@@ -15,6 +15,7 @@ from .extract import plausible_date
 from .fetch import Fetched, Fetcher, now_kst
 from .ref import KST, weekly_window
 from .registry import crawl_source
+from .search import search_news
 from . import media as media_mod
 from .report import write_report
 from .settings import TOPIC_CODES, file_name
@@ -146,11 +147,16 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         if not skip_registry:
             for src in settings.sources:
                 items, slog = crawl_source(src, fetcher, start, end, cfg["collection"]["feed_date_margin_days"],
-                                           cfg["collection"]["max_items_per_source"])
+                                           cfg["collection"]["max_items_per_source"], cfg["collection"].get("registry_keywords"))
                 stats["registry"].append(slog)
                 cands += items
                 if slog["status"] != "skip":
                     log(f"  D1 {src['id']}: {slog['kept']}/{slog['items']} {slog['note']}")
+            # D3 뉴스 검색(4.2, 2026-12-03): queries.yaml news_search 검색어를 매주 같은 방식으로
+            items, slogs = search_news(settings.queries, fetcher, start, end, cfg["collection"]["feed_date_margin_days"],
+                                       cfg["collection"].get("registry_keywords"), log)
+            stats["search"] = slogs
+            cands += items
         # D2 LLM 후보, 수동 URL
         llm, stats["llm_files"] = load_candidate_files(work / "candidates")
         sup = load_supplement_links(work / "manual" / SUPPLEMENT_FILE)       # 보강 수집(9.12): 보강 대상 자료의 본문 속 링크
