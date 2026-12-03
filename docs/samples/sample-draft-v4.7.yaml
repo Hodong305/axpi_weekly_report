@@ -28,7 +28,7 @@ articles:
     area: defect
     stage: deployed
     company: 삼성전자
-    title: 수 시간 걸리던 결함 원인 찾기, 삼성 AI 에이전트는 ‘수 분’
+    title: 삼성 AI 에이전트, 수 시간 걸리던 결함 원인 찾기를 ‘수 분’으로
     title_alternatives: []
     tags: [칩메이커, 현장 실증·적용, 운영사 발표]
     deck: 삼성전자가 결함 원인 분석 AI 에이전트(Defect Agent)에 원인 추정을 맡겨 수 시간 걸리던 분석을 수 분으로 줄였다. 하루에 볼 수 있는 결함 수가 크게 늘 수 있다.
@@ -57,7 +57,7 @@ articles:
     area: maintenance
     stage: scaled
     company: GlobalFoundries
-    title: 로봇개가 클린룸 아래 설비층 ‘서브팹’ 9만 건 점검…GF, 팹 4곳으로 확대
+    title: GF, 로봇개로 클린룸 아래 설비층 ‘서브팹’ 9만 건 점검…팹 4곳으로 확대
     title_alternatives: []
     tags: [Physical AI, 현장 실증·적용, 운영사 발표]
     deck: GlobalFoundries가 4족 보행 로봇 Spot의 서브팹 순회 점검을 팹 4곳으로 넓힌다. 누적 9만 건 넘게 점검해 사람이 돌던 반복 순찰을 로봇이 상시로 맡는 단계에 들어섰다.

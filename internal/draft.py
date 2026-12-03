@@ -18,7 +18,10 @@ WHY_FIGURE_SCHEMA = {       # 수치 + 왜 중요한지(why는 v4.7 추가, 선�
     "type": "object", "additionalProperties": False, "required": ["value", "label"],
     "properties": {**FIGURE_SCHEMA["properties"], "why": {"type": "string"}}}
 
-SEARCH_TERMS_SCHEMA = {"type": "array", "items": {"type": "string"}}     # v4.7 검색어(선택). 개수 한도는 search_terms_max, 근거 블록 일치는 S7 검사(checks.search_term_check)
+SEARCH_TERMS_SCHEMA = {"type": "array", "items": {"type": "string"}}
+TOPIC_CODES = ["T1_CHIPMAKER", "T2_EQUIPMENT", "T3_SOLUTION", "T4_PHYSICAL_AI"]
+SUB_TOPICS_MAX = 2
+SUB_TOPICS_SCHEMA = {"type": "array", "maxItems": SUB_TOPICS_MAX, "items": {"enum": TOPIC_CODES}}     # 보조 분야 카드(9.8, 2026-12-03)     # v4.7 검색어(선택). 개수 한도는 search_terms_max, 근거 블록 일치는 S7 검사(checks.search_term_check)
 
 ARTICLE_SCHEMA = {          # 단신(선택 항목 figure: 오른쪽 수치 배지 하나)
     "type": "object", "additionalProperties": False,
@@ -26,7 +29,7 @@ ARTICLE_SCHEMA = {          # 단신(선택 항목 figure: 오른쪽 수치 배�
     "properties": {"event_id": {"type": "string"}, "title": {"type": "string", "minLength": 1},
                    "title_alternatives": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"}},
                    "body": {"type": "string", "minLength": 1}, "figure": {"anyOf": [{"type": "null"}, WHY_FIGURE_SCHEMA]},
-                   "search_terms": SEARCH_TERMS_SCHEMA,
+                   "search_terms": SEARCH_TERMS_SCHEMA, "sub_topics": SUB_TOPICS_SCHEMA,
                    "evidence_ids": {"type": "array", "items": {"type": "string"}}}}
 
 IMAGE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["media_ref", "caption"],
@@ -173,6 +176,12 @@ def _article_user(judge, ev, slot, records, cfg, feedback):
     return "\n".join(parts)
 
 
+def clean_sub_topics(subs, primary):
+    """보조 분야(9.8): 주 분야와 중복·알 수 없는 코드를 빼고 고정 순서(칩메이커 → 장비사 → 제조 솔루션 → Physical AI)로 최대 SUB_TOPICS_MAX개."""
+    got = set(subs or []) - {primary}
+    return [t for t in TOPIC_CODES if t in got][:SUB_TOPICS_MAX]
+
+
 def gen_article(judge, ev, slot, records, cfg, feedback=None):
     """기사 하나를 쓴다. 반환: (article dict, 자동 작성 실패 여부)."""
     docs = set(ev["doc_ids"])
@@ -184,6 +193,8 @@ def gen_article(judge, ev, slot, records, cfg, feedback=None):
         errs += evidence_errors(obj["evidence_ids"], records, docs)
         if not obj["evidence_ids"]:
             errs.append("근거 ID가 없음")
+        if ev.get("primary_topic") in (obj.get("sub_topics") or []):
+            errs.append(f"sub_topics에 주 분야({ev['primary_topic']})가 들어 있음. 주 분야 외의 분야만 적어라")
         if slot == "core":
             errs += key_figure_errors(obj["key_figures"], obj["evidence_ids"], records)
             img = obj.get("image")
@@ -220,6 +231,9 @@ def gen_article(judge, ev, slot, records, cfg, feedback=None):
     elif r.get("figure"):
         art["figure"] = {"value": r["figure"]["value"].strip(), "label": r["figure"]["label"].strip(),
                          **({"why": r["figure"]["why"].strip()} if (r["figure"].get("why") or "").strip() else {})}
+    subs = clean_sub_topics(r.get("sub_topics"), ev.get("primary_topic"))
+    if subs:
+        art["sub_topics"] = subs
     terms = clean_search_terms(r.get("search_terms"), cfg.get("search_terms_max", SEARCH_TERMS_MAX))
     if terms:
         art["search_terms"] = terms

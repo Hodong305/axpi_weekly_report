@@ -404,3 +404,36 @@ def test_newsletter_html_file_name_follows_setting():
     assert CFG["newsletter_file_name"] == "MTC AX／PI팀 뉴스_{week}"
     assert render.html_file_name("2026-W48", CFG["newsletter_file_name"]) == "MTC AX／PI팀 뉴스_W48.html"
     assert render.html_file_name("2026-W49", "MTC AX/PI팀 뉴스_{week}") == "MTC AX／PI팀 뉴스_W49.html"   # '/'는 전각으로
+
+
+def test_s6_sub_topic_cards_beside_primary():
+    """보조 분야 카드(9.8, 2026-12-03): sub_topics가 있으면 주 분야 카드 옆에 함께, 고정 순서·중복 제거."""
+    d = sample()
+    a = d["articles"][0]
+    a["sub_topics"] = ["T4_PHYSICAL_AI", "T2_EQUIPMENT"]
+    h = build("S6", d)["html_preview"]
+    render.verify_static(h)
+    chip = 'background:#111111;color:#ffd60a;font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">'
+    n = len([x for x in d["articles"] if x["slot"] in ("core", "brief")])
+    assert h.count(chip) == n + 2
+    seg = h.split('id="art-01"', 1)[1].split("</table>", 1)[0]
+    main = render.B3_NAME[render.LABEL_CODE[a["tags"][0]]]
+    assert seg.index(chip + main) < seg.index(chip + "장비사") < seg.index(chip + "Physical AI")
+
+
+def test_clean_sub_topics_drops_primary_unknown_and_orders():
+    assert draftmod.clean_sub_topics(["T4_PHYSICAL_AI", "T1_CHIPMAKER", "T2_EQUIPMENT", "X"], "T1_CHIPMAKER") == ["T2_EQUIPMENT", "T4_PHYSICAL_AI"]
+    assert draftmod.clean_sub_topics(None, "T1_CHIPMAKER") == []
+    assert "sub_topics" in draftmod.ARTICLE_SCHEMA["properties"] and "sub_topics" in draftmod.CORE_ARTICLE_SCHEMA["properties"]
+
+
+def test_title_company_first_check():
+    """회사 이름 맨 앞(9.6, 2026-12-03): 첫 어절이 주체·경쟁사 이름(줄임·별칭 포함)이어야 한다."""
+    f = checks.title_company_issue
+    assert f("삼성 DS, 팹 ‘로보틱스팀’ 신설", {"subject": "삼성전자 DS부문"}) is None
+    assert f("SK하이닉스·삼성, 팹 로봇 안전표준", {"subject": "삼성전자·SK하이닉스"}) is None
+    assert f("‘SK hynix’, 결함 분석 AI", {"subject": "SK하이닉스"}) is None             # 별칭
+    assert f("TSMC, 반송 AI", {"subject": "대만 파운드리", "competitor": "TSMC"}) is None
+    assert f("AGIBOT 로봇, JCET 칩 테스트 라인서 시운전", {"subject": "AGIBOT·JCET"}) is None
+    msg = f("팹 로봇 약 100대→1만대 전망…삼성·SK하이닉스", {"subject": "삼성전자·SK하이닉스"})
+    assert msg and "'팹'" in msg

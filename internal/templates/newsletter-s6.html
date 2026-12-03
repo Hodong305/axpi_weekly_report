@@ -129,7 +129,7 @@
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="<!--IF not_first-->border-top:6px solid {{ink}};<!--END not_first-->"><tr>
     <td width="80" valign="top" style="font-size:50px;font-weight:900;letter-spacing:-3px;line-height:1;padding-top:10px;">{{num}}</td>
     <td valign="top" style="padding-top:12px;">
-      <span style="display:inline-block;background:{{ink}};color:{{accent}};font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">{{topic_name}}</span>
+      {{{cards_html}}}
       
       <!--IF followup--><span style="font-size:12px;color:#777777;">&nbsp;· ↻ {{followup}}</span><!--END followup-->
       <div style="font-size:23px;font-weight:900;line-height:1.32;letter-spacing:-0.7px;margin-top:8px;">{{title}}</div>
@@ -173,7 +173,7 @@
   <table id="art-{{num}}" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid {{ink}};"><tr>
     <td width="56" valign="top" style="font-size:28px;font-weight:900;letter-spacing:-1.5px;padding:12px 0;"><a name="art-{{num}}"></a>{{num}}</td>
     <td valign="top" style="padding:13px 0;">
-      <span style="display:inline-block;background:{{ink}};color:{{accent}};font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">{{topic_name}}</span>
+      {{{cards_html}}}
       <div style="font-size:16.5px;font-weight:900;line-height:1.4;letter-spacing:-0.3px;margin-top:7px;">{{title}}</div>
       <div style="font-size:14px;line-height:1.7;color:#444444;margin-top:4px;">{{{body_html}}}</div>
       <!--IF fig_value--><div style="font-size:13px;line-height:1.55;margin-top:6px;"><span style="background:{{accent}};font-weight:900;padding:1px 5px;">{{fig_value}}</span> <b>{{fig_label}}</b><!--IF fig_why--> — {{fig_why}}<!--END fig_why--></div><!--END fig_value-->

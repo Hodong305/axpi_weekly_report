@@ -352,13 +352,13 @@ def test_config_v3_keys():
     assert cfg["newsletter_name"] == "Global FAB 제조 AX Weekly News" and cfg["newsletter_theme"] == "S6" and "AX Insight 제공" in cfg["newsletter_tagline"]
     assert cfg["newsletter_publisher"] == "메모리 제조기술센터 MTC AX/PI팀 발행" and cfg["newsletter_schedule"] == "매주 화요일 07시 발행"
     assert cfg["newsletter_team"].endswith("AX/PI팀")
-    assert settings_mod.load().config["config_version"] == "15"
+    assert settings_mod.load().config["config_version"] == "16"
 
 
 def test_step_prompts_carry_v3_rules():
     from internal.prompts import load_steps
     st = load_steps()
-    for must in ("전후 대비", "금지", "끝판왕", "수 시간 걸리던 결함 원인 찾기, 삼성 AI 에이전트는 ‘수 분’", "key_figures", "figure"):
+    for must in ("전후 대비", "금지", "끝판왕", "삼성 AI 에이전트, 수 시간 걸리던 결함 원인 찾기를 ‘수 분’으로", "회사 이름 맨 앞", "sub_topics", "key_figures", "figure"):
         assert must in st["s6_article"], must
     for must in ("대구·대조", "결함은 에이전트가 쫓고, 서브팹은 로봇개가 돈다", "총론", "punch_candidates", "이번 주 가장 놀라운 숫자", "오해하기 쉬운 숫자"):
         assert must in st["s6_header"], must

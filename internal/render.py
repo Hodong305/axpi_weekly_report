@@ -136,6 +136,18 @@ def number_marker(theme, code):
             f'{B3_NUM[code]}</span>&nbsp;<span style="font-size:12px;font-weight:bold;color:{fg};">{B3_NAME[code]}</span>')
 
 
+def topic_cards(a, accent, ink):
+    """S6 분야 카드(9.8): 주 분야 카드 + 보조 분야 카드(sub_topics). 모두 같은 모양(검정 바탕·강조색 글자)."""
+    subs = sorted((TOPIC_CODE[t] for t in a.get("sub_topics") or [] if t in TOPIC_CODE), key=lambda c: c)   # 고정 순서 T1 → T4
+    codes = [LABEL_CODE.get((a.get("tags") or [""])[0], "B")] + subs
+    seen = []
+    for c in codes:
+        if c not in seen:
+            seen.append(c)
+    return "&nbsp;".join(f'<span style="display:inline-block;background:{ink};color:{accent};font-size:11.5px;font-weight:900;'
+                         f'letter-spacing:0.5px;padding:3px 8px;">{B3_NAME[c]}</span>' for c in seen)
+
+
 def topic_pill(theme, code):
     """v4.7 꼭지 표식: 꼭지 색 바탕의 작은 이름표(이모지·번호 없음)."""
     fg, bg = theme["topic"][code]
@@ -541,7 +553,7 @@ def _build(draft, ctx, imgs, mode):
         pt = {f"pt_{k}_html": to_html(segs[("articles", i, "point_" + k)], gmode) if pts.get(k) and ("articles", i, "point_" + k) in segs else ""
               for k, _ in POINT_LABELS}
         return {**pt, "has_fact": bool(pt["pt_what_html"] or pt["pt_how_much_html"]), "has_view": bool(pt["pt_why_html"] or pt["pt_scope_html"]),
-                "pill_html": topic_pill(th, code), "topic_name": B3_NAME[code], "deck": a.get("deck") or "",
+                "pill_html": topic_pill(th, code), "topic_name": B3_NAME[code], "cards_html": topic_cards(a, th.get("accent", "#ffd400"), th.get("ink", "#111111")), "deck": a.get("deck") or "",
                 "points": points, "has_points": bool(points), "show_body": show_body or a["slot"] != "core",
                 "fig1_value": figs[0]["value"] if figs else "", "fig1_label": figs[0]["label"] if figs else "",
                 "fig_rest": [{"value": k["value"], "label": k["label"]} for k in figs[1:]],

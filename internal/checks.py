@@ -181,6 +181,39 @@ CO_ALIASES = [["Samsung Electronics", "Samsung", "삼성전자", "삼성"], ["SK
               ["NVIDIA", "엔비디아"], ["Siemens", "지멘스"], ["Boston Dynamics", "보스턴 다이내믹스", "보스턴다이내믹스"]]
 
 
+_TITLE_HEAD = re.compile(r"^[\s‘’'\"“”\[(]*([^\s,·…‘’'\"“”\])]+)")
+
+
+def title_names(ev, cfg=None):
+    """제목 맨 앞에 올 수 있는 이름: 사건 주체(·, 쉼표로 나눈 각 이름과 그 첫 어절)·경쟁사 이름과 그 별칭."""
+    names = []
+    for part in re.split(r"[·,/]|\s및\s", ev.get("subject") or ""):
+        part = part.strip()
+        if part:
+            names += [part, part.split()[0]]
+    if ev.get("competitor"):
+        names.append(ev["competitor"])
+    low = {n.lower() for n in names}
+    for g in alias_groups(cfg):
+        if any(x.lower() in low for x in g):
+            names += g
+    return list(dict.fromkeys(n for n in names if n))
+
+
+def title_company_issue(title, ev, cfg=None):
+    """회사 이름 맨 앞(9.6, 2026-12-03): 제목의 첫 어절이 주체 회사·기관 이름(또는 그 줄임·별칭)으로 시작해야 한다. 어기면 메시지, 지키면 None."""
+    m = _TITLE_HEAD.match(title or "")
+    names = title_names(ev, cfg)
+    if not m or not names:
+        return None if not names else "제목이 비어 있음"
+    tok = m.group(1).lower()
+    for n in names:
+        n = n.lower().replace(" ", "")
+        if tok.startswith(n) or (len(tok) >= 2 and n.startswith(tok)):
+            return None
+    return f"제목이 회사·기관 이름으로 시작하지 않음(첫 어절 '{m.group(1)}'). '{names[0]}' 같은 주체 이름을 맨 앞에 두어라"
+
+
 def alias_groups(cfg=None):
     groups = [list(g) for g in CO_ALIASES]
     for c in (cfg or {}).get("competitors") or []:
@@ -400,6 +433,11 @@ def hard_violations(draft, events_by_id, records, cfg, issue_type):
         hit = verbatim_hit(text, all_src, run)
         if hit:
             v.append((("header",), "원문 연속 일치", f"머리부에 원문과 {run}자 이상 같은 구간: \"{hit[:40]}…\""))
+    if cfg.get("title_company_first", True):      # 회사 이름 맨 앞(9.6, 2026-12-03): 재생성 대상
+        for i, a in enumerate(draft["articles"]):
+            msg = title_company_issue(a["title"], events_by_id[a["event_id"]], cfg)
+            if msg:
+                v.append((("article", i), "제목 맨 앞 회사", msg))
     # 가상·견본 데이터(모델이 쓴 칸): 재생성 대상. 출처 줄은 코드가 원문 정보로 만들므로 여기서는 보지 않고 발송 확인·S8에서 막는다.
     for i, a in enumerate(draft["articles"]):
         for path, text in article_fields(a):
