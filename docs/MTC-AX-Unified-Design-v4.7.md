@@ -1263,12 +1263,12 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `collection.per_host_delay_sec` | 1.0 | 4.3 |
 | `collection.browser_fallback` | true (playwright 설치 시) | 4.3 pass2 |
 | `collection.feed_date_margin_days` / `max_items_per_source` | 1 / 200 | 4.3 D1 |
-| `collection.registry_keywords` | 포함어(반도체·팹·제조·로봇·fab·yield…)·제외어(갤럭시·게임·인사·기부…) | 4.3 D1·D3 제목 필터 |
+| `collection.registry_keywords` | 포함어(반도체·팹·제조·로봇·fab·yield…)·제외어(갤럭시·게임·인사·기부…, 2026-12-04 승진·주가·급등·shares rise… 추가. 부분 일치라 stock·ADR·주식처럼 다른 낱말 속에 들어가는 짧은 말은 쓰지 않는다) | 4.3 D1·D3 제목 필터 |
 | `collection.browser_executable` | 빈칸(환경변수 `MTCAX_BROWSER`) | 4.3 R |
 | `collection.fetch_workers` | 6 (서로 다른 호스트를 동시에 조회, 같은 호스트는 차례로·`per_host_delay_sec` 간격) | 4.3 pass1 |
 | `collection.host_fail_limit` | 2 (같은 사이트가 연속 2번 응답하지 않으면 이번 실행에서 포기, 브라우저 재시도도 같은 기준) | 4.3 pass1·R |
 | `collection.pass2_budget_sec` | 600 (2단계 재시도 전체 시간 상한, 넘기면 남은 건은 재시도하지 않음) | 4.3 R |
-| `queries.yaml` `news_search` | `enabled: true`, `max_per_query: 15`, 경쟁사 16곳 × 언어별 키워드 + 고정 검색어, `exclude_domains` | 4.3 D3 |
+| `queries.yaml` `news_search` | `enabled: true`, `max_per_query: 8`(2026-12-04, 15에서 낮춤), 경쟁사 16곳 × 언어별 키워드 + 고정 검색어, `exclude_domains` | 4.3 D3 |
 | `collection.media_source_types` / `media_max_per_doc` / `media_min_px` / `media_max_px` | [company_official, standards_body, research_lab] / 5 / 300 / 1200 | 4.4 |
 | `internal.image_caption_chars` / `image_max_kb` | 40 / 300 | 9.8 |
 | `extraction.min_body_chars` | 200 | 4.4 |

@@ -1,6 +1,6 @@
 # LLM 후보 탐색용 분야 정의와 검색어 묶음 (설계서 v4.7 3장, 4.5).
 # 모든 LLM(Claude·GPT·Gemini)이 같은 정의·같은 검색어를 받는다. 바꾸면 registry_version처럼 날짜를 남긴다.
-queries_version: "2026-12-03.1"
+queries_version: "2026-12-04.1"
 
 # 경쟁 칩메이커 확인 목록(설계서 v4.7 1장, 4.5). 모든 프롬프트의 [최우선 목표]에 이름이 들어가고,
 # T1 프롬프트에는 회사별 공식 채널·검색어가 들어간다. 모델은 목록의 모든 회사를 하나씩 확인한다.
@@ -240,7 +240,7 @@ topics:
 # competitors × competitor_terms: 회사 이름(언어별 표기)마다 그 언어의 키워드를 붙인 검색어를 만든다.
 news_search:
   enabled: true
-  max_per_query: 15
+  max_per_query: 8               # 2026-12-04: 15 → 8. 검색어마다 앞쪽(관련도 높은) 결과만 받는다
   # 결과에서 건너뛸 도메인: 다른 매체 기사를 다시 싣는 포털(MSN 등), 투자 정보, 개인 블로그 플랫폼. 원문 매체 기사가 따로 잡힌다.
   exclude_domains: [msn.com, note.com, biggo.com, cryptobriefing.com, seekingalpha.com, fool.com, finance.yahoo.com, yahoo.com,
                     investing.com, marketbeat.com, zacks.com, benzinga.com, stocktitan.net, tipranks.com, medium.com, youtube.com]

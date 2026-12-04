@@ -352,7 +352,7 @@ def test_config_v3_keys():
     assert cfg["newsletter_name"] == "Global FAB 제조 AX Weekly News" and cfg["newsletter_theme"] == "S6" and "AX Insight 제공" in cfg["newsletter_tagline"]
     assert cfg["newsletter_publisher"] == "메모리 제조기술센터 MTC AX/PI팀 발행" and cfg["newsletter_schedule"] == "매주 화요일 07시 발행"
     assert cfg["newsletter_team"].endswith("AX/PI팀")
-    assert settings_mod.load().config["config_version"] == "18"
+    assert settings_mod.load().config["config_version"] == "19"
 
 
 def test_step_prompts_carry_v3_rules():

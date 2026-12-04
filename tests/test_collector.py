@@ -495,3 +495,16 @@ def test_body_links_are_percent_encoded():
                        "https://www.digitaltoday.co.kr/jp/view/1")
     assert [g["url"] for g in got] == ["https://www.digitaltoday.co.kr/jp/list?sc_word=MINIMAL%20Fab",
                                        "https://www.digitaltoday.co.kr/jp/list?sc_word=%E5%8D%8A%E5%B0%8E%E4%BD%93", "https://ex.com/a%20b"]
+
+
+def test_title_exclude_words_market_and_hr():
+    """뉴스 검색 제외어(2026-12-04): 인사·주가 기사는 빼고, 부분 일치로 다른 낱말(stocker·quadruped·주식회사)을 잘못 빼지 않는다."""
+    from pathlib import Path
+    import yaml
+    from collector.registry import title_passes
+    kw = yaml.safe_load(open(Path(__file__).resolve().parents[1] / "config.yaml", encoding="utf-8"))["collection"]["registry_keywords"]
+    for t in ["Intel Shares Rise 5.38% Amid AI-Linked Foundry News", "삼성전자, 임원 131명 승진…AI·로봇·파운드리",
+              "SK하이닉스 ADR·마이크론 7% 급등", "Nanya Technology stock: EUV tools planned for Fab 5A"]:
+        assert not title_passes(t, kw), t
+    for t in ["AMHS stocker robot in semiconductor fab", "Quadruped robot patrols fab", "OO 주식회사, 반도체 검사 AI 공급"]:
+        assert title_passes(t, kw), t
