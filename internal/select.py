@@ -115,7 +115,7 @@ def select(events, cfg, records=None):
     # 최소 채우기(2026-12-01 개편): core_min_score 이상이 core_min_count건보다 적으면
     # ① 경쟁사 사건을 먼저 채운다. 점수 하한은 competitor_fill_min_score(기본 0, 사실상 없음)이고, 제조 AI와 무관한 소식이
     #    들어오지 않도록 PASS이면서 게재 상한이 단신이 아닌 사건(적용 영역이 팹 운영 직접·인접)만 쓴다.
-    # ② 그래도 모자라면 핵심 자격이 있는 나머지(brief_min 이상)를 정렬 순으로 더한다.
+    # ② 그래도 모자라면 핵심 자격이 있는 나머지(core_fill_min_score 이상, 기본 55)를 정렬 순으로 더한다.
     need = min(core_min_count, core_max)
     comp_fill = sort_candidates([e for e in passed if e["competitor"] and e["cap"] != "brief"
                                  and e["score"]["total"] >= comp_floor], records)
@@ -126,10 +126,11 @@ def select(events, cfg, records=None):
             core.append(e)
             take(e)
             add_flag(e, "경쟁사 채움")
+    fill_floor = cfg.get("core_fill_min_score", brief_min)     # ② 채우기 하한은 단신 하한과 따로 둔다(2026-12-04, 단신 50·채우기 55)
     for e in eligible:
         if len(core) >= need:
             break
-        if e not in core and e["score"]["total"] < core_min and room(e):
+        if e not in core and fill_floor <= e["score"]["total"] < core_min and room(e):
             core.append(e)
             take(e)
     # 경쟁사 최소: 핵심 밖의 자격 경쟁사 사건(core_min 이상)을 정렬 순으로 더해 competitor_core_min건을 채운다.

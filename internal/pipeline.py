@@ -66,8 +66,9 @@ class ConsoleIO:
 
 
 class Pipeline:
-    def __init__(self, settings, judge, io=None, clock=None, fresh=False):
+    def __init__(self, settings, judge, io=None, clock=None, fresh=False, skip_supplement=None):
         self.fresh = fresh
+        self.skip_supplement = (skip_supplement or "").strip() or None    # 보강을 할 수 없을 때만(사유 필수, 2026-12-04)
         self.s = settings
         self.cfg = {**settings.internal, "media_source_types": settings.config["collection"]["media_source_types"]}
         self.judge = judge
@@ -246,7 +247,8 @@ class Pipeline:
     # 보강 수집 루프(9.12, 사외 프로필) ------------------------------------------------------
 
     def supplement_targets(self):
-        """본문만으로 분야를 정하지 못한 자료(1단계 '분야 판정 불가'). 경쟁사가 보이는 자료 먼저, 그다음 최신 발행. 최대 supplement_max건."""
+        """본문만으로 분야를 정하지 못한 자료(1단계 '분야 판정 불가'). 경쟁사가 보이는 자료 먼저, 그다음 최신 발행.
+        supplement_max가 0(또는 비어 있음)이면 전부(2026-12-04 기본값), 양수면 그 건수까지."""
         from collector.competitors import find_company
         comps = self.cfg.get("competitors") or []
         recs = self.records
@@ -256,7 +258,9 @@ class Pipeline:
             r = recs[d]
             return (0 if find_company(comps, r.get("title"), r.get("publisher")) else 1,
                     "".join(chr(255 - ord(c)) for c in (r.get("published_date") or "")), d)
-        return sorted(held, key=key)[:self.cfg.get("supplement_max", 5)]
+        cap = self.cfg.get("supplement_max") or 0
+        out = sorted(held, key=key)
+        return out[:cap] if cap > 0 else out
 
     def supplement_path(self):
         return self.s.data_root / "work" / self.week / "manual" / "supplement.json"
@@ -283,23 +287,21 @@ class Pipeline:
             self.state["supplement"] = {"status": "waiting", "targets": targets, "revision": self.pkg.doc["revision"],
                                         "doc_ids": sorted(recs)}
             self.save()
-            weeks = " --weeks 2" if self.pkg.doc.get("window_weeks") == 2 else ""
             links = sum(1 for i in items if i["links"])
             self.step_header("S2X", f"분야를 정하지 못한 자료 {len(targets)}건(본문 링크가 있는 자료 {links}건) → {p}")
-            self.io.write("\n".join([
-                "보강 수집을 한 번 합니다. 차례로 실행하세요(본문 속 링크는 수집기가 자동으로 따라갑니다):",
-                f"  1) python -m collector prompt --issue-week {self.week}{weeks} --supplement   → prompts/supplement.txt로 후보 URL 탐색,"
-                f" 답을 candidates/{{claude|gpt|gemini}}-supplement.json에 저장(건너뛰어도 됨)",
-                f"  2) python -m collector run --issue-week {self.week}{weeks}",
-                f"  3) python -m collector package --issue-week {self.week}{weeks}",
-                "  4) python -m internal resume",
-                "보강 없이 진행하려면 바로 `python -m internal resume`을 실행하세요."]))
+            self.supplement_howto()
             raise SupplementWait()
         if sup["status"] == "waiting":
             rev = self.pkg.doc["revision"]
+            if rev <= sup["revision"] and not self.skip_supplement:
+                # 보강은 건너뛰지 않는다(2026-12-04): 새 패키지 없이 resume하면 같은 안내를 다시 내고 멈춘다.
+                # 수집을 할 수 없을 때만 `resume --skip-supplement "사유"`로 넘긴다(사유는 진행 기록에 남는다).
+                self.step_header("S2X", f"보강 수집이 아직 반영되지 않았습니다(패키지 r{rev} 그대로)")
+                self.supplement_howto()
+                raise SupplementWait()
             if rev <= sup["revision"]:
-                sup.update(status="skipped")
-                self.step_header("S2X", "새 패키지가 없어 보강 없이 진행")
+                sup.update(status="skipped", reason=self.skip_supplement)
+                self.step_header("S2X", f"보강 없이 진행(사유: {self.skip_supplement})")
             else:
                 self.step_header("S2X", f"새 패키지 r{rev} 반영")
                 self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
@@ -309,8 +311,20 @@ class Pipeline:
                 self.io.write(f"보강 자료 {len(added)}건 추가, 분야가 정해진 대상 {len(promoted)}건")
             self.state["metrics"]["supplement"] = {"targets": len(sup["targets"]), "added": len(sup.get("added") or []),
                                                    "promoted": len(sup.get("promoted") or [])}
-            self.log.write(kind="supplement", review="S2X", **self.state["metrics"]["supplement"])
+            self.log.write(kind="supplement", review="S2X", **self.state["metrics"]["supplement"],
+                           **({"skip_reason": sup["reason"]} if sup.get("reason") else {}))
         self.goto("S3")
+
+    def supplement_howto(self):
+        weeks = " --weeks 2" if self.pkg.doc.get("window_weeks") == 2 else ""
+        self.io.write("\n".join([
+            "보강 수집을 한 번 합니다(건너뛰지 않음). 차례로 실행하세요(본문 속 링크는 수집기가 자동으로 따라갑니다):",
+            f"  1) python -m collector prompt --issue-week {self.week}{weeks} --supplement   → prompts/supplement.txt로 후보 URL 탐색,"
+            f" 답을 candidates/{{claude|gpt|gemini}}-supplement.json에 저장",
+            f"  2) python -m collector run --issue-week {self.week}{weeks}",
+            f"  3) python -m collector package --issue-week {self.week}{weeks}",
+            "  4) python -m internal resume",
+            "수집을 할 수 없을 때만(네트워크 차단 등) `python -m internal resume --skip-supplement \"사유\"`로 보강 없이 진행합니다."]))
 
     def promote_supplemented(self, targets, added):
         """보강 자료(발견 경로 query에 대상 doc_id가 남는다)가 1단계를 통과하면 대상 자료도 통과시켜 같은 사건으로 묶일 수 있게 한다."""

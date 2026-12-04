@@ -51,10 +51,10 @@ def test_core_fill_skips_competitor_unrelated_to_manufacturing_ai_and_respects_f
     evs = [mk("a", 95), mk("b", 90), comp(mk("k", 60, fab=10, cap="brief"), "Micron"), mk("x", 75), mk("y", 70)]
     sel.select(evs, CFG)
     assert _core(evs) == ["a", "b", "x", "y"] and slots(evs)["k"][0] == "brief"        # 산업 배경(상한 단신)은 채우지 않는다
-    evs = [mk("a", 95), comp(mk("k", 50), "Micron"), mk("x", 75)]
+    evs = [mk("a", 95), comp(mk("k", 49), "Micron"), mk("x", 75)]
     sel.select(evs, dict(CFG, competitor_fill_min_score=60))
     assert _core(evs) == ["a", "x"] and slots(evs)["k"][0] == "out" and evs[1]["note"].startswith("점수 미달")
-    evs = [mk("a", 95), mk("b", 94), mk("c", 93), mk("d", 92), comp(mk("k", 50), "Micron")]
+    evs = [mk("a", 95), mk("b", 94), mk("c", 93), mk("d", 92), comp(mk("k", 49), "Micron")]
     sel.select(evs, CFG)
     assert slots(evs)["k"][0] == "out"                                                  # 핵심 4건이 차 있으면 채우기는 없다
 

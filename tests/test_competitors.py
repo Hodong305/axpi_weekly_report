@@ -156,12 +156,13 @@ def comp(ev, subject="SK하이닉스"):
 
 
 def test_config_v9_keys():
-    assert settings_mod.load().config["config_version"] == "20"
+    assert settings_mod.load().config["config_version"] == "21"
     assert (CFG["core_gap"], CFG["core_min_count"], CFG["competitor_core_min"], CFG["brief_max"],
             CFG["search_terms_max"], CFG["issue_body_max"]) == (10, 4, 2, 6, 3, 11000)
     assert (CFG["competitor_fill_min_score"], CFG["brief_background_max"], CFG["review1_ask"], CFG["rescore_check"]) == (
         0, 1, "when_needed", True) and "core_alert_count" not in CFG
-    assert (CFG["core_max"], CFG["core_mtc_min"], CFG["core_min_score"], CFG["brief_min_score"], CFG["more_max"]) == (6, 30, 80, 55, 8)
+    assert (CFG["core_max"], CFG["core_mtc_min"], CFG["core_min_score"], CFG["brief_min_score"], CFG["more_max"]) == (6, 30, 80, 50, 8)
+    assert CFG["core_fill_min_score"] == 55 and CFG["supplement_max"] == 0
     assert "core3_min_score" not in CFG and {c["name"] for c in CFG["competitors"]} == {c["name"] for c in COMPANIES}
 
 

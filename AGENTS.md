@@ -148,7 +148,8 @@
 - **보강 수집(S2X, 종료 코드 5)**: 본문만으로 분야를 정하지 못한 자료가 있으면 코드가 `work/YYYY-Www/manual/supplement.json`을 쓰고 멈춘다. 사용자에게 묻지 않고 다음을 차례로 실행한다.
   1. `python -m collector prompt --issue-week YYYY-Www --supplement` → `work/YYYY-Www/prompts/supplement.txt`를 수정 없이 웹 검색 LLM에 넣고 답을 `candidates/{claude|gpt|gemini}-supplement.json`에 저장한다(1부 2·3번 규칙: URL만, 자기 이름 파일만).
   2. `python -m collector run --issue-week YYYY-Www` → `python -m collector package --issue-week YYYY-Www`(발송 없이). 대상 자료의 본문 속 링크는 수집기가 자동으로 따라간다.
-  3. `python -m internal resume`. 보강은 한 번뿐이다. 1~2를 할 수 없으면 바로 resume하면 보강 없이 진행된다.
+  3. `python -m internal resume`. 보강은 한 번뿐이고 **건너뛰지 않는다**(대상은 '분야 판정 불가' 자료 전부). 새 패키지 없이 resume하면 코드가 다시 멈춘다.
+     네트워크 차단 등으로 1~2를 실제로 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 보강 없이 진행하고, 그 사유를 사용자에게 알린다. 시간을 아끼려고 건너뛰지 않는다.
 - 사외 프로필(`config.external.yaml`)에서는 1단계 '분야 판정 불가' 보류가 검토 요청 ①을 부르지 않고, S2·S4 응답의 형식 오류를 코드가 고친다(근거를 새로 만들지 않는다). 모델 백엔드는 `file`이 기본이며, 에이전트가 모델 역할을 할 때는 11번 규칙을 따른다.
 - 8~12번 규칙은 사내 절차와 같다.
 

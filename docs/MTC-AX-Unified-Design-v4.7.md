@@ -21,6 +21,7 @@
 | **가상 데이터 차단** | 없음 | 견본·가상 인물·가려 쓴 회사 이름·자리 표시 글자를 S7에서 재생성, **발송 확인에서 발송 불가**, S8에서 마지막 차단(1장 원칙 6, 9.2 ③, 9.7) |
 | 편성 | 핵심 2~3, 단신 최대 6 | **MTC 연관성 45점 중심 채점(9.4). 핵심은 최소 4건 + 그 뒤 10점 이상 떨어지는 지점에서 자름(최대 6), 단신 최대 6, 더 볼 거리 최대 8**(9.5) |
 | **수집 경로 확장(2026-12-03)** | — | 뉴스 검색 순회 D3(`news_search`, Bing 뉴스 RSS), 피드 다음 쪽 넘기기(`page_url`), 제목 키워드 필터(`keyword_filter`·`registry_keywords`), 세 모델(Claude 포함) 탐색 기본화와 누락 경고, 브라우저 재시도 기본 설치, 응답 없는 사이트 포기(`host_fail_limit`)·2단계 시간 상한(`pass2_budget_sec`)·브라우저는 본문이 그려지면 읽기, 쪽 넘기기 전면 적용·기간 시작 미도달 경고·전자신문 목록 페이지 전환·호스트별 동시 조회(`fetch_workers`)(4.3) |
+| **보강 수집 필수·단신 하한(2026-12-04)** | — | S2X 보강 수집을 건너뛰지 않는다: 새 패키지 없이 resume하면 다시 멈추고, 수집을 할 수 없을 때만 `resume --skip-supplement "사유"`(사유는 진행 기록). `supplement_max` 5 → 0(보류 자료 전부). 단신 하한 `brief_min_score` 55 → 50, 최소 핵심 채우기 ②의 하한은 `core_fill_min_score` 55로 따로 둠(9.5, 9.12). W49: 보류 17건 중 5건만 보강 대상이었고 그마저 건너뛰어 게재 5건 |
 | **수집 경로 정리(2026-12-04)** | — | 후보 경로를 **두 갈래**로 정리: 고정 목록 순회(D1 = ① 발행처 피드 + ② 검색어, 코드)와 넓은 웹 탐색(D2, LLM). 이전 D3 뉴스 검색은 D1 ②로 묶음(동작 그대로). 업계 매체 피드에 제조 현장 필터(`keyword_filter: manufacturing`, 제목+피드 요약), 인사·주가 제외어, 검색어당 채택 상한 8(4.3) |
 | **설비사 표기·당사 행·출처 발행처·용어 사전 품질·편성 점검표(2026-12-03, `config_version` 17)** | — | 반도체 장비 회사 분야의 표시 이름을 '설비사'로 바꾼다(코드 `T2_EQUIPMENT`는 그대로, 예전 원고의 '장비사' 꼬리표도 읽는다). 사건 주체가 설비사이고 주 분야가 다른 분야면 설비사 카드를 함께 붙인다(9.8, `equipment_makers`). 제목이 재생성 뒤에도 회사 이름으로 시작하지 않으면 `기업 이름, …`으로 고친다(9.6). 레이더는 당사(삼성전자)를 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영(`own_company`·`own_row_shade`), 공동 주체는 회사마다 한 행, 소식이 있는 주에는 '제조 AI 소식 없음' 줄을 싣지 않는다(9.8). 도메인뿐인 발행처는 이름으로 바꿔 출처 줄이 비지 않게 하고(W49 arXiv), 가장 놀라운 숫자와 타일은 수식어를 떼고 비교한다(9.8). 용어 사전에서 회사·제품·행사 이름과 동어 반복 풀이를 뺀다(9.8). 편성 때 `review/{issue_week}-ranking.md` 편성 점검표를 쓴다(9.5) |
 | **제목 회사 이름 맨 앞·보조 분야 카드(2026-12-03, `config_version` 16)** | — | 기사 제목은 주체 회사·기관 이름으로 시작한다(9.6, S7 검사·재생성, `title_company_first`). 기사가 다른 분야의 회사·제품을 한 축으로 다루면 그 분야 카드를 주 분야 카드 옆에 함께 싣는다(9.8, 모델의 `sub_topics`, 최대 2개 추가) |
@@ -831,11 +832,11 @@ evidence_ids, maturity, score_tiers, placement_cap, fact, mtc_impact, action_wat
 - 핵심(v4.7, **점수 낙차 컷**): 핵심 자격 사건(`core_min_score` 이상, 게재 상한이 단신이 아닌 사건)을 정렬 순으로 놓고, 앞의 `core_min_count`건(4)은 낙차와 관계없이 핵심이다. **그 뒤부터 바로 앞 사건보다 `core_gap`점(10) 이상 떨어지는 첫 지점에서 자른다.** 그 앞까지가 핵심이고, 최대 `core_max`건(6)이다(v4.7 개편). 낙차가 없으면 6건까지 핵심이다.
   - 예: 95·90·90·85·85·70·65 → 4건 뒤 85→85는 이어지고 85→70에서 낙차 15 → 핵심 5건. 95·85·80·80 → 앞 4건은 낙차와 관계없이 핵심 → 4건. 95·80·80·80·80·80·65 → 앞 4건 + 그 뒤 80·80은 이어짐, 80→65에서 컷 → 6건. 95·85·80 + 자격 있는 72 → 80점 이상이 3건뿐이라 72를 채워 4건. 95·90·85·80·70 → 4건 뒤 80→70 낙차 10 → 4건. 95·90·90·88·86·85·84 → 낙차가 없지만 최대 6건.
 - **최소 채우기(2026-12-01 개편)**: `core_min_score` 이상이 `core_min_count`건(4)보다 적으면 다음 순서로 4건을 채운다.
-  1. **경쟁사 사건 먼저.** 점수 하한은 `competitor_fill_min_score`(기본 0 = 하한 없음)이라 작은 소식이라도 경쟁사 제조 AI 소식이면 핵심에 싣는다. 다만 **제조 AI와 무관한 소식은 쓰지 않는다**: 2단계를 통과(PASS)하고 게재 상한이 단신이 아닌 사건(적용 영역이 팹 운영 직접·인접이고 MTC 연관성 30점 이상)만 쓴다. 산업 배경(적용 영역 10)·모델이 단신으로 낮춘 사건·B 경로 전이 사례는 제외한다. `brief_min_score`(55) 미만이어도 쓸 수 있다. 이렇게 넣은 사건에는 `경쟁사 채움` 표시를 붙인다.
-  2. 그래도 모자라면 게재 상한이 단신이 아닌 `brief_min_score` 이상 사건을 정렬 순으로 더한다.
+  1. **경쟁사 사건 먼저.** 점수 하한은 `competitor_fill_min_score`(기본 0 = 하한 없음)이라 작은 소식이라도 경쟁사 제조 AI 소식이면 핵심에 싣는다. 다만 **제조 AI와 무관한 소식은 쓰지 않는다**: 2단계를 통과(PASS)하고 게재 상한이 단신이 아닌 사건(적용 영역이 팹 운영 직접·인접이고 MTC 연관성 30점 이상)만 쓴다. 산업 배경(적용 영역 10)·모델이 단신으로 낮춘 사건·B 경로 전이 사례는 제외한다. `brief_min_score`(50) 미만이어도 쓸 수 있다. 이렇게 넣은 사건에는 `경쟁사 채움` 표시를 붙인다.
+  2. 그래도 모자라면 게재 상한이 단신이 아닌 `core_fill_min_score`(55) 이상 사건을 정렬 순으로 더한다. 단신 하한(`brief_min_score` 50)과 따로 둬서, 단신 하한을 낮춰도 50점대 초반 사건이 핵심으로 올라가지 않는다(2026-12-04).
   - 같은 주체 한도로 빠지는 사건이 있거나 자격 사건이 모자라면 4건보다 적을 수 있다. 예: 95·90·85 + 비경쟁사 75·72 + 경쟁사 50 → 핵심 95·90·85·50(경쟁사), 75·72는 단신.
 - **경쟁사 우선**: 핵심 자격(`core_min_score` 이상)이 있는 경쟁 칩메이커 사건(주체가 `internal.competitors`에 있거나, 주 분류와 무관하게 경쟁사 팹에서의 적용인 사건)이 있는데 낙차 컷으로 정한 핵심에 경쟁사 사건이 `competitor_core_min`건(2)보다 적으면, 컷 아래의 핵심 자격 경쟁사 사건을 정렬 순으로 더해 그 수를 채운다. 핵심이 이미 `core_max`건이면 가장 낮은 비경쟁사 사건과 바꾼다(경쟁사 사건도 1단계 적합도와 3장 분야 기준을 통과한 제조 AX·AI 사건이어야 한다. 설계·개발 사건은 경쟁사여도 우선하지 않는다). 같은 주체 한도(`same_subject_max`)는 그대로 적용한다. (v4.6의 "상위 2건 + 3위가 `core3_min_score` 이상이면 3건" 규칙은 없앤다.)
-- 단신: 남은 `brief_min_score`(55) 이상 중 최대 `brief_max`건(6, v4.7 개편), 정렬 순. 산업 배경(적용 영역 10)은 최대 `brief_background_max`건(1).
+- 단신: 남은 `brief_min_score`(50, 2026-12-04 55 → 50) 이상 중 최대 `brief_max`건(6, v4.7 개편), 정렬 순. 산업 배경(적용 영역 10)은 최대 `brief_background_max`건(1).
 - 같은 주체: 핵심과 단신을 합쳐 같은 주체(`subject`)는 최대 `same_subject_max`건이다. **별칭은 한 주체로 센다(2026-12-01)**: 주체가 별칭 묶음(`internal.competitors`의 이름·별칭과 `checks.CO_ALIASES`의 삼성전자·주요 설비사 등)에 맞으면 묶음의 대표 이름으로 센다. 예: `SK hynix`·`SK하이닉스`·`하이닉스 이천 팹`은 한 주체, `TSMC`·`台積電`도 한 주체다. 묶음에 없으면 기호·공백을 지운 주체 문자열로 비교한다. 넘는 사건은 정렬 순으로 뒤쪽부터 '더 볼 거리'로 보내고 사유를 '같은 주체 한도'로 남긴다.
 - 편성되지 않은 PASS 사건과 관련 단서가 있는 보류 자료는 '더 볼 거리'(9.6) 후보가 된다.
 - 게재 상한이 단신인 사건은 점수와 관계없이 핵심에서 뺀다.
@@ -1235,18 +1236,18 @@ review_log: []             # 검토 요청 응답과 적용 결과
 |---|---|---|---|
 | `review1_ask_stage1_hold` | true | false | 1단계 '분야 판정 불가' 보류 자료는 검토 요청 ①을 부르지 않는다. 관련 단서(1)나 B 경로 전이가 있으면 '더 볼 거리' 후보가 되고, 없으면 대장에 hold로만 남는다. 1단계 '자동 판정 실패'는 판정이 아예 없으므로 계속 묻는다. 검토 요청 ①이 다른 이유로 나오면 이 자료도 대기(H) 목록에 보이고 끌어올릴 수 있다 |
 | `auto_fix_format` | false | true | S2·S4(재채점 포함) 모델 응답의 **형식 자동 정정**. 판정 내용은 고치지 않고 형식만 고친다: doc_id·event_id를 입력 값으로, 제공되지 않은·없는 근거 ID 지우기, 모두 U인 응답의 근거 ID 비우기, 쓸 수 없는 제외 코드 비우기(1단계의 `NO_AI_OPS` 포함), 숫자 문자열 구간을 숫자로. 근거를 새로 만들지 않으므로 PASS인데 근거가 모두 지워지면 검증에 걸려 다시 요청한다. 고친 문서·사건에는 `형식 자동 정정` 표시를 붙인다 |
-| `supplement_loop` / `supplement_max` | false / 5 | true / 5 | **S2X 보강 수집 1회**(아래) |
+| `supplement_loop` / `supplement_max` | false / 0 | true / 0 | **S2X 보강 수집 1회**(아래). `supplement_max` 0 = 대상 전부 |
 | `review1_ask` | when_needed | never | 검토 요청 ①을 묻지 않고 자동 편성안대로 진행한다. 확인할 점(보류·중복 의심·경계 동점)은 실행 화면과 수정 이력(`auto_approve`의 `unasked`)에 남긴다 |
 | `rescore_ask` | true | false | 재채점이 핵심↔단신 경계를 넘어도 묻지 않고 1차 편성을 유지한다. `재채점 확인` 표시와 수정 이력(`rescore_decision`, `auto: true`)을 남긴다 |
 | `edit_log_dir` | "" (`log/`) | "" (개인 기록 저장소를 쓰면 경로) | 편성 수정 이력(9.10) 폴더. 상대 경로는 data_root 기준 |
 | `llm.backend` | http(사내 모델 서버) | file | 사외에는 사내 모델 서버가 없다. 에이전트가 모델 역할을 하거나(AGENTS.md 11번), OpenAI 호환 사외 주소로 바꾼다 |
 
 **S2X 보강 수집 루프(사외 전용, 1회).** 본문을 다 읽고도 분야를 정하지 못한 자료('분야 판정 불가')를 사람에게 묻는 대신, 같은 사건의 근거를 더 모아 다시 판정한다. 사내망은 인터넷이 없어 사내 기본은 꺼져 있다.
-1. S2가 끝나면 보강 대상을 고른다: 1단계 '분야 판정 불가' 자료(자동 판정 실패는 제외), 경쟁사 이름이 제목·발행처에 보이는 자료 먼저, 그다음 최신 발행, 최대 `supplement_max`건. 대상이 없으면 바로 S3.
+1. S2가 끝나면 보강 대상을 고른다: 1단계 '분야 판정 불가' 자료(자동 판정 실패는 제외), 경쟁사 이름이 제목·발행처에 보이는 자료 먼저, 그다음 최신 발행. `supplement_max`가 0이면 전부(기본, 2026-12-04), 양수면 그 건수까지. 대상이 없으면 바로 S3. 대상을 늘리면 보강 탐색 프롬프트와 본문 링크(자료당 5개) 수집이 그만큼 늘지만, 보류 자료는 주당 20건 안팎이라 수집 시간이 몇 분 늘어나는 정도다.
 2. `work/{주차}/manual/supplement.json`에 대상(doc_id, 원문 URL, 제목, 발행처, 발행일, `links[]`)을 쓰고 다음 명령을 안내한 뒤 멈춘다(종료 코드 5).
-3. `python -m collector prompt --supplement` → `prompts/supplement.txt`(보강 탐색 프롬프트, `prompts/supplement.md`). LLM은 정규 탐색처럼 **후보 URL만** 찾아 `candidates/{claude|gpt|gemini}-supplement.json`에 쓴다(`for_doc`에 대상 doc_id). 건너뛰어도 된다.
+3. `python -m collector prompt --supplement` → `prompts/supplement.txt`(보강 탐색 프롬프트, `prompts/supplement.md`). LLM은 정규 탐색처럼 **후보 URL만** 찾아 `candidates/{claude|gpt|gemini}-supplement.json`에 쓴다(`for_doc`에 대상 doc_id). 에이전트가 실행하면 자기 이름(claude) 파일은 반드시 쓴다.
 4. `python -m collector run` → 수집기가 대상 자료의 본문 속 링크(1차 출처일 가능성이 큰 다른 사이트·PDF·보도자료 경로 먼저, 자료당 5개)와 3의 후보를 원문 확인·검증해 새 revision을 만든다(발견 경로 `body_link` / `llm_search`, query에 `[보강] {대상 doc_id}`). 그다음 `python -m collector package`.
-5. `python -m internal resume` → 새 revision이면 S2를 다시 돌린다(이전 자료는 저장된 응답을 써서 판정이 바뀌지 않는다). 보강 자료가 1단계를 통과하면 그 대상 자료도 통과시켜(`보강으로 진행`) S3에서 같은 사건으로 묶이게 한다. 새 revision이 없으면 보강 없이 진행한다.
+5. `python -m internal resume` → 새 revision이면 S2를 다시 돌린다(이전 자료는 저장된 응답을 써서 판정이 바뀌지 않는다). 보강 자료가 1단계를 통과하면 그 대상 자료도 통과시켜(`보강으로 진행`) S3에서 같은 사건으로 묶이게 한다. **보강은 건너뛰지 않는다(2026-12-04).** 새 revision 없이 resume하면 같은 안내를 다시 내고 멈춘다(종료 코드 5). 네트워크 차단 등으로 수집을 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 보강 없이 진행하고, 사유는 진행 기록(`kind: supplement`, `skip_reason`)에 남는다.
 6. 반복하지 않는다. 그래도 분야를 정하지 못한 자료는 묻지 않고 관련 단서가 있으면 '더 볼 거리' 후보, 없으면 대장에 hold로만 남는다. 결과는 `pilot.csv`의 `supplement_targets`·`supplement_added`·`supplement_promoted`.
 - 근거 원칙은 그대로다: 보강 자료도 수집기가 원문을 열어 검증한 레코드만 쓰고, 모델이 링크를 직접 읽어 판정하지 않는다.
 
@@ -1281,13 +1282,14 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `extraction.block_page_markers` / `login_markers` / `truncation_markers` | 문구 목록 | 4.4 |
 | `blocked_domains` | 도메인 목록 | 4.4 |
 | `thresholds.intake_min` / `intake_target` | 10 / 15 | 8 |
-| `internal.core_min_score` / `brief_min_score` / `core_mtc_min` | 80 / 55 / 30 (`core3_min_score`는 v4.7에서 없앰) | 8, 9.4, 9.5 |
+| `internal.core_min_score` / `brief_min_score` / `core_mtc_min` | 80 / 50 / 30 (`core3_min_score`는 v4.7에서 없앰, 단신 하한 2026-12-04 55 → 50) | 8, 9.4, 9.5 |
+| `internal.core_fill_min_score` | 55 | 9.5 최소 핵심 채우기 ②(경쟁사 아닌 사건)의 점수 하한 |
 | `internal.core_gap` / `core_min_count` / `competitor_core_min` | 10 / 4 / 2, `core_max` 6 (v4.7 개편. `core_alert_count`는 `core_max`보다 커서 쓰이지 않아 `config_version` 12에서 없앰) | 9.5 |
 | `internal.competitor_fill_min_score` | 0 (최소 핵심 채우기에 쓰는 경쟁사 사건의 점수 하한, 0 = 하한 없음. 게재 상한이 단신인 사건은 쓰지 않음) | 9.5 |
 | `internal.review1_ask` / `rescore_check` | when_needed / true | 9.2, 9.5 |
 | `internal.review1_ask_stage1_hold` / `auto_fix_format` / `edit_log_dir` | true / false / "" (사외 프로필 `config.external.yaml`: false / true / "") | 9.2, 9.3, 9.4, 9.10, 9.12 |
 | `internal.radar_draft` | true (사내·사외 공통. 경쟁사 레이더 초안을 모델이 채움) | 9.8 |
-| `internal.supplement_loop` / `supplement_max` / `rescore_ask` | false / 5 / true (사외 프로필: true / 5 / false, `review1_ask`는 never) | 9.12 |
+| `internal.supplement_loop` / `supplement_max` / `rescore_ask` | false / 0(전부) / true (사외 프로필: true / 0 / false, `review1_ask`는 never) | 9.12 |
 | `internal.competitors` | 경쟁 칩메이커 이름과 별칭 목록(1장) | 9.5 경쟁사 판정 |
 | `internal.search_terms_max` | 3 | 9.6 검색어 |
 | `internal.ledger_lookback_issues` | 12 | 7.2 |

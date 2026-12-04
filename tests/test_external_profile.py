@@ -39,9 +39,13 @@ def pipe(tmp, client, answers=(), profile=None):
 def test_stage1_hold_not_asked_in_external_profile(tmp_path, capsys):
     pkg = make_package(tmp_path, sample_records())          # 'Vague Co' 자료가 1단계 '분야 판정 불가'로 보류된다
     assert pipe(tmp_path, FakeClient(), profile="external").start(pkg) == 5          # S2X 보강 대기(9.12)
-    assert pipe(tmp_path, FakeClient(), profile="external").resume() == 4            # 새 패키지 없이 이어 가면 보강 없이 진행
+    assert pipe(tmp_path, FakeClient(), profile="external").resume() == 5            # 새 패키지 없이 이어 가면 다시 멈춘다(건너뛰지 않음)
+    assert "보강 수집이 아직 반영되지 않았습니다" in capsys.readouterr().out
+    p = Pipeline(settings_mod.load(data_root=tmp_path, profile="external"), Judge(FakeClient()),
+                 ConsoleIO([], interactive=False), skip_supplement="네트워크 차단")
+    assert p.resume() == 4                                                            # 사유를 밝혀야만 보강 없이 진행
     out = capsys.readouterr().out
-    assert "새 패키지가 없어 보강 없이 진행" in out and "— 자동 승인" in out and "1단계 판정 보류 1건은 묻지 않았습니다" in out
+    assert "보강 없이 진행(사유: 네트워크 차단)" in out and "— 자동 승인" in out and "1단계 판정 보류 1건은 묻지 않았습니다" in out
     st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
     assert st["stage"] == "R2" and st["profile"] == "external"
     assert any(e["kind"] == "hold_doc" and e["slot"] == "hold" and e["note"] == "분야 판정 불가" for e in st["events"])
@@ -63,7 +67,7 @@ def test_resume_refuses_other_profile(tmp_path, capsys):
     assert pipe(tmp_path, FakeClient(), profile="external").start(pkg) == 5
     assert pipe(tmp_path, FakeClient()).resume() == 1
     assert "`--profile external`" in capsys.readouterr().out
-    assert pipe(tmp_path, FakeClient(), ["승인"], profile="external").resume() == 4         # 같은 프로필이면 이어서 진행
+    assert pipe(tmp_path, FakeClient(), ["승인"], profile="external").resume() == 5         # 같은 프로필이면 이어서 진행(보강 대기에서 다시 멈춤)
 
 
 # 형식 자동 정정 -------------------------------------------------------------------
@@ -195,7 +199,8 @@ def test_run_asks_then_resume_follows_started_environment(tmp_path, monkeypatch)
     cli.remember(str(tmp_path), "internal")                    # PC 기억이 바뀌어도 resume은 시작한 환경을 따른다
     assert cli.resume_where(_args(tmp_path)) == "external"
     io2 = FakeIO(["승인"])
-    assert cli.main(root + ["resume"], judge=Judge(FakeClient()), io=io2) == 2
+    assert cli.main(root + ["resume"], judge=Judge(FakeClient()), io=io2) == 5        # 보강 없이 넘어가지 않는다
+    assert cli.main(root + ["resume", "--skip-supplement", "시험"], judge=Judge(FakeClient()), io=FakeIO(["승인"])) == 2
     assert not any("시작했습니다" in t for t in io2.out)
     assert cli.main(root + ["resume", "--profile", "internal"], judge=Judge(FakeClient()), io=FakeIO([])) == 1
 

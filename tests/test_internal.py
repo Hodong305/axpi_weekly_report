@@ -495,10 +495,13 @@ def test_selection_core_up_to_four_and_brief_three():
     sel.select(evs, CFG3)
     s = slots(evs)
     assert [s[k][0] for k in "abcd"] == ["core"] * 4 and s["a"] == ("core", 1)         # 80점 이상이 3건뿐이라 핵심 자격 70점(d)으로 4건을 채운다
-    assert [s[k][0] for k in "efg"] == ["brief"] * 3                                    # 단신 최대 3(CFG3), 59점도 brief_min(55) 이상
-    evs = [mk("a", 88), mk("b", 54)]
+    assert [s[k][0] for k in "efg"] == ["brief"] * 3                                    # 단신 최대 3(CFG3), 59점도 brief_min(50) 이상
+    evs = [mk("a", 88), mk("b", 49)]
     sel.select(evs, CFG3)
-    assert slots(evs)["b"][0] == "out"                                                  # brief_min(55) 미만은 채우기에도 쓰지 않는다
+    assert slots(evs)["b"][0] == "out"                                                  # brief_min(50) 미만은 채우기에도 쓰지 않는다
+    evs = [mk("a", 88), mk("b", 52)]
+    sel.select(evs, CFG3)
+    assert slots(evs)["b"][0] == "brief"        # 50~54점은 단신에는 들지만 핵심 채우기 하한(core_fill_min_score 55)에는 못 미친다
 
 
 def _core_ids(evs):
@@ -1265,7 +1268,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "20"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "21"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):

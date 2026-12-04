@@ -32,6 +32,7 @@ def build_parser():
     rs.add_argument("--llm-backend", choices=["http", "file"], help="모델 백엔드(기본: config.yaml의 internal.llm.backend)")
     rs.add_argument("--answer", action="append", help="대기 중인 검토 요청에 줄 응답(표준입력이 터미널이 아닐 때 쓴다). 여러 번 쓰면 질문 순서대로 쓴다(상한 확인 등 이어지는 질문)")
     rs.add_argument("--fresh", action="store_true", help="저장된 모델 응답을 쓰지 않고 새로 호출")
+    rs.add_argument("--skip-supplement", metavar="사유", help="보강 수집(S2X)을 할 수 없을 때만 보강 없이 진행(사유 필수, 진행 기록에 남음)")
     st = sub.add_parser("status", parents=[common], help="진행 상태 보기")
     st.add_argument("--issue-week")
     w = sub.add_parser("where", parents=[common], help="이 PC의 실행 환경(사내·사외) 보기·바꾸기")
@@ -144,7 +145,7 @@ def main(argv=None, judge=None, io=None):
             judge = Judge(FileClient())
         else:
             judge = Judge(LLMClient.from_config(s.llm_cfg))
-    pipe = Pipeline(s, judge, io, fresh=args.fresh)
+    pipe = Pipeline(s, judge, io, fresh=args.fresh, skip_supplement=getattr(args, "skip_supplement", None))
     if args.cmd == "run":
         return pipe.start(args.package, args.issue_week, args.restart)
     return pipe.resume(args.issue_week)
