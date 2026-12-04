@@ -66,6 +66,11 @@ class Fetcher:
         self._browser = None
         self._pw = None
         self.browser_error = None
+        # 응답 없는 사이트 포기(2026-12-03): 같은 호스트가 연속 host_fail_limit번 응답하지 않으면(시간 초과·연결 실패)
+        # 이번 실행에서 그 호스트를 더 조회하지 않는다. 한 사이트가 수집 전체를 붙잡지 않게 한다(W49: EE Times 기사 30건 × 3회 × 30초)
+        self.host_fail_limit = int(c.get("host_fail_limit", 2))
+        self._fails, self._rfails = {}, {}
+        self.skipped = {}         # 호스트 → 건너뛴 요청 수(리포트)
 
     def _wait_host(self, url):
         host = urlsplit(url).hostname or ""
@@ -79,6 +84,11 @@ class Fetcher:
     def get(self, url):
         """재시도 포함 HTTP GET. 4xx는 재시도하지 않는다."""
         last = None
+        host = urlsplit(url).hostname or ""
+        if self._fails.get(host, 0) >= self.host_fail_limit:
+            self.skipped[host] = self.skipped.get(host, 0) + 1
+            return Fetched(url, url, None, "", b"", f"HostSkipped: {host}가 연속 {self.host_fail_limit}번 응답하지 않아 이번 실행에서 건너뜀",
+                           now_kst())
         for i in range(self.retries):
             self._wait_host(url)
             at = now_kst()
@@ -91,13 +101,42 @@ class Fetcher:
                         break
                 hist = [h.url for h in r.history]
                 last = Fetched(url, r.url, r.status_code, r.headers.get("Content-Type", ""), body, None, at, history=hist)
+                self._fails[host] = 0
                 if r.status_code < 500 and r.status_code != 429:
                     return last
             except requests.RequestException as e:
                 last = Fetched(url, url, None, "", b"", f"{type(e).__name__}: {e}"[:300], at)
+                self._fails[host] = self._fails.get(host, 0) + 1
+                if self._fails[host] >= self.host_fail_limit:
+                    break
             if i < self.retries - 1:
                 time.sleep(self.backoff * (2 ** i))
         return last
+
+    def prefetch(self, urls, workers=6, log=None):
+        """여러 URL을 미리 받아 {url: Fetched}로 돌려준다(2026-12-03, 수집 시간 단축).
+        호스트별로 묶어 한 호스트는 한 작업자가 차례로 받으므로 같은 호스트 요청 간격(per_host_delay_sec)은 그대로다."""
+        from concurrent.futures import ThreadPoolExecutor
+        by_host = {}
+        for u in dict.fromkeys(urls):
+            by_host.setdefault(urlsplit(u).hostname or "", []).append(u)
+        out, done = {}, [0]
+        total = sum(len(v) for v in by_host.values())
+
+        def run(host_urls):
+            for u in host_urls:
+                out[u] = self.get(u)
+                done[0] += 1
+                if log and done[0] % 25 == 0:
+                    log(f"    조회 {done[0]}/{total}")
+
+        if workers <= 1:
+            for v in by_host.values():
+                run(v)
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                list(ex.map(run, sorted(by_host.values(), key=len, reverse=True)))
+        return out
 
     def browser_available(self):
         if not self.browser_enabled:
@@ -129,13 +168,25 @@ class Fetcher:
                 self._pw = None
                 return None
         at = now_kst()
+        host = urlsplit(url).hostname or ""
+        if self._rfails.get(host, 0) >= self.host_fail_limit:
+            self.skipped[host] = self.skipped.get(host, 0) + 1
+            return Fetched(url, url, None, "", b"", f"HostSkipped: 브라우저에서도 {host}가 연속 {self.host_fail_limit}번 실패해 건너뜀",
+                           at, agent="browser")
         page = self._browser.new_page()
         try:
-            resp = page.goto(url, timeout=self.timeout * 1000, wait_until="networkidle")
+            # 본문이 그려지면 읽는다. 광고·추적 스크립트가 끝나기를(networkidle) 끝까지 기다리지 않는다(2026-12-03)
+            resp = page.goto(url, timeout=self.timeout * 1000, wait_until="domcontentloaded")
+            try:
+                page.wait_for_load_state("networkidle", timeout=5000)
+            except Exception:
+                pass
             html = page.content().encode("utf-8")
             status = resp.status if resp else None
+            self._rfails[host] = 0
             return Fetched(url, page.url, status, "text/html; charset=utf-8", html, None, at, agent="browser")
         except Exception as e:  # playwright 오류 형식이 다양하다
+            self._rfails[host] = self._rfails.get(host, 0) + 1
             return Fetched(url, url, None, "", b"", f"{type(e).__name__}: {e}"[:300], at, agent="browser")
         finally:
             page.close()

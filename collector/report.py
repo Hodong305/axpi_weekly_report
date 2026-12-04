@@ -127,6 +127,17 @@ def write_report(settings, docs, stats, meta, errors, path):
     if missing:      # 세 모델 탐색이 기본(4.2, 2026-12-03). Claude는 수집을 실행하는 에이전트가 직접 돌린다
         L.append(f"- ⚠ LLM 후보가 없는 모델: {', '.join(missing)} — 세 모델(claude·gpt·gemini) 탐색이 기본입니다. "
                  f"Claude Code로 실행 중이면 에이전트가 프롬프트로 직접 웹 검색해 `candidates/claude-{{T1..T4,B}}.json`을 저장한 뒤 `run`을 다시 실행하세요.")
+    sk = stats.get("skipped_hosts") or {}
+    if sk:           # 응답 없는 사이트 포기(2026-12-03)
+        L.append("- ⚠ 응답이 없어 이번 실행에서 포기한 사이트: " + ", ".join(f"{h}({n}건)" for h, n in sorted(sk.items(), key=lambda x: -x[1]))
+                 + " — 해당 글은 partial(조회 실패)로 남습니다. 꼭 필요한 글은 수동 보완으로 처리하세요.")
+    if stats.get("pass2_over_budget"):
+        L.append(f"- ⚠ 2단계 재시도 시간 상한을 넘겨 {stats['pass2_over_budget']}건은 재시도하지 않았습니다(`collection.pass2_budget_sec`).")
+    short = [g for g in stats.get("registry") or [] if g.get("covers_start") is False]
+    if short:        # 피드·목록이 기간 앞부분을 덮지 못함(2026-12-03): sources.yaml에 page_url을 넣거나 LLM·뉴스 검색이 보완한다
+        L.append(f"- ⚠ **기간 시작을 덮지 못한 피드 {len(short)}곳**: "
+                 + ", ".join(f"{g['id']}(가장 오래된 항목 {g['oldest']})" for g in short)
+                 + f" — 기간 {m['window_start'][:10]} 이후 앞부분 글이 빠졌을 수 있습니다. `sources.yaml`에 `page_url`(다음 쪽)을 넣거나 `max_pages`를 늘리세요.")
     blocked = blocked_hosts(recs, stats.get("registry") or [])
     if blocked:
         L.append(f"- ⚠ **네트워크 제한으로 막힌 사이트 {len(blocked)}곳** — 아래 '네트워크 제한으로 막힌 사이트'를 먼저 확인하세요(재조사로 해결되지 않습니다).")
@@ -172,12 +183,15 @@ def write_report(settings, docs, stats, meta, errors, path):
     L += coverage_table(settings, recs, stats["llm_files"])
 
     L.append("## 레지스트리 순회")
-    L.append("| id | 방식 | HTTP | 항목 | 채택 | 비고 |")
-    L.append("|---|---|---|---|---|---|")
+    L.append("| id | 방식 | HTTP | 항목 | 채택 | 가장 오래된 항목 | 비고 |")
+    L.append("|---|---|---|---|---|---|---|")
     for g in stats["registry"]:
         if g["status"] == "skip":
             continue
-        L.append(f"| {g['id']} | {g['method']} | {g['status']} | {g['items']} | {g['kept']} | {g['note']} |")
+        old = g.get("oldest") or "-"
+        if g.get("covers_start") is False:
+            old += " ⚠"
+        L.append(f"| {g['id']} | {g['method']} | {g['status']} | {g['items']} | {g['kept']} | {old} | {g['note']} |")
     L.append("")
 
     srch = stats.get("search") or []

@@ -1,5 +1,6 @@
 """사외 수집 실행: D1·D2 후보 → pass1 → pass2 → 병합 → 파일 생성 (설계서 4.3, 7.1)."""
 import copy
+import time
 import gzip
 import hashlib
 import json
@@ -176,6 +177,14 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         # pass1
         records, meta = {}, {}
         media_cands = {}      # doc_id → 이미지 후보(내려받기 전). 이번 실행에서 새로 받은 본문에서만 만든다
+        def _reuse(did):
+            pid = did if did in prev else alias_to_prev.get(did)
+            recheck = bool(pid) and (bool(overrides.get(did) or overrides.get(pid))
+                                     or (prev[pid].get("published_date") and not plausible_date(prev[pid]["published_date"])))
+            return bool(pid) and prev[pid]["status"] in ("complete", "drop") and not recheck
+        todo = [groups[d]["url"] for d in sorted(groups) if not _reuse(d)]
+        log(f"  pass1 조회 {len(todo)}건(이전 revision 재사용 {len(groups) - len(todo)}건)")
+        got = fetcher.prefetch(todo, int(cfg["collection"].get("fetch_workers", 6)), log)
         for did in sorted(groups):
             g = groups[did]
             pid = did if did in prev else alias_to_prev.get(did)
@@ -188,7 +197,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                 rec["discovery"] = sorted_discovery(rec["discovery"] + g["discovery"])
                 _put(records, rec, meta, g)
                 continue
-            f = fetcher.get(g["url"])
+            f = got[g["url"]] if g["url"] in got else fetcher.get(g["url"])
             if f is None:
                 rec = failed_record(g, 1, "조회 실패(응답 없음)", now_kst())
                 _put(records, rec, meta, g)
@@ -204,11 +213,16 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         pass1 = copy.deepcopy(records)
         log(f"  pass1: {summarize(list(pass1.values()))}")
 
-        # pass2: 남은 partial만
+        # pass2: 남은 partial만. 브라우저 재시도는 전체 시간 상한(pass2_budget_sec)을 넘기면 멈춘다(2026-12-03)
         touched = {}
+        budget = float(cfg["collection"].get("pass2_budget_sec", 600))
+        t0, over = time.monotonic(), 0
         for did in sorted(records):
             rec = records[did]
             if rec["status"] != "partial":
+                continue
+            if time.monotonic() - t0 > budget:
+                over += 1
                 continue
             g = {"url": rec["source_url"], "discovery": rec["discovery"], "topic_hints": rec["topic_hints"],
                  "tracks": [rec["track"]], "date_hint": rec["published_date"], "at_hint": rec["published_at"]}
@@ -216,6 +230,8 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             codes = set(rec["reason_codes"])
             if f is None and "FETCH_FAILED" in codes:
                 f = fetcher.get(rec["source_url"])
+                if f is not None and f.status is None:      # 응답 없음(시간 초과·봇 차단으로 연결을 끊는 사이트): 브라우저로 한 번 더
+                    f = fetcher.render(rec["source_url"]) or f
             if f is None and codes & {"ACCESS_BLOCKED", "BODY_MISSING", "BODY_TRUNCATED", "TABLE_MISSING"}:
                 f = fetcher.render(rec["source_url"])
             if f is None:
@@ -238,6 +254,10 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             else:
                 rec["attempts"] = new["attempts"]
                 touched[did] = rec
+        stats["pass2_over_budget"] = over
+        stats["skipped_hosts"] = dict(getattr(fetcher, "skipped", {}) or {})
+        if over:
+            log(f"  pass2: 시간 상한 {int(budget)}초를 넘겨 {over}건은 재시도하지 않음")
         stats["browser_error"] = getattr(fetcher, "browser_error", None)
         if stats["browser_error"]:
             stats["browser"] = False

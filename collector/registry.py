@@ -1,6 +1,6 @@
 """D1 레지스트리 순회: sources.yaml의 발행처 목록에서 후보 URL을 모은다."""
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
 
 from lxml import etree, html as lxml_html
@@ -78,15 +78,40 @@ def _parse_sitemap(raw, fetcher, depth=0):
     return out, False
 
 
-def _parse_list(raw, content_type, base, selector):
+def _list_date(text):
+    """목록 항목 글에서 날짜(YYYY-MM-DD, YYYY.MM.DD)를 찾는다. 없으면 None."""
+    m = re.search(r"(20\d{2})[.-](\d{1,2})[.-](\d{1,2})", text or "")
+    if not m:
+        return None
+    try:
+        return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+    except ValueError:
+        return None
+
+
+def _parse_list(raw, content_type, base, selector, item_selector=None, date_selector=None):
+    """목록 페이지의 링크. item_selector가 있으면 항목마다 링크(selector)와 날짜(date_selector)를 함께 읽는다(2026-12-03, 쪽 넘기기 멈춤 판단용)."""
     doc = lxml_html.fromstring(decode_html(raw, content_type))
     from lxml.cssselect import CSSSelector
     out = []
-    for a in CSSSelector(selector)(doc):
+
+    def add(a, d):
         href = a.get("href")
         if href and not href.startswith(("#", "javascript:", "mailto:")):
-            out.append({"url": urljoin(base, href.strip()), "date_hint": None, "at_hint": None,
+            out.append({"url": urljoin(base, href.strip()), "date_hint": d, "at_hint": None,
                         "title_hint": " ".join(a.text_content().split())})
+
+    if item_selector:
+        link, dsel = CSSSelector(selector), CSSSelector(date_selector) if date_selector else None
+        for item in CSSSelector(item_selector)(doc):
+            links = link(item)
+            if not links:
+                continue
+            dnodes = dsel(item) if dsel else []
+            add(links[0], _list_date(" ".join(n.text_content() for n in dnodes) if dnodes else None))
+        return out, False
+    for a in CSSSelector(selector)(doc):
+        add(a, None)
     return out, False
 
 
@@ -95,13 +120,14 @@ def _parse(src, f, fetcher):
         return _parse_rss(f.content)
     if src["method"] == "sitemap":
         return _parse_sitemap(f.content, fetcher)
-    return _parse_list(f.content, f.content_type, f.final_url, src["list_selector"])
+    return _parse_list(f.content, f.content_type, f.final_url, src["list_selector"],
+                       src.get("list_item_selector"), src.get("list_date_selector"))
 
 
-def _older_than_window(items, start, margin_days):
-    """이 쪽의 날짜가 있는 항목이 모두 기간 시작보다 앞서면 참(더 넘길 필요 없음)."""
+def _reaches_start(items, start, margin_days):
+    """이 쪽에 기간 시작(여유일 포함)보다 앞선 날짜가 있으면 참: 기간 시작까지 덮었으니 더 넘길 필요가 없다."""
     ds = [it["date_hint"] for it in items if it.get("date_hint")]
-    return bool(ds) and max(ds) < (start - timedelta(days=margin_days)).date().isoformat()
+    return bool(ds) and min(ds) < (start - timedelta(days=margin_days)).date().isoformat()
 
 
 def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None):
@@ -129,18 +155,24 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
     pages, last = 1, items
     if src.get("page_url"):
         for n in range(2, int(src.get("max_pages") or 5) + 1):
-            if _older_than_window(last, start, margin_days):
+            if _reaches_start(last, start, margin_days):
                 break
             g = fetcher.get(src["page_url"].replace("{page}", str(n)))
             if not g or not g.ok:
                 break
             more, _ = _parse(src, g, fetcher)
-            if not more:
+            known = {it["url"] for it in items}
+            more = [it for it in more if it["url"] not in known]
+            if not more:          # 쪽 번호를 무시하고 같은 쪽을 돌려주는 사이트
                 break
             items, last = items + more, more
             pages = n
         if pages > 1:
             log["note"] = (log["note"] + f" {pages}쪽").strip()
+    # 기간 시작을 덮었는지(2026-12-03): 피드·목록이 최근 항목만 담아 기간 앞부분을 놓치면 리포트 맨 위에 알린다
+    dated = [it["date_hint"] for it in items if it.get("date_hint")]
+    log["oldest"] = min(dated) if dated else None
+    log["covers_start"] = _reaches_start(items, start, margin_days) if dated else None
     log["items"] = len(items)
     kw = keywords if src.get("keyword_filter") else None
     seen, kept, filtered = set(), [], 0

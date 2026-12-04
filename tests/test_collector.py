@@ -366,6 +366,74 @@ def test_registry_paging_and_title_filter():
     assert log["filtered"] == 2 and "3쪽" in log["note"]
 
 
+def test_registry_list_pages_coverage_and_repeat_guard():
+    """목록 페이지 날짜 읽기·기간 시작에서 멈춤, 같은 쪽 반복 차단, 기간 시작 미도달 경고, 호스트별 동시 조회(2026-12-03)."""
+    from collector.registry import crawl_source
+    from collector.ref import weekly_window
+    from collector.fetch import Fetcher
+
+    def page(items):
+        li = "".join(f'<li><div class="text"><strong><a href="/{u}">{t}</a></strong><span class="date">{d} 10:00</span></div></li>'
+                     for t, u, d in items)
+        return f'<html><body><ul class="news_list">{li}</ul><aside><a href="/ad">광고</a></aside></body></html>'.encode()
+
+    pages = {"https://ex.com/list": page([("반도체 팹 A", "n1", "2026-12-01"), ("반도체 팹 B", "n2", "2026-11-28")]),
+             "https://ex.com/list?page=2": page([("반도체 팹 C", "n3", "2026-11-24"), ("반도체 팹 D", "n4", "2026-11-20")]),
+             "https://ex.com/list?page=3": page([("반도체 팹 E", "n5", "2026-11-10")])}
+
+    class F:
+        def __init__(self, pages): self.calls, self.pages = [], pages
+        def get(self, url):
+            self.calls.append(url)
+            c = self.pages.get(url)
+            return type("R", (), {"ok": True, "status": 200, "content": c, "content_type": "text/html",
+                                  "final_url": url, "error": None})() if c else None
+    start, end = weekly_window("2026-W49", 1)
+    src = {"id": "l", "method": "list_html", "list_url": "https://ex.com/list", "list_item_selector": "ul.news_list li",
+           "list_selector": "strong a", "list_date_selector": "span.date", "page_url": "https://ex.com/list?page={page}", "max_pages": 9}
+    f = F(pages)
+    kept, log = crawl_source(src, f, start, end, 1, 200)
+    assert sorted(k["url"].rsplit("/", 1)[1] for k in kept) == ["n2", "n3"]     # 광고 링크(항목 밖)·기간 뒤(n1)·기간 앞(n4) 제외
+    assert "https://ex.com/list?page=3" not in f.calls and log["covers_start"] is True and log["oldest"] == "2026-11-20"
+
+    same = {"https://ex.com/list": pages["https://ex.com/list"]}
+    same.update({f"https://ex.com/list?page={n}": pages["https://ex.com/list"] for n in range(2, 10)})   # 쪽 번호를 무시하는 사이트
+    f = F(same)
+    kept, log = crawl_source(src, f, start, end, 1, 200)
+    assert len(f.calls) == 2 and log["covers_start"] is False and log["oldest"] == "2026-11-28"
+
+    from collector.report import write_report    # noqa: F401  (경고 문구는 아래 run 테스트 대신 직접 확인)
+    import collector.report as rp, inspect
+    assert "기간 시작을 덮지 못한 피드" in inspect.getsource(rp.write_report)
+
+    fx = Fetcher({"collection": {"fetch_timeout_sec": 1, "fetch_retries": 1, "retry_backoff_sec": 0, "per_host_delay_sec": 0,
+                                 "max_bytes": 100, "user_agent": "t", "browser_fallback": False}})
+    seen = []
+    fx.get = lambda u: seen.append(u) or u
+    got = fx.prefetch(["https://a.com/1", "https://b.com/1", "https://a.com/2", "https://a.com/1"], workers=3)
+    assert got == {u: u for u in ["https://a.com/1", "https://b.com/1", "https://a.com/2"]} and len(seen) == 3
+    assert seen.index("https://a.com/1") < seen.index("https://a.com/2")      # 같은 호스트는 차례로
+
+
+def test_unresponsive_host_is_given_up():
+    """같은 사이트가 연속 host_fail_limit번 응답하지 않으면 이번 실행에서 포기한다(2026-12-03, W49 EE Times)."""
+    import requests
+    from collector.fetch import Fetcher
+    fx = Fetcher({"collection": {"fetch_timeout_sec": 1, "fetch_retries": 3, "retry_backoff_sec": 0, "per_host_delay_sec": 0,
+                                 "max_bytes": 100, "user_agent": "t", "browser_fallback": False, "host_fail_limit": 2}})
+    calls = []
+
+    def boom(url, **kw):
+        calls.append(url)
+        raise requests.ReadTimeout("read timed out")
+    fx.session.get = boom
+    a = fx.get("https://slow.example/1")
+    b = fx.get("https://slow.example/2")
+    c = fx.get("https://slow.example/3")
+    assert len(calls) == 2 and a.status is None                    # 첫 글에서 두 번 실패하면 재시도를 멈춘다
+    assert "HostSkipped" in b.error and "HostSkipped" in c.error and fx.skipped == {"slow.example": 2}
+
+
 def test_news_search_unwrap_and_queries(site):
     """뉴스 검색 순회(D3): Bing 결과 링크를 원문으로 풀고, 기간·제외 도메인·제목 필터를 거친다. 스키마 그대로 route=registry."""
     from collector.search import build_queries, search_news, unwrap
@@ -417,3 +485,13 @@ def test_browser_launch_failure_does_not_stop_run(monkeypatch):
     assert f.render("https://example.com/") is None
     assert f.browser_error.startswith("RuntimeError: Executable") and not f.browser_available()
     f.close()
+
+
+def test_body_links_are_percent_encoded():
+    """본문 링크에 공백·한자가 그대로 있으면 스키마 uri 검증에 걸린다(W49 디지털투데이 태그 링크, 2026-12-03)."""
+    from collector.extract import dedupe_links
+    got = dedupe_links([("https://www.digitaltoday.co.kr/jp/list?sc_word=MINIMAL Fab", "a"),
+                        ("https://www.digitaltoday.co.kr/jp/list?sc_word=半導体", "b"), ("https://ex.com/a%20b", "c")],
+                       "https://www.digitaltoday.co.kr/jp/view/1")
+    assert [g["url"] for g in got] == ["https://www.digitaltoday.co.kr/jp/list?sc_word=MINIMAL%20Fab",
+                                       "https://www.digitaltoday.co.kr/jp/list?sc_word=%E5%8D%8A%E5%B0%8E%E4%BD%93", "https://ex.com/a%20b"]

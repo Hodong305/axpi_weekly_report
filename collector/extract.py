@@ -285,11 +285,17 @@ def _keep_link(url, page_url):
     return (host, u.path.rstrip("/"), u.query) != ((p.hostname or "").lower(), p.path.rstrip("/"), p.query)
 
 
+def _encode_url(url):
+    """공백·한글·한자가 그대로 든 링크(태그 검색 링크 등)를 퍼센트 인코딩한다. 이미 인코딩된 %XX는 그대로(스키마 uri 형식)."""
+    from urllib.parse import quote
+    return quote(url, safe=":/?#[]@!$&'()*+,;=%~-._") if url else url
+
+
 def dedupe_links(pairs, page_url, limit=MAX_LINKS):
     """(url, text) 목록 → [{url, text}] (본문 순서, 같은 URL은 처음 것만, 최대 limit개)."""
     out, seen = [], set()
     for url, text in pairs:
-        url = (url or "").strip().split("#", 1)[0]
+        url = _encode_url((url or "").strip().split("#", 1)[0])
         if not _keep_link(url, page_url) or url in seen:
             continue
         seen.add(url)
