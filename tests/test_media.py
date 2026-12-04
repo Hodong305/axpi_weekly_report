@@ -142,7 +142,7 @@ def test_rerun_does_not_download_media_again(msite):
 def test_package_zip_manifest_and_k12(msite):
     base, tmp = msite
     st, docs, _ = run_media(tmp, base)
-    files, warns = package(st, tc.WEEK)
+    files, warns = package(st, tc.WEEK, "시험", "tester")
     names = [f.name for f in files]
     zname = file_name(tc.WEEK, "media", 1, "zip")
     assert names == [file_name(tc.WEEK, "intake", 1) + ".gz", file_name(tc.WEEK, "intake", 1), file_name(tc.WEEK, "report", 1, "md"),
@@ -178,7 +178,7 @@ def test_package_zip_manifest_and_k12(msite):
     for r in docs["intake"]["records"]:
         r["media"] = []
     (st.out_dir(tc.WEEK) / file_name(tc.WEEK, "intake", 1)).write_text(json.dumps(docs["intake"], ensure_ascii=False), encoding="utf-8")
-    files2, _ = package(st, tc.WEEK)
+    files2, _ = package(st, tc.WEEK, "시험", "tester")
     assert not (pkg / zname).exists() and zname not in [f.name for f in files2]
 
 
@@ -209,7 +209,7 @@ def test_mail_attaches_zip_and_drops_original_then_zip(tmp_path):
 def test_mail_message_has_zip_attachment_and_notes_drop(msite):
     base, tmp = msite
     st, docs, _ = run_media(tmp, base)
-    package(st, tc.WEEK)
+    package(st, tc.WEEK, "시험", "tester")
     cfgp = tmp / "mail.local.yaml"
     cfgp.write_text(yaml.safe_dump({"smtp_host": "smtp.example.com", "smtp_port": 587, "security": "starttls", "username": "u@example.com",
                                     "from_addr": "u@example.com", "to_addrs": ["to@company.example"], "max_total_mb": 18}), encoding="utf-8")

@@ -202,7 +202,7 @@ def test_full_run(site):
     assert any(a["agent"] == "manual" for a in m2["news/login"]["attempts"])
     assert m2["news/nodate"]["status"] == "complete"
     assert m2["news/a1"]["body"]["sha256"] == m["news/a1"]["body"]["sha256"]
-    files, warns = package(st, WEEK)
+    files, warns = package(st, WEEK, "시험: LLM 탐색 결과 없이 패키징", "tester")
     intake = json.loads(gzip.open(files[0], "rt", encoding="utf-8").read())
     errs, _ = check(intake, st.c["extraction"]["lead_min_chars"], st.c["thresholds"]["intake_min"])
     assert not errs and intake["summary"]["complete"] == 5

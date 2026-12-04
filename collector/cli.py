@@ -3,7 +3,8 @@ import argparse
 import sys
 from datetime import datetime, timedelta
 
-from .candidates import candidate_filename, render_prompt, zero_complete_companies
+from .candidates import candidate_filename, registry_status, render_prompt, zero_complete_companies
+from .discovery import record_prompt
 from .ref import KST, weekly_window
 from .settings import PROMPT_TOPICS, WEEK_RE, load_settings
 
@@ -50,6 +51,9 @@ def main(argv=None):
     p.add_argument("--resurvey", action="store_true", help="재조사용 프롬프트")
     p.add_argument("--supplement", action="store_true",
                    help="보강 탐색 프롬프트(사외 전체 진행에서 분야를 정하지 못한 자료의 1차 출처 찾기, 설계서 9.12)")
+    p.add_argument("--no-registry", action="store_true",
+                   help="순회 결과가 없어도 먼저 순회하지 않는다(시험용. 순회 대상 발행처가 모두 '직접 확인'으로 넘어간다)")
+    p = sub.add_parser("registry", help="D1 피드 순회만 해서 순회 상태(work/{주차}/registry-status.json)를 남긴다(prompt 전에)"); week_args(p)
     p = sub.add_parser("run", help="수집 실행(pass1→pass2→병합→검증→리포트)"); week_args(p)
     p.add_argument("--force", action="store_true", help="기간 종료 전 실행(시험용)")
     p.add_argument("--skip-registry", action="store_true", help="레지스트리 순회 생략(시험용)")
@@ -60,6 +64,9 @@ def main(argv=None):
 
     p = sub.add_parser("package", help="사내 발송 파일 생성(--send: 사내 메일로 발송)"); week_args(p); mail_args(p)
     p.add_argument("--send", action="store_true", help="패키징 뒤 바로 사내 메일로 발송")
+    p.add_argument("--approve-incomplete", metavar="사유",
+                   help="탐색 완료 검사를 통과하지 못했지만 진행한다(운영자 승인, 사유 필수. package/approval-r{n}.json에 남는다)")
+    p.add_argument("--approved-by", help="승인한 사람(기본: 로그인 사용자)")
     p = sub.add_parser("send", help="package/의 네 파일을 사내 메일로 발송"); week_args(p); mail_args(p)
     p = sub.add_parser("validate", help="JSON 파일 검증(K1~K11)")
     p.add_argument("files", nargs="+")
@@ -86,7 +93,9 @@ def main(argv=None):
             if not targets:
                 print(f"보강 대상이 없습니다({st.work_dir(week) / 'manual' / SUPPLEMENT_FILE}).")
                 return 0
-            (d / "supplement.txt").write_text(render_supplement_prompt(st, targets, s, e) + "\n", encoding="utf-8")
+            text = render_supplement_prompt(st, targets, s, e)
+            (d / "supplement.txt").write_text(text + "\n", encoding="utf-8")
+            record_prompt(st, week, "supplement.txt", text, "supplement", None, s, e, a.weeks)
             print(d / "supplement.txt")
             print(f"   → 결과 저장: {st.candidates_dir(week) / 'claude-supplement.json'} (gpt·gemini는 파일명 앞부분만 바꿈)")
             return 0
@@ -95,13 +104,26 @@ def main(argv=None):
             topics = [t for t in topics if t != "B"]
         # 재조사 T1: 최신 수집 결과에서 complete가 0건인 경쟁사를 맨 앞에 나열한다(결과가 없으면 전체 목록 그대로)
         priority = zero_complete_companies(st, week) if a.resurvey else None
+        # 순회 결과를 먼저 남긴다(4.5.1): 실패·기간 미충족 채널을 LLM 우선 확인 대상으로 넘기기 위해
+        status = registry_status(st, week)
+        if status is None and not a.no_registry:
+            from .pipeline import crawl_registry
+            print("D1 피드 순회 결과가 없어 먼저 순회합니다(registry-status.json)…")
+            crawl_registry(st, week, a.weeks)
+            status = registry_status(st, week)
         for t in topics:
-            text = render_prompt(st, t, s, e, a.resurvey, priority if t == "T1" else None)
+            text = render_prompt(st, t, s, e, a.resurvey, priority if t == "T1" else None, status)
             name = f"{'resurvey-' if a.resurvey else ''}{t}.txt"
             (d / name).write_text(text + "\n", encoding="utf-8")
+            record_prompt(st, week, name, text, "resurvey" if a.resurvey else "regular", t, s, e, a.weeks)
             print(f"{d / name}")
             print(f"   → 결과 저장: {st.candidates_dir(week) / candidate_filename('claude', t, a.resurvey)} "
                   f"(gpt·gemini는 파일명 앞부분만 바꿈)")
+        return 0
+
+    if a.cmd == "registry":
+        from .pipeline import crawl_registry
+        print(crawl_registry(st, week, a.weeks))
         return 0
 
     if a.cmd == "run":
@@ -111,7 +133,8 @@ def main(argv=None):
 
     if a.cmd == "package":
         from .pipeline import package
-        files, warns = package(st, week)
+        import getpass
+        files, warns = package(st, week, a.approve_incomplete, a.approved_by or getpass.getuser())
         for f in files:
             print(f)
         for w in warns:

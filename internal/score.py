@@ -232,10 +232,23 @@ def rescore_user(judge, event, fit, records):
     return _user(judge, event, fit, records, list(reversed(event["doc_ids"])), judge.phrase("x_rescore"))
 
 
+def near_boundary_out(events, cfg):
+    """경계 아래 미게재 사건: PASS·채점됨·지면 out이면서 점수가 게재 하한 - rescore_out_margin 이상인 사건."""
+    margin = cfg.get("rescore_out_margin", 10)
+    if margin is None or margin < 0 or "brief_min_score" not in cfg:
+        return []
+    floor = cfg["brief_min_score"] - margin
+    return [e for e in events if e["slot"] == "out" and e["kind"] == "event" and e["status"] == "PASS"
+            and e.get("score") and e["score"].get("total") is not None and e["score"]["total"] >= floor]
+
+
 def rescore_events(judge, events, records, fit, cfg=None):
     """편성(핵심·단신)된 사건을 다시 채점한다. 반환: {event_id: 다시 채점한 사건 사본 | None(자동 판정 실패)}.
     원래 사건은 바꾸지 않는다. 사본은 1차와 같은 규칙(apply_result)으로 합계·상한을 계산한다."""
     targets = [e for e in events if e["slot"] in ("core", "brief") and e["kind"] == "event" and e.get("score")]
+    # 경계 아래 미게재 사건(P1, 2026-12-05): 게재 하한 바로 아래이거나 편성 한도로 빠진 PASS 사건도 다시 채점한다.
+    # 한 번의 채점 흔들림으로 중요한 소식이 빠지는 것을 막는다(다시 채점하면 게재되는 사건만 편집자에게 보인다)
+    targets += near_boundary_out(events, cfg or {})
     if judge.batching:
         judge.prefetch([("s4_score", rescore_user(judge, ev, fit, records), SCORE_SCHEMA) for ev in targets])
     out = {}

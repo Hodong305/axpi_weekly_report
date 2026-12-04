@@ -70,8 +70,10 @@ def env(tmp_path, monkeypatch):
     (pkg / file_name(WEEK, "report", 1, "md")).write_text("# 리포트\n", encoding="utf-8")
     manifest = {"schema_version": "4.6", "issue_week": WEEK, "revision": 1, "window_weeks": 1,
                 "summary": {"records": 7, "complete": 6, "partial": 1, "drop": 0, "paywall": 0},
-                "files": [], "warnings": ["K10 complete 6건 < intake_min 10"]}
+                "files": [], "warnings": ["K10 complete 6건 < intake_min 10"], "discovery": {"ok": True, "missing": []}}
     (pkg / file_name(WEEK, "manifest", 1)).write_text(json.dumps(manifest), encoding="utf-8")
+    (out / file_name(WEEK, "discovery", 1)).write_text(json.dumps({"ok": True, "missing": [], "tasks": [],
+                                                                  "resurvey": {"needed": False, "done": False}}), encoding="utf-8")
     cfg = {"smtp_host": "smtp.example.com", "smtp_port": 587, "security": "starttls", "username": "you@example.com",
            "from_addr": "you@example.com", "to_addrs": ["inbox@company.example", "b@company.example"], "max_total_mb": 20}
     cfgp = tmp_path / "mail.local.yaml"
@@ -183,7 +185,7 @@ def test_cli_send_and_package_send(env, monkeypatch, capsys):
     assert "이미 보냈습니다" in capsys.readouterr().out
     # package --send: 패키징은 성공하고 발송 실패 시 종료 코드만 1
     import collector.pipeline as pl
-    monkeypatch.setattr(pl, "package", lambda s, w: ([pkg / "a"], []))
+    monkeypatch.setattr(pl, "package", lambda s, w, *a: ([pkg / "a"], []))
     FakeSMTP.fail = True
     (pkg / "sent-r1.json").unlink()
     assert cli.main(["package", "--issue-week", WEEK, "--send", "--mail-config", str(cfgp)]) == 1

@@ -187,6 +187,10 @@ def render_rescore(item, ev, label):
         lines.append(f"게재 상한: 1차 {cap.get(item['cap'], item['cap'])} → 재채점 {cap.get(item['alt_cap'], item['alt_cap'])}"
                      + (f"({why})" if why else ""))
     mark = {item["slot"]: " (자동 편성)"}
+    if item["slot"] == "out":
+        lines.append(f"1차 편성에서 빠진 이유: {ev.get('note') or '-'}")
+        lines += [f" 1) 핵심   2) 단신   3) 게재하지 않음 (자동 편성)   (이유는 끝에 #, 예: 3 #근거가 매체 보도뿐)", "응답:"]
+        return "\n".join(lines)
     lines += [f" 1) 핵심{mark.get('core', '')}   2) 단신{mark.get('brief', '')}   (이유는 끝에 #, 예: 2 #근거가 매체 보도뿐)",
               "응답:"]
     return "\n".join(lines)
@@ -390,7 +394,7 @@ def _punch_line(i, p):
     return f"C{i} {p['big']} · {p['text']} / {p['twist']}" + (" (권장)" if i == 1 else "")
 
 
-def render_review2(issue_week, draft, warnings, cfg=None, img=None):
+def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None):
     cfg = cfg or {}
     from .draft import POINT_LABELS, TOPIC_LABEL
     lines = [f"{BAR} 검토 요청 ② 머리부·제목 · {issue_week} {BAR}",
@@ -430,6 +434,9 @@ def render_review2(issue_week, draft, warnings, cfg=None, img=None):
         if w.get("fix"):
             s += f" → 수정안: \"{w['fix']['new']}\""
         lines.append(s)
+    if missing is not None:
+        from .trace import render_lines
+        lines += render_lines(missing)
     lines += ["",
               "[선택] 예: A2 B1 C1 D 핵심1=a E1=수정 G2:\"설비 이상 감지·분류 시스템\"",
               " - A: A1~A3, 또는 A:\"직접 쓴 헤드라인\"",

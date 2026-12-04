@@ -100,6 +100,37 @@ def network_block_lines(hosts, issue_week):
             "- " + ", ".join(hosts), ""]
 
 
+STATUS_KO = {"complete": "완료", "searched_zero": "검색 완료·0건", "not_run": "미실행", "failed": "실패", "stale": "이전 프롬프트의 답"}
+
+
+def discovery_lines(dsc):
+    """## 탐색 완료 검사: 모델 × 주제 표(4.5.1)."""
+    if not dsc:
+        return []
+    topics = sorted({t["topic"] for t in dsc["tasks"]}, key=lambda x: (x == "B", x))
+    L = ["## 탐색 완료 검사", f"- 결과: {'통과' if dsc['ok'] else '**미통과** — package가 멈춥니다'} · 필수 모델 {', '.join(dsc['agents'])}",
+         "", "| 모델 | " + " | ".join(topics) + " |", "|---|" + "---|" * len(topics)]
+    by = {(t["agent"], t["topic"]): t for t in dsc["tasks"]}
+    for a in dsc["agents"]:
+        L.append(f"| {a} | " + " | ".join(STATUS_KO.get(by[(a, tp)]["status"], by[(a, tp)]["status"]) if (a, tp) in by else "-"
+                                         for tp in topics) + " |")
+    rs = dsc.get("resurvey") or {}
+    if rs.get("needed") or rs.get("requested_topics"):
+        L.append("")
+        L.append(f"- 재조사: 필요 {'예' if rs.get('needed') else '아니오'} · 요청 주제 {', '.join(rs.get('requested_topics') or []) or '-'}"
+                 f" · 완료 {', '.join(rs.get('done_topics') or []) or '-'}")
+        for r in rs.get("reasons") or []:
+            L.append(f"  - {r['code']}: {r['detail']}")
+    sp = dsc.get("supplement")
+    if sp:
+        L.append("")
+        L.append(f"- 보강 대상 {len(sp['targets'])}건 · 처리 근거 있음 {len(sp['handled'])}건 · 답한 모델 {', '.join(sp['answered_agents']) or '-'}")
+        for t in sp["unhandled"]:
+            L.append(f"  - {t}: 처리 근거 없음(본문 링크 수집·보강 후보·searched 모두 없음) — 사내 S2X가 다시 멈춥니다")
+    L.append("")
+    return L
+
+
 def write_report(settings, docs, stats, meta, errors, path):
     m = docs["merged"]
     recs = m["records"]
@@ -111,22 +142,27 @@ def write_report(settings, docs, stats, meta, errors, path):
     L.append(f"- 생성: {m['generated_at']} · 수집기 {m['generator']['version']} · 레지스트리 {m['generator']['registry_version']} · 설정 {m['generator']['config_version']}")
     s = m["summary"]
     L.append(f"- **complete {s['complete']}** / partial {s['partial']} / drop {s['drop']} (유료 {s['paywall']}) / 전체 {s['records']}")
-    imin = settings.c["thresholds"]["intake_min"]
-    if s["complete"] < imin and not m.get("resurvey"):
-        L.append(f"- ⚠ complete가 intake_min({imin}) 미만입니다. **재조사 필요**: "
-                 f"`python -m collector prompt --issue-week {m['issue_week']} --resurvey` 로 프롬프트를 만들고, "
+    dsc = stats.get("discovery")
+    rs = (dsc or {}).get("resurvey") or {}
+    weeks_opt = " --weeks 2" if m.get("window_weeks") == 2 else ""
+    if rs.get("needed") and not rs.get("done"):
+        # 재조사 필요(4.5.1): 재조사 기록이 있어도 요청한 주제마다 유효한 결과가 없으면 계속 '필요'로 남는다
+        L.append(f"- ⚠ **재조사 필요**(미완료 주제 {', '.join(rs.get('missing_topics') or []) or '-'}): "
+                 + "; ".join(r["detail"] for r in rs.get("reasons") or [])
+                 + f" — `python -m collector prompt --issue-week {m['issue_week']}{weeks_opt} --resurvey`로 프롬프트를 만들고 "
                  f"결과를 `candidates/{{agent}}-resurvey-{{T1..T4}}.json`으로 저장한 뒤 `run`을 다시 실행하세요.")
     if m.get("resurvey"):
-        L.append(f"- 재조사: {m['resurvey']['report']}")
+        L.append(f"- 재조사: {m['resurvey']['report']}" + (" · 요청 주제 모두 완료" if rs.get("done") else
+                                                           f" · 미완료 주제 {', '.join(rs.get('missing_topics') or [])}" if rs.get("requested_topics") else ""))
     L.append(f"- 기간 이후 발행이라 다음 주로 넘긴 후보: {len(stats['future'])}건")
     if stats.get("browser_error"):
         L.append(f"- ⚠ 브라우저 재시도를 못 했습니다({stats['browser_error']}). `playwright install chromium`을 하거나 "
                  f"이미 있는 Chromium 경로를 `MTCAX_BROWSER`(또는 config `collection.browser_executable`)에 적으세요.")
-    agents = {g.get("agent") for g in stats.get("llm_files") or [] if g.get("agent") and g.get("valid")}
-    missing = [x for x in ("claude", "gpt", "gemini") if x not in agents]
-    if missing:      # 세 모델 탐색이 기본(4.2, 2026-12-03). Claude는 수집을 실행하는 에이전트가 직접 돌린다
-        L.append(f"- ⚠ LLM 후보가 없는 모델: {', '.join(missing)} — 세 모델(claude·gpt·gemini) 탐색이 기본입니다. "
-                 f"Claude Code로 실행 중이면 에이전트가 프롬프트로 직접 웹 검색해 `candidates/claude-{{T1..T4,B}}.json`을 저장한 뒤 `run`을 다시 실행하세요.")
+    if dsc and dsc.get("missing"):
+        # 탐색 완료 검사(4.5.1): 모델 × 주제 작업 하나하나를 본다(모델에 유효 URL이 하나라도 있으면 경고가 사라지던 문제 수정)
+        L.append(f"- ⚠ **미완료 탐색 작업 {len(dsc['missing'])}/{len(dsc['tasks'])}개**: {', '.join(dsc['missing'])} — "
+                 f"결과를 `candidates/{{agent}}-{{T1..T4,B}}.json`으로 저장한 뒤 `run`을 다시 실행하세요. "
+                 f"이대로는 `package`가 멈춥니다(운영자 승인 `--approve-incomplete \"사유\"`로만 진행).")
     sk = stats.get("skipped_hosts") or {}
     if sk:           # 응답 없는 사이트 포기(2026-12-03)
         L.append("- ⚠ 응답이 없어 이번 실행에서 포기한 사이트: " + ", ".join(f"{h}({n}건)" for h, n in sorted(sk.items(), key=lambda x: -x[1]))
@@ -143,6 +179,7 @@ def write_report(settings, docs, stats, meta, errors, path):
         L.append(f"- ⚠ **네트워크 제한으로 막힌 사이트 {len(blocked)}곳** — 아래 '네트워크 제한으로 막힌 사이트'를 먼저 확인하세요(재조사로 해결되지 않습니다).")
     L.append("")
     L += network_block_lines(blocked, m["issue_week"])
+    L += discovery_lines(dsc)
 
     errs = {k: v for k, v in errors.items() if v[0] or v[1]}
     L.append("## 검증")

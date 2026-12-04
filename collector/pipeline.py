@@ -12,6 +12,7 @@ import yaml
 from . import __version__
 from .build import build_record, doc_key, failed_record, sort_attempts, sorted_discovery
 from .candidates import SUPPLEMENT_FILE, load_candidate_files, load_manual_urls, load_supplement_links
+from . import discovery
 from .extract import normalize_record_links, plausible_date
 from .fetch import Fetched, Fetcher, now_kst
 from .ref import KST, weekly_window
@@ -361,8 +362,15 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         all_errors[phase] = (errs, warns)
         path = out_dir / file_name(issue_week, phase, revision)
         path.write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # 탐색 완료 검사(4.5.1): 모델 × 주제 작업별 상태와 재조사 필요·완료. package·send가 같은 revision의 결과를 확인한다
+    stats["discovery"] = discovery.evaluate(settings, issue_week, docs["merged"], stats, work / "candidates")
+    discovery.write(settings, issue_week, revision, stats["discovery"])
+    write_registry_status(settings, issue_week, stats)
     report_path = write_report(settings, docs, stats, meta, all_errors, out_dir / file_name(issue_week, "report", revision, "md"))
     log(f"  merged: {docs['merged']['summary']}")
+    if not stats["discovery"]["ok"]:
+        for ln in discovery.blocking_lines(stats["discovery"]):
+            log("  ⚠ " + ln)
     log(f"  리포트: {report_path}")
     bad = {k: v[0] for k, v in all_errors.items() if v[0]}
     if bad:
@@ -393,11 +401,60 @@ def build_resurvey(records, meta, llm_logs):
     return {"before_count": before, "after_count": after, "topics_checked": topics, "report": report}
 
 
-def package(settings, issue_week):
+REGISTRY_STATUS = "registry-status.json"
+
+
+def write_registry_status(settings, issue_week, stats):
+    """D1 고정 순회 결과(4.5.1). 다음 prompt가 실패·기간 미충족 채널을 LLM 우선 확인 대상으로 넘기는 데 쓴다."""
+    rows = []
+    pubs = {s["id"]: s.get("publisher") for s in settings.sources}
+    for g in stats.get("registry") or []:
+        if g.get("status") == "skip":
+            continue
+        ok = g.get("status") == 200 and g.get("covers_start") is not False
+        rows.append({"id": g["id"], "publisher": pubs.get(g["id"]), "status": g.get("status"), "items": g.get("items"),
+                     "kept": g.get("kept"), "oldest": g.get("oldest"), "covers_start": g.get("covers_start"),
+                     "note": g.get("note"), "ok": ok})
+    p = settings.work_dir(issue_week) / REGISTRY_STATUS
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"issue_week": issue_week, "generated_at": now_kst(), "sources": rows}, ensure_ascii=False, indent=1)
+                 + "\n", encoding="utf-8")
+    return p
+
+
+def crawl_registry(settings, issue_week, weeks=1, log=print):
+    """D1 피드 순회만 해서 registry-status.json을 남긴다(prompt 전에 실행: 실패·미충족 채널을 프롬프트에 넣는다)."""
+    cfg = settings.c
+    start, end = weekly_window(issue_week, weeks)
+    fetcher = Fetcher(cfg)
+    stats = {"registry": []}
+    try:
+        for src in settings.sources:
+            _, slog = crawl_source(src, fetcher, start, end, cfg["collection"]["feed_date_margin_days"],
+                                   cfg["collection"]["max_items_per_source"], cfg["collection"].get("registry_keywords"))
+            stats["registry"].append(slog)
+            if slog["status"] != "skip":
+                log(f"  D1 피드 {src['id']}: {slog['kept']}/{slog['items']} {slog['note']}")
+    finally:
+        fetcher.close()
+    return write_registry_status(settings, issue_week, stats)
+
+
+def package(settings, issue_week, approve_reason=None, approved_by=None):
     out_dir = settings.out_dir(issue_week)
     rev = next_revision(out_dir, issue_week) - 1
     if rev < 1:
         raise SystemExit("먼저 run을 실행하세요.")
+    # 탐색 완료 검사(4.5.1): 필수 작업이 끝나지 않았으면 멈춘다. 운영자 승인(사유) 기록이 있으면 진행하고 manifest에 남긴다
+    if approve_reason:
+        result = discovery.load(settings, issue_week, rev)
+        if result is None or not result["ok"]:
+            discovery.record_approval(settings, issue_week, rev, approve_reason, approved_by, result)
+    passed, dresult, approval, why = discovery.gate(settings, issue_week, rev)
+    if not passed:
+        raise SystemExit("탐색 완료 검사를 통과하지 못해 패키징하지 않습니다:\n" + "\n".join(why)
+                         + "\n빠진 탐색을 채운 뒤 run을 다시 실행하세요. 그래도 진행해야 하면 "
+                         "`package --approve-incomplete \"사유\"`로 운영자 승인을 기록합니다.")
     intake = out_dir / file_name(issue_week, "intake", rev)
     report = out_dir / file_name(issue_week, "report", rev, "md")
     doc = load_json(intake)
@@ -425,7 +482,11 @@ def package(settings, issue_week):
         files.append({"name": p.name, "bytes": len(b), "sha256": hashlib.sha256(b).hexdigest()})
     manifest = {"schema_version": "4.6", "issue_week": issue_week, "revision": rev,
                 "window_weeks": doc["window_weeks"], "summary": doc["summary"], "files": files,
-                "warnings": warns, "generated_at": now_kst()}
+                "warnings": warns, "generated_at": now_kst(),
+                "discovery": {"revision": rev, "ok": bool(dresult and dresult["ok"]), "missing": (dresult or {}).get("missing"),
+                              "resurvey": {k: (dresult or {}).get("resurvey", {}).get(k) for k in ("needed", "done", "missing_topics")},
+                              "approval": approval, "supplement": (dresult or {}).get("supplement"),
+                              "dropouts": (dresult or {}).get("dropouts") or []}}
     mf = pkg / file_name(issue_week, "manifest", rev)
     mf.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return [gz, raw, rep, mf] + ([zpath] if media_files else []), warns

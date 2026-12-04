@@ -235,3 +235,70 @@ def test_auto_approval_shows_only_to_editor_not_in_newsletter(tmp_path, capsys):
     assert len(texts) >= 3
     for t in texts:
         assert not any(w in t for w in ("자동 승인", "자동 편성", "검토 요청", "재채점", "편성표"))
+
+
+def boundary_client():
+    """확인 채점에서만 Foundry 사건(1차 57점)의 지표를 올려, 게재 하한(60) 아래로 빠졌던 사건이 다시 채점하면 게재되게 한다."""
+    c = FakeClient()
+    base = c.r_s4_score
+
+    def s4(user):
+        out = base(user)
+        if "[확인 채점]" in user and '"subject": "Foundry Co"' in user:
+            out["score_tiers"]["mtc_area"] = {"tier": 30, "reason": "팹 수율 분석에 직접 연결"}
+            out["score_tiers"]["evidence_level"] = {"tier": 30, "reason": "회사 공식 발표의 운영 수치"}
+        return out
+    c.overrides["s4_score"] = s4
+    return c
+
+
+def test_rescore_reaches_unpublished_events_just_below_the_floor(tmp_path, capsys):
+    """P1(2026-12-05): S5R이 게재 하한 바로 아래 미게재 사건도 다시 채점한다. 다시 채점하면 게재되는 사건만 묻고, '게재하지 않음'을 고를 수 있다."""
+    pkg = make_package(tmp_path, no_hold_records())
+    client = boundary_client()
+    assert pipe(tmp_path, client, brief_min_score=60).start(pkg) == 4
+    out = capsys.readouterr().out
+    assert "경계 아래 미게재 1건 포함" in out
+    assert "자동 편성 제외 → 다시 채점하면" in out and "3) 게재하지 않음 (자동 편성)" in out
+    assert "1차 편성에서 빠진 이유: 점수 미달(57<60)" in out
+    assert pipe(tmp_path, client, ["2 #공식 운영 수치 확인"], brief_min_score=60).resume() == 4
+    ev = next(e for e in state(tmp_path)["events"] if e["subject"] == "Foundry Co")
+    assert ev["slot"] == "brief" and ev["note"].startswith("재채점 확인으로 게재")
+    d = [x for x in edits(tmp_path) if x["action"] == "rescore_decision"]
+    assert d[0]["auto_slot"] == "out" and d[0]["chosen"] == "brief" and d[0]["reason"] == "공식 운영 수치 확인"
+
+
+def test_rescore_out_kept_out_when_not_asked_and_flagged(tmp_path, capsys):
+    pkg = make_package(tmp_path, no_hold_records())
+    assert pipe(tmp_path, boundary_client(), brief_min_score=60, rescore_ask=False).start(pkg) == 4
+    ev = next(e for e in state(tmp_path)["events"] if e["subject"] == "Foundry Co")
+    assert ev["slot"] == "out" and "재채점 시 게재" in ev["flags"]
+    assert "검토 ②의 '누락 점검'에 남깁니다" in capsys.readouterr().out
+
+
+def test_rescore_out_margin_negative_turns_off(tmp_path):
+    pkg = make_package(tmp_path, no_hold_records())
+    client = boundary_client()
+    assert pipe(tmp_path, client, brief_min_score=60, rescore_out_margin=-1).start(pkg) == 4
+    rescored = [u for n, u in client.calls if n == "s4_score" and "[확인 채점]" in u]
+    assert len(rescored) == 2                      # 편성된 2건만
+
+
+def test_trace_csv_and_missing_check_in_review2(tmp_path, capsys):
+    """P1 누락 추적: 자료마다 단계·사유가 trace.csv에 남고, 중요 후보 누락이 검토 ②의 'M 누락 점검'에 보인다(사외 설정에서도)."""
+    import csv
+    drops = [{"doc_id": "url1_" + "f" * 64, "url": "https://tsmc.example.com/news/1", "title": "TSMC fab AI rollout",
+              "publisher": "TSMC", "status": "partial", "reason_codes": ["FETCH_FAILED"], "why": ["경쟁사 TSMC"],
+              "routes": ["llm_search:gpt"]}]
+    pkg = make_package(tmp_path, no_hold_records(), mutate_manifest=lambda m: m.update(discovery={"dropouts": drops}))
+    assert pipe(tmp_path, boundary_client(), brief_min_score=60, rescore_ask=False).start(pkg) == 4
+    out = capsys.readouterr().out
+    m = out.split("[M 누락 점검]", 1)[1].split("[선택]", 1)[0]
+    assert "중요 후보 2건" in m and "[수집 실패] TSMC fab AI rollout" in m and "[경계 아래(더 볼 거리)]" in m
+    rows = list(csv.DictReader(open(tmp_path / "review" / f"{WEEK}-trace.csv", encoding="utf-8-sig")))
+    by = {r["title"]: r for r in rows}
+    assert by["TSMC fab AI rollout"]["outcome"] == "미반입" and by["TSMC fab AI rollout"]["drop_stage"] == "수집"
+    syn = next(r for r in rows if r["publisher"].startswith("Synopsys"))
+    assert syn["fit"] == "EXCLUDE" and syn["drop_stage"] == "1단계" and "DESIGN_ONLY" in syn["drop_reason"]
+    assert {r["outcome"] for r in rows} >= {"핵심", "미반입", "더 볼 거리"}
+    assert state(tmp_path)["metrics"]["trace"]["missing"] == 2

@@ -18,5 +18,8 @@ LLM은 정규 탐색과 같이 **후보 URL만** 찾는다. 받은 URL은 수집
 {{items}}
 
 JSON 객체 하나로만 답하라. 설명문·코드 펜스를 붙이지 마라.
-{"candidates":[{"url":"https://...","for_doc":"url1_…","found_via":"사용한 검색어 또는 확인한 채널"}]}
+{"candidates":[{"url":"https://...","for_doc":"url1_…","found_via":"사용한 검색어 또는 확인한 채널"}],
+ "searched":[{"for_doc":"url1_…","checked":["실제로 실행한 검색어 또는 확인한 채널"]}]}
+"searched"에는 자료 목록의 모든 doc_id를 한 번씩 적고, 그 자료를 위해 실제로 실행한 검색어·확인한 채널을 적는다.
+같은 사건의 원문을 찾지 못한 자료도 checked를 채워 적는다(빈 checked는 '탐색하지 않음'으로 처리된다).
 <!-- PROMPT END -->

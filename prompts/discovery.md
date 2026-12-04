@@ -42,6 +42,9 @@ IR 자료, 기술 블로그, 학회·컨퍼런스 발표, 현지어 사이트, �
 [출력] 다른 설명 없이 아래 형식의 JSON 객체 하나만 출력한다. 찾은 것이 없으면 "candidates": [] 로 출력한다.
 {"candidates":[{"url":"https://...","title":"페이지 제목","publisher":"발행처",
   "published_date_hint":"YYYY-MM-DD 또는 null","topic_hints":["{{topic_code}}"],"track":"{{default_track}}",
-  "found_via":"사용한 검색어 또는 확인 경로","note":"한 문장 이내"}]{{coverage_key}}}
+  "found_via":"사용한 검색어 또는 확인 경로","note":"한 문장 이내"}],
+ "searched":["실제로 실행한 검색어 또는 확인한 채널(발행처 목록 페이지 등)"]{{coverage_key}}}
 {{coverage_note}}
+"searched"에는 이번 답을 만들며 실제로 실행한 검색어와 직접 열어 본 목록 페이지를 빠짐없이 적는다. 찾은 것이 없어도 비워 두지 않는다
+(빈 searched와 빈 candidates는 '검색하지 않음'으로 처리된다).
 <!-- PROMPT END -->

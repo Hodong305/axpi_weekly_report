@@ -230,7 +230,10 @@ def rescore_crossings(events, alts, cfg, records=None):
         asc = alt.get("score") or {}
         items.append(dict(item, alt_status=alt["status"], alt_slot=alt_slot, alt_total=asc.get("total"),
                           alt_tiers=dict(asc.get("tiers") or {}), alt_reasons=dict(asc.get("tier_reasons") or {}),
-                          alt_cap=alt["cap"], alt_cap_reasons=list(alt.get("cap_reasons") or []), crossed={ev["slot"], alt_slot} == {"core", "brief"}))
+                          alt_cap=alt["cap"], alt_cap_reasons=list(alt.get("cap_reasons") or []),
+                          # 경계: 핵심↔단신을 넘거나, 미게재(out) 사건이 다시 채점하면 게재되는 경우
+                          crossed={ev["slot"], alt_slot} == {"core", "brief"}
+                          or (ev["slot"] == "out" and alt_slot in ("core", "brief"))))
     return items
 
 

@@ -131,6 +131,7 @@ internal:
   review1_ask: when_needed    # 검토 요청 ①: when_needed(보류 사건·중복 의심·경계 동점이 있을 때만 묻고 없으면 자동 승인) / always(매주 묻기) / never(묻지 않고 자동 편성안대로, 사외 프로필)
   rescore_check: true         # S5R 재채점 확인: 편성된 사건을 한 번 더 채점해 핵심↔단신 경계를 넘는 사건만 편집자에게 묻는다
   rescore_ask: true           # 경계를 넘은 사건을 편집자에게 물을지. false면 묻지 않고 1차 편성 유지(사외 프로필)
+  rescore_out_margin: 10      # 경계 아래 미게재 사건도 재채점: 게재 하한 - 이 값 이상인 PASS 사건(음수면 끔). 다시 채점하면 게재되는 사건만 묻는다
   supplement_loop: false      # S2X 보강 수집 1회: 분야를 정하지 못한 자료의 본문 링크·1차 출처를 수집기로 더 모은다(사외 프로필 true, 사내망은 인터넷이 없어 false)
   supplement_max: 0           # 보강 대상 최대 건수. 0 = '분야 판정 불가' 자료 전부(2026-12-04). 경쟁사가 보이는 자료 먼저
   radar_draft: true           # 경쟁사 레이더 초안: 발송 확인 직전 모델이 칩메이커 기사마다 영역·단계를 정해 radar.yaml에 미리 채운다(편집자는 특이사항만 고침, 설계서 9.8)

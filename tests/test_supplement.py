@@ -133,9 +133,29 @@ def test_supplement_loop_writes_targets_and_promotes_when_new_source_advances(tm
     assert st["stage"] == "S3" and st["supplement"]["status"] == "done"
     assert st["supplement"]["added"] == [new["doc_id"]] and st["supplement"]["promoted"] == [vague["doc_id"]]
     assert st["fit"][vague["doc_id"]]["decision"] == "ADVANCE" and "보강으로 진행" in st["fit"][vague["doc_id"]]["flags"]
-    assert st["metrics"]["supplement"] == {"targets": 1, "added": 1, "promoted": 1}
+    assert st["metrics"]["supplement"] == {"targets": 1, "added": 1, "promoted": 1, "unhandled": 0}
     judged = [u for n, u in client.calls[calls_before:] if n == "s2_fit"]
     assert len(judged) == 1 and new["doc_id"] in judged[0]              # 이전 자료는 저장된 응답을 쓴다(새 자료만 판정)
+
+
+def test_new_revision_without_evidence_for_target_keeps_waiting(tmp_path, monkeypatch, capsys):
+    """보강 완료 판정(4.5.1): 새 revision이 와도 대상 자료를 가리키는 수집 기록이나 검색 근거가 없으면 다시 멈춘다."""
+    recs = sample_records()
+    vague = next(r for r in recs if r["publisher"] == "Vague Co")
+    pkg = make_package(tmp_path, recs)
+    client = FakeClient()
+    assert ext_pipe(tmp_path, client).start(pkg) == 5
+    make_package(tmp_path, recs, revision=2)                  # 다시 수집만 하고 보강 답은 없음
+    capsys.readouterr()
+    assert ext_pipe(tmp_path, client).resume() == 5
+    assert f"처리 근거가 없는 보강 대상 1건: {vague['doc_id']}" in capsys.readouterr().out
+    # 검색 근거(manifest)가 있으면 후보 0건이어도 처리된 것으로 본다
+    make_package(tmp_path, recs, revision=3, mutate_manifest=lambda m: m.update(discovery={"supplement": {
+        "targets": {vague["doc_id"]: {"body_link_docs": [], "llm_docs": [], "searched_by": ["gpt"]}}}}))
+    monkeypatch.setattr(Pipeline, "step_S3", lambda self: (_ for _ in ()).throw(Interrupted()))
+    assert ext_pipe(tmp_path, client).resume() == 2
+    st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    assert st["stage"] == "S3" and st["supplement"]["status"] == "done" and st["supplement"]["unhandled"] == []
 
 
 def test_supplement_loop_is_off_inside_and_skipped_without_new_package(tmp_path):

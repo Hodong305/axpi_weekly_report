@@ -64,11 +64,20 @@ def load_candidate_files(directory):
             continue
         agent, topic, resurvey, supplement = m["agent"], m["topic"], bool(m["resurvey"]), bool(m["supplement"])
         log = {"file": p.name, "agent": agent, "topic": "보강" if supplement else topic, "resurvey": resurvey, "valid": 0,
-               "invalid": 0, "error": None, "coverage": []}
+               "invalid": 0, "error": None, "coverage": [], "searched": False, "searched_docs": []}
         try:
             obj = _extract_json(p.read_text(encoding="utf-8"))
             items = obj.get("candidates", []) if isinstance(obj, dict) else []
             log["coverage"] = _norm_coverage(obj.get("coverage") if isinstance(obj, dict) else None)
+            if not isinstance(obj, dict) or not isinstance(obj.get("candidates", []), list):
+                raise ValueError("candidates 배열 없음")
+            # 검색 근거(4.5.1): 0건 결과를 '검색 완료'로 인정하려면 searched(확인한 검색어·채널) 또는 coverage.checked가 있어야 한다
+            searched = obj.get("searched")
+            log["searched_docs"] = sorted({str(x.get("for_doc")).strip() for x in searched if isinstance(x, dict)
+                                           and x.get("for_doc") and x.get("checked")}) if isinstance(searched, list) else []
+            log["searched"] = bool(isinstance(searched, list) and any(
+                (isinstance(x, str) and x.strip()) or (isinstance(x, dict) and x.get("checked")) for x in searched)) \
+                or any(c["checked"] for c in log["coverage"])
         except (ValueError, json.JSONDecodeError) as e:
             log["error"] = f"JSON 파싱 실패: {e}"[:200]
             logs.append(log)
@@ -201,7 +210,28 @@ COVERAGE_NOTE = ('"coverage"에는 위 목록의 모든 회사를 한 번씩 적
                  'found는 그 회사에서 찾아 candidates에 넣은 URL 수다. 확인하지 못한 회사도 checked를 빈 배열로 적는다.')
 
 
-def render_prompt(settings, topic, start, end, resurvey=False, priority_companies=None):
+def registry_status(settings, issue_week):
+    """D1 순회 결과(work/{주차}/registry-status.json, collector registry·run이 쓴다). 없으면 None."""
+    p = Path(settings.work_dir(issue_week)) / "registry-status.json"
+    if not p.exists():
+        return None
+    try:
+        return {r["id"]: r for r in json.loads(p.read_text(encoding="utf-8")).get("sources", [])}
+    except (ValueError, OSError, KeyError):
+        return None
+
+
+def _crawl_note(row):
+    if row is None:
+        return "이번 주 순회 결과 없음"
+    if row.get("status") != 200:
+        return f"자동 순회 실패: {row.get('note') or row.get('status')}"
+    if row.get("covers_start") is False:
+        return f"피드가 기간 시작까지 닿지 않음(가장 오래된 항목 {row.get('oldest')})"
+    return None
+
+
+def render_prompt(settings, topic, start, end, resurvey=False, priority_companies=None, status=None):
     if topic not in PROMPT_TOPICS:
         raise ValueError(f"topic은 {PROMPT_TOPICS} 중 하나")
     tpl = (settings.root / "prompts" / "discovery.md").read_text(encoding="utf-8")
@@ -209,7 +239,11 @@ def render_prompt(settings, topic, start, end, resurvey=False, priority_companie
     q = settings.queries
     tdef = q["topics"][topic]
     crawl = ("rss", "sitemap", "list_html")
-    crawled = [s["publisher"] for s in settings.sources if s["method"] in crawl and s.get("verified")]
+    # 순회 결과(4.5.1): 이번 주 실제로 순회해 기간 시작까지 덮은 발행처만 '이미 순회'로 안내한다.
+    # 순회 실패·기간 미충족·순회 결과가 없는 발행처는 LLM이 직접 확인할 우선 대상으로 넘긴다(프롬프트가 순회보다 앞서던 문제 수정)
+    crawl_src = [s for s in settings.sources if s["method"] in crawl and s.get("verified")]
+    crawled = [s["publisher"] for s in crawl_src if status is not None and _crawl_note(status.get(s["id"])) is None]
+    short = [s for s in crawl_src if status is None or _crawl_note(status.get(s["id"])) is not None]
 
     def relevant(s):
         if topic == "B":
@@ -218,6 +252,8 @@ def render_prompt(settings, topic, start, end, resurvey=False, priority_companie
     # 순회하지 않거나 아직 확인되지 않은 발행처는 LLM이 직접 확인한다(순회 실패 시 누락 방지)
     search_first = [f"{s['publisher']} ({s.get('home_url', '')})" for s in settings.sources
                     if relevant(s) and (s["method"] not in crawl or not s.get("verified"))]
+    search_first += [f"{s['publisher']} ({s.get('home_url', '')}) — {_crawl_note((status or {}).get(s['id']))}, "
+                     f"이번 기간 목록을 처음부터 직접 확인" for s in short if relevant(s)]
     queries = tdef.get("resurvey_queries" if resurvey else "queries", [])
     fmt = lambda xs: "\n".join(f"  - {x}" for x in xs) or "  - (없음)"
     values = {

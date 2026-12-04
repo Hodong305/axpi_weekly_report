@@ -11,7 +11,7 @@ from datetime import datetime
 import yaml
 
 from . import checks, draft as draftmod, fingerprint, glossary as glossmod, events as ev_mod, fit as fit_mod, metrics, render, review as rv, score as sc_mod
-from . import select as sel
+from . import select as sel, trace as trace_mod
 from .common import add_flag
 from .draft import SUMMARY_SCHEMA, load_draft, publisher_name, save_draft
 from .intake import IntakeError, load_package
@@ -303,17 +303,38 @@ class Pipeline:
                 sup.update(status="skipped", reason=self.skip_supplement)
                 self.step_header("S2X", f"보강 없이 진행(사유: {self.skip_supplement})")
             else:
+                unhandled = self.unhandled_supplement(sup["targets"])
+                if unhandled and not self.skip_supplement:
+                    # 보강 완료 판정(4.5.1): 새 revision만으로 끝난 것으로 보지 않는다. 대상마다 본문 링크 수집·보강 후보·검색 근거 중
+                    # 하나가 있어야 한다. 없으면 같은 대상으로 다시 멈춘다(수집할 수 없으면 --skip-supplement "사유")
+                    self.step_header("S2X", f"새 패키지 r{rev}에 처리 근거가 없는 보강 대상 {len(unhandled)}건: " + ", ".join(unhandled))
+                    self.supplement_howto()
+                    raise SupplementWait()
+                if unhandled:
+                    sup["unhandled_reason"] = self.skip_supplement
                 self.step_header("S2X", f"새 패키지 r{rev} 반영")
                 self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
                 added = sorted(set(self.records) - set(sup["doc_ids"]))
                 promoted = self.promote_supplemented(sup["targets"], added)
-                sup.update(status="done", added=added, promoted=promoted)
+                sup.update(status="done", added=added, promoted=promoted, unhandled=unhandled)
                 self.io.write(f"보강 자료 {len(added)}건 추가, 분야가 정해진 대상 {len(promoted)}건")
             self.state["metrics"]["supplement"] = {"targets": len(sup["targets"]), "added": len(sup.get("added") or []),
                                                    "promoted": len(sup.get("promoted") or [])}
+            self.state["metrics"]["supplement"]["unhandled"] = len(sup.get("unhandled") or [])
             self.log.write(kind="supplement", review="S2X", **self.state["metrics"]["supplement"],
                            **({"skip_reason": sup["reason"]} if sup.get("reason") else {}))
         self.goto("S3")
+
+    def unhandled_supplement(self, targets):
+        """처리 근거가 없는 보강 대상. 근거: 대상 doc_id를 가리키는 수집 기록(본문 링크·보강 후보) 또는 manifest의 searched 기록."""
+        cov = ((self.pkg.manifest or {}).get("discovery") or {}).get("supplement") or {}
+        searched = {t for t, row in (cov.get("targets") or {}).items() if row.get("searched_by")}
+        hit = set()
+        for r in self.records.values():
+            for x in r.get("discovery") or []:
+                q = x.get("query") or ""
+                hit.update(t for t in targets if q.startswith(f"[보강] {t}"))
+        return [t for t in targets if t not in hit and t not in searched]
 
     def supplement_howto(self):
         weeks = " --weeks 2" if self.pkg.doc.get("window_weeks") == 2 else ""
@@ -404,10 +425,11 @@ class Pipeline:
         evs = self.state["events"]
         rs = self.state.get("rescore")
         if rs is None:
-            published = [e for e in evs if e["slot"] in ("core", "brief")]
+            published = [e for e in evs if e["slot"] in ("core", "brief")] + sc_mod.near_boundary_out(evs, self.cfg)
             if not self.cfg.get("rescore_check", True) or self.judge is None or not published:
                 self.step_header("S5R", "생략" + ("(설정 rescore_check: false)" if not self.cfg.get("rescore_check", True) else ""))
                 self.state["rescore"] = {"items": [], "answers": {}, "skipped": True}
+                self.update_trace()
                 self.goto("R1")
                 return
             self.step_header("S5R")
@@ -420,7 +442,8 @@ class Pipeline:
             self.log.write(kind="rescore", review="S5R", checked=len(items), crossed=[i["event_id"] for i in crossed])
             for i in crossed:
                 add_flag(next(e for e in evs if e["event_id"] == i["event_id"]), "재채점 차이")
-            self.io.write(f"확인 채점 {len(items)}건 · 핵심↔단신 경계를 넘은 사건 {len(crossed)}건")
+            self.io.write(f"확인 채점 {len(items)}건(경계 아래 미게재 {sum(1 for i in items if i['slot'] == 'out')}건 포함)"
+                          f" · 경계를 넘은 사건 {len(crossed)}건")
             self.save()
         by_id = {e["event_id"]: e for e in evs}
         rows, _, _ = rv.display_lists(evs)
@@ -432,7 +455,8 @@ class Pipeline:
                 # 사외 프로필(9.12): 묻지 않고 1차 편성을 유지한다. 흔들림은 표시·수정 이력으로 남긴다
                 rs["answers"][item["event_id"]] = {"slot": item["slot"], "reason": "자동: 1차 편성 유지(rescore_ask false)", "auto": True}
                 self.io.write(f"재채점 확인 {label}: 다시 채점하면 {rv.SLOT_KO[item['alt_slot']]}이지만 묻지 않고 "
-                              f"1차 편성({rv.SLOT_KO[item['slot']]})을 유지합니다")
+                              f"1차 편성({rv.SLOT_KO[item['slot']]})을 유지합니다"
+                              + (" — 검토 ②의 '누락 점검'에 남깁니다" if item["slot"] == "out" else ""))
                 self.edit_log({"review": "S5R", "action": "rescore_decision", "reason": rs["answers"][item["event_id"]]["reason"],
                                "auto": True, "auto_slot": item["slot"], "alt_slot": item["alt_slot"], "chosen": item["slot"],
                                "total": item["total"], "alt_total": item["alt_total"], "tiers": item["tiers"],
@@ -440,7 +464,8 @@ class Pipeline:
                 continue
 
             def handle(text, item=item):
-                return {1: "core", 2: "brief"}[rv.parse_choice(text)], rv.split_reason(text)[1]
+                n = 3 if item["slot"] == "out" else 2
+                return {1: "core", 2: "brief", 3: "out"}[rv.parse_choice(text, n)], rv.split_reason(text)[1]
             slot, reason = self.loop_review("R1-rescore", lambda: rv.render_rescore(item, ev, label), handle)
             rs["answers"][item["event_id"]] = {"slot": slot, "reason": reason}
             self.edit_log({"review": "S5R", "action": "rescore_decision", "reason": reason, "auto_slot": item["slot"],
@@ -455,10 +480,28 @@ class Pipeline:
                     ev["cap_override"] = True          # 편집자가 경계 확인에서 핵심으로 정함
                 ev["flags"] = [f for f in ev["flags"] if f != "재채점 차이"]
                 add_flag(ev, "재채점 확인")
+                if a["slot"] == "out" and a.get("auto"):
+                    add_flag(ev, "재채점 시 게재")         # 묻지 않고 빠진 채 둔 사건: 검토 ② 누락 점검에 보인다
+                elif a["slot"] != "out" and ev.get("note", "").startswith(("점수 미달", "편성 한도", "같은 주체")):
+                    ev["note"] = f"재채점 확인으로 게재(1차: {ev['note']})"
             sel.rerank(evs, self.records)
             self.state["counts"] = self.counts()
             sel.write_csv(self.s.selection_path(self.week), evs, self.records, self.cfg)
+        self.update_trace()
         self.goto("R1")
+
+    def update_trace(self, d=None):
+        """누락 추적(9.5.1): 자료별 단계·사유를 review/{주차}-trace.csv에 쓰고 중요 후보 누락을 state['trace_missing']에 둔다."""
+        by_ev = {e["event_id"]: e for e in self.state.get("events") or []}
+        more = set()
+        for m in (d or {}).get("more") or []:        # 더 볼 거리 항목의 ref는 사건 ID(사건) 또는 doc_id(보류 자료)
+            more.update(by_ev[m["ref"]]["doc_ids"] if m.get("ref") in by_ev else [m.get("ref")])
+        drops = (((self.pkg.manifest or {}).get("discovery") or {}).get("dropouts")) or []
+        rows, missing = trace_mod.build(self.records, self.state.get("fit") or {}, self.state.get("events") or [], more, drops, self.cfg)
+        trace_mod.write_csv(self.s.review_path(self.week, "trace.csv"), rows)
+        self.state["trace_missing"] = missing
+        self.state["metrics"]["trace"] = {"docs": len(rows), "missing": len(missing)}
+        return missing
 
     def event_brief(self, ev):
         """수정 이력에 남기는 사건 요약(편성 규칙을 나중에 다시 맞출 때 쓰는 값)."""
@@ -698,9 +741,11 @@ class Pipeline:
     def step_R2(self):
         d = load_draft(self.s.draft_path(self.week))
         warns = self.state["warnings"]
+        missing = self.update_trace(d)          # 더 볼 거리까지 정해진 뒤의 누락 점검(사외 프로필에서도 보인다)
+        self.save()
 
         def render_fn():
-            return rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d))
+            return rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing)
 
         def handle(text):
             res = rv.parse_review2(text)

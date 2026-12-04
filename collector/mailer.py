@@ -144,6 +144,17 @@ def send(settings, issue_week, config_path=None, dry_run=False, resend=False, ou
     if sent_file.exists() and not resend and not dry_run:
         raise MailError(f"{issue_week} r{rev}은(는) 이미 보냈습니다({sent_file.name}). 다시 보내려면 --resend를 붙이세요")
     manifest = load_json(paths[3])
+    d = manifest.get("discovery")
+    # 같은 revision의 검사 파일을 다시 확인한다(manifest만 믿지 않음: package 뒤 run을 다시 해 revision이 바뀐 경우 등)
+    from . import discovery
+    passed = discovery.gate(settings, issue_week, rev)[0]
+    if d and d.get("revision") not in (None, rev):
+        raise MailError(f"{issue_week} manifest의 탐색 검사 revision(r{d.get('revision')})이 패키지 r{rev}와 다릅니다. package를 다시 실행하세요")
+    if not d or not passed or (not d.get("ok") and not d.get("approval")):
+        # 탐색 완료 검사(4.5.1): 검사 결과가 없거나 미통과인데 승인 기록이 없는 패키지는 보내지 않는다
+        raise MailError(f"{issue_week} r{rev} 패키지가 탐색 완료 검사를 통과하지 못했습니다"
+                        f"({'검사 기록 없음' if not d else ', '.join(d.get('missing') or []) or '재조사 미완료'}). "
+                        "탐색을 채워 run·package를 다시 하거나 package --approve-incomplete \"사유\"로 승인을 기록하세요")
     dropped, total = plan_attachments(cfg, paths)
     msg, keep = build_message(cfg, issue_week, rev, paths, manifest, dropped)
     if dry_run:
