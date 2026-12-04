@@ -51,17 +51,23 @@ def _norm(s):
     return re.sub(r"[\W_]+", "", (s or "").casefold())
 
 
-def ledger_candidates(entries, subject, doc_ids, issue_week, lookback):
-    """최근 lookback개 호의 대장 항목 중 subject가 같거나 doc_ids가 겹치는 것(코드, 7.2).
-    '최근 호'는 대장에 기록된 호(이번 호 제외) 중 가장 최근 lookback개로 본다."""
+def ledger_candidates(entries, subject, doc_ids, issue_week, lookback, compare_issues=0):
+    """대장 대조 후보(코드, 7.2).
+    ① 전부 비교(2026-12-04): 최근 compare_issues개 호에 **실린 기사(core·brief) 전부**. 한 호에 실리는 기사는 10건 안팎이라
+       주체 이름으로 거르지 않고 모델이 모두 비교한다. 주체 표기가 달라도(`GlobalFoundries` ↔ `GlobalFoundries·Boston Dynamics`)
+       근거 기사가 달라도(같은 발표를 다른 매체가 다시 보도) 같은 사건을 찾기 위해서다(W49: W48에 실린 GF 로봇개 기사를 놓침).
+    ② 그보다 오래된 호(최근 lookback개 호까지)는 subject가 같거나 doc_ids가 겹치는 항목만.
+    '최근 호'는 대장에 기록된 호(이번 호 제외) 중 가장 최근 N개로 본다."""
     issues = sorted({i for e in entries for i in (e.get("issues") or []) if i != issue_week})
     recent = set(issues[-lookback:]) if lookback else set()
+    compare = set(issues[-compare_issues:]) if compare_issues else set()
     subj = _norm(subject)
     out = []
     for e in sorted(entries, key=lambda x: x["event_key"]):
-        if not recent & set(e.get("issues") or []):
-            continue
-        if (subj and _norm(e.get("subject")) == subj) or set(e.get("doc_ids") or []) & set(doc_ids):
+        iss = set(e.get("issues") or [])
+        if compare & iss and e.get("placement") in ("core", "brief"):
+            out.append(e)
+        elif recent & iss and ((subj and _norm(e.get("subject")) == subj) or set(e.get("doc_ids") or []) & set(doc_ids)):
             out.append(e)
     return out
 
@@ -209,18 +215,18 @@ def _ledger_user(judge, event, cands, records):
             + "\n" + "\n".join(judge.source(_rec(records, d)) for d in event["doc_ids"]))
 
 
-def match_ledger(judge, events, records, entries, issue_week, lookback):
+def match_ledger(judge, events, records, entries, issue_week, lookback, compare_issues=0):
     if judge.batching:
         reqs = []
         for ev in events:
-            c = ledger_candidates(entries, ev["subject"], ev["doc_ids"], issue_week, lookback) if ev["kind"] == "event" else []
+            c = ledger_candidates(entries, ev["subject"], ev["doc_ids"], issue_week, lookback, compare_issues) if ev["kind"] == "event" else []
             if c:
                 reqs.append(("s3_ledger", _ledger_user(judge, ev, c, records), LEDGER_SCHEMA))
         judge.prefetch(reqs)
     for ev in events:
         if ev["kind"] != "event":
             continue
-        cands = ledger_candidates(entries, ev["subject"], ev["doc_ids"], issue_week, lookback)
+        cands = ledger_candidates(entries, ev["subject"], ev["doc_ids"], issue_week, lookback, compare_issues)
         judge_ledger(judge, ev, cands, records)
         if ev["ledger"]["verdict"] == "SAME_NO_CHANGE":
             ev.update(status="EXCLUDE", slot="out", note="NO_WEEKLY_CHANGE")

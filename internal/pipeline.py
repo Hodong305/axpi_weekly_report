@@ -348,7 +348,8 @@ class Pipeline:
         self.step_header("S3")
         events = ev_mod.build_events(self.judge, self.records, self.state["fit"], self.week, self.cfg["article_title_max"])
         ledger = ev_mod.load_ledger(self.s.ledger_path)
-        ev_mod.match_ledger(self.judge, events, self.records, ledger, self.week, self.cfg["ledger_lookback_issues"])
+        ev_mod.match_ledger(self.judge, events, self.records, ledger, self.week, self.cfg["ledger_lookback_issues"],
+                             self.cfg.get("ledger_compare_issues", 0))
         self.state["events"] = events
         self.goto("S4")
 

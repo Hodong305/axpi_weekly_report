@@ -108,6 +108,8 @@ python -m internal status                          # 진행 상태
 
 **사내·사외 구분**: 이 PC에서 처음 `run`을 하면 "이 PC는 사내 PC입니까?"를 묻습니다. `1`이면 사내 프로세스, `2`나 Enter면 사외 전체 진행(결과물만 사내로 반입)이고, 답은 PC에 기억됩니다(`.mtcax-local.yaml`, 보기·바꾸기 `python -m internal where [--set internal|external | --clear]`). `resume`은 시작한 환경을 따릅니다. 따로 설정할 것은 없습니다. 사람이 답할 수 없는 자동 실행에서만 `--profile internal|external`을 붙입니다. 사외에서는 `config.external.yaml`이 덮어써져 사람 확인이 검토 ②·발송 확인으로 줄고, 모델 응답의 형식 오류는 코드가 고칩니다. 사내 기본 실행은 바뀌지 않습니다(설계서 9.12).
 
+**지난 호 중복 배제**: 최근 4개 호(`ledger_compare_issues`)에 실린 기사(핵심·단신)는 이번 주 사건마다 전부 비교합니다. 같은 소식을 다른 매체가 다시 보도한 경우도 찾아 새 사실이 없으면 빼고, 변화가 있으면 '지난 호 보도 후속'으로 싣습니다. 비교 기준은 사건 대장(`ledger/events.jsonl`)이므로, 발행한 PC의 대장을 다음 주 편집 PC로 그대로 이어 써야 합니다.
+
 **보강 수집(사외, 종료 코드 5)**: AI가 분야를 정하지 못한 기사가 있으면 `work/{주차}/manual/supplement.json`을 남기고 멈춥니다. `python -m collector prompt --issue-week {주차} --supplement`(보강 탐색 프롬프트, 답은 `candidates/{claude|gpt|gemini}-supplement.json`) → `python -m collector run` → `python -m collector package` → `python -m internal resume` 순서로 한 번 진행합니다. 기사 본문 속 링크는 수집기가 자동으로 따라갑니다. 대상은 분야를 정하지 못한 기사 전부이고, 보강은 건너뛸 수 없습니다(새 패키지 없이 `resume`하면 다시 멈춤). 네트워크 차단처럼 수집을 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 넘어갑니다.
 
 **원문 링크**: 수집 레코드는 원문 주소(`source_url`, 필수)와 본문 속 링크(`links[]`, 최대 30개)를 함께 남깁니다.

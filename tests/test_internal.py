@@ -641,6 +641,21 @@ def test_ledger_candidates_lookback_and_overlap():
     assert {e["event_key"] for e in c} == {"K3"}                      # 최근 1개 호(W46)만
 
 
+def test_ledger_candidates_compare_all_published():
+    """최근 compare_issues개 호에 실린 기사(core·brief)는 주체 이름이 달라도 전부 후보(7.2, 2026-12-04)."""
+    ent = [ledger_entry("K1", subject="GlobalFoundries", doc_ids=("url1_g",), issues=("2026-W48",)),
+           ledger_entry("K2", subject="SK하이닉스", doc_ids=("url1_s",), placement="brief", issues=("2026-W48",)),
+           ledger_entry("K3", subject="Hold Co", doc_ids=("url1_h",), placement="hold", issues=("2026-W48",)),
+           ledger_entry("K4", subject="Old Co", doc_ids=("url1_o",), issues=("2026-W40",)),
+           ledger_entry("K5", subject="GlobalFoundries·Boston Dynamics", doc_ids=("url1_o2",), issues=("2026-W40",))]
+    c = ev_mod.ledger_candidates(ent, "GlobalFoundries·Boston Dynamics", ["url1_new"], WEEK, 12, 1)
+    assert {e["event_key"] for e in c} == {"K1", "K2", "K5"}   # 최근 1개 호 게재분 전부 + 그 앞 호는 주체 일치만, 보류는 빼기
+    c = ev_mod.ledger_candidates(ent, "GlobalFoundries·Boston Dynamics", ["url1_new"], WEEK, 12, 4)
+    assert {e["event_key"] for e in c} == {"K1", "K2", "K4", "K5"}
+    c = ev_mod.ledger_candidates(ent, "GlobalFoundries·Boston Dynamics", ["url1_new"], WEEK, 12, 0)
+    assert {e["event_key"] for e in c} == {"K5"}               # 전부 비교를 끄면 이전 방식
+
+
 def test_ledger_three_outcomes():
     ev, j = run_ledger("NEW", [ledger_entry()])
     assert ev["ledger"]["verdict"] == "NEW" and ev["status"] == "PENDING"
@@ -1076,8 +1091,10 @@ def test_follow_up_label_and_ledger_with_prior_issue(tmp_path):
     recs = sample_records()
     lam = [r for r in recs if r["publisher"] == "Lam Research"][0]
     ev_mod.save_ledger(st.ledger_path, [ledger_entry(doc_ids=(lam["doc_id"],))])
+    # 최근 호 게재 기사는 모든 사건의 후보가 되므로(7.2 전부 비교) 모델은 Lam 사건만 같은 사건으로 본다
     c = FakeClient({"s3_ledger": lambda u: {"verdict": "SAME_WITH_CHANGE", "matched_event_key": "EVT-2026W47-01", "uncertain": False, "reason": "범위 확대",
-                                            "changes": ["12개 팹 확대"], "evidence_ids": []}})
+                                            "changes": ["12개 팹 확대"], "evidence_ids": []} if '"subject": "Lam Research"' in u.split("[대장 후보 항목]")[0] else
+                    {"verdict": "NEW", "matched_event_key": None, "uncertain": False, "reason": "다른 사건", "changes": [], "evidence_ids": []}})
     pipe, client, io, pkg = make_pipeline(tmp_path, client=c, inputs=["1", "승인", "1"])
     assert pipe.start(pkg) == 0
     assert "후속(W47)" in io.text
@@ -1268,7 +1285,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "21"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "22"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):

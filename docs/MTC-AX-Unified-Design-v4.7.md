@@ -21,6 +21,7 @@
 | **가상 데이터 차단** | 없음 | 견본·가상 인물·가려 쓴 회사 이름·자리 표시 글자를 S7에서 재생성, **발송 확인에서 발송 불가**, S8에서 마지막 차단(1장 원칙 6, 9.2 ③, 9.7) |
 | 편성 | 핵심 2~3, 단신 최대 6 | **MTC 연관성 45점 중심 채점(9.4). 핵심은 최소 4건 + 그 뒤 10점 이상 떨어지는 지점에서 자름(최대 6), 단신 최대 6, 더 볼 거리 최대 8**(9.5) |
 | **수집 경로 확장(2026-12-03)** | — | 뉴스 검색 순회 D3(`news_search`, Bing 뉴스 RSS), 피드 다음 쪽 넘기기(`page_url`), 제목 키워드 필터(`keyword_filter`·`registry_keywords`), 세 모델(Claude 포함) 탐색 기본화와 누락 경고, 브라우저 재시도 기본 설치, 응답 없는 사이트 포기(`host_fail_limit`)·2단계 시간 상한(`pass2_budget_sec`)·브라우저는 본문이 그려지면 읽기, 쪽 넘기기 전면 적용·기간 시작 미도달 경고·전자신문 목록 페이지 전환·호스트별 동시 조회(`fetch_workers`)(4.3) |
+| **지난 호 기사 전부 비교(2026-12-04)** | — | 사건 대장 대조(7.2)에서 최근 `ledger_compare_issues`(4)개 호에 실린 기사(핵심·단신)는 주체 이름으로 거르지 않고 **전부** 후보로 넣어 모델이 같은 사건을 찾는다. 한 호에 실리는 기사가 10건 안팎이라 가능하다. 그보다 오래된 호(`ledger_lookback_issues` 12까지)는 이전처럼 주체 일치·근거 자료 겹침만. W49: W48에 실린 GF 로봇개 기사(11/17 발표)를 다른 매체가 다시 보도했는데, 주체 표기(`GlobalFoundries` ↔ `GlobalFoundries·Boston Dynamics`)와 근거 기사가 달라 후보에서 빠질 구조였다 |
 | **보강 수집 필수·단신 하한(2026-12-04)** | — | S2X 보강 수집을 건너뛰지 않는다: 새 패키지 없이 resume하면 다시 멈추고, 수집을 할 수 없을 때만 `resume --skip-supplement "사유"`(사유는 진행 기록). `supplement_max` 5 → 0(보류 자료 전부). 단신 하한 `brief_min_score` 55 → 50, 최소 핵심 채우기 ②의 하한은 `core_fill_min_score` 55로 따로 둠(9.5, 9.12). W49: 보류 17건 중 5건만 보강 대상이었고 그마저 건너뛰어 게재 5건 |
 | **수집 경로 정리(2026-12-04)** | — | 후보 경로를 **두 갈래**로 정리: 고정 목록 순회(D1 = ① 발행처 피드 + ② 검색어, 코드)와 넓은 웹 탐색(D2, LLM). 이전 D3 뉴스 검색은 D1 ②로 묶음(동작 그대로). 업계 매체 피드에 제조 현장 필터(`keyword_filter: manufacturing`, 제목+피드 요약), 인사·주가 제외어, 검색어당 채택 상한 8(4.3) |
 | **설비사 표기·당사 행·출처 발행처·용어 사전 품질·편성 점검표(2026-12-03, `config_version` 17)** | — | 반도체 장비 회사 분야의 표시 이름을 '설비사'로 바꾼다(코드 `T2_EQUIPMENT`는 그대로, 예전 원고의 '장비사' 꼬리표도 읽는다). 사건 주체가 설비사이고 주 분야가 다른 분야면 설비사 카드를 함께 붙인다(9.8, `equipment_makers`). 제목이 재생성 뒤에도 회사 이름으로 시작하지 않으면 `기업 이름, …`으로 고친다(9.6). 레이더는 당사(삼성전자)를 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영(`own_company`·`own_row_shade`), 공동 주체는 회사마다 한 행, 소식이 있는 주에는 '제조 AI 소식 없음' 줄을 싣지 않는다(9.8). 도메인뿐인 발행처는 이름으로 바꿔 출처 줄이 비지 않게 하고(W49 arXiv), 가장 놀라운 숫자와 타일은 수식어를 떼고 비교한다(9.8). 용어 사전에서 회사·제품·행사 이름과 동어 반복 풀이를 뺀다(9.8). 편성 때 `review/{issue_week}-ranking.md` 편성 점검표를 쓴다(9.5) |
@@ -543,7 +544,9 @@ def lead_ids(blocks, lead_min_chars):
 | `open_questions` | 후속으로 확인할 질문 |
 | `corrections` | 정정 이력(이전 표현·수정 표현·근거·정정일) |
 
-**대조 방법.** 이번 주 사건마다 최근 `ledger_lookback_issues`개 호의 대장 항목 가운데 `subject`가 같거나 `doc_ids`가 겹치는 항목을 후보로 뽑는다(코드). 그다음 사내 모델이 원문 근거와 대장 항목을 비교해 셋 중 하나로 판정한다.
+**대조 방법.** 이번 주 사건마다 다음 대장 항목을 후보로 뽑는다(코드). 그다음 사내 모델이 원문 근거와 후보 전체를 비교해 같은 사건이 있는지 찾고 셋 중 하나로 판정한다.
+- **최근 `ledger_compare_issues`개 호(기본 4)에 실린 기사(`placement` core·brief) 전부**(2026-12-04). 한 호에 실리는 기사는 10건 안팎이라 주체 이름으로 거르지 않고 모두 비교한다. 주체 표기가 다르거나(공동 주체, 영문·한글, 약칭) 근거 기사가 달라도(같은 발표를 다른 매체가 다시 보도) 같은 주체·현장·과업이면 같은 사건이다. 연속된 호에 같은 소식이 다시 실리지 않게 하려는 장치다(W49: W48에 실린 GF 로봇개 기사를 다른 매체 보도로 다시 편성).
+- 그보다 오래된 호는 최근 `ledger_lookback_issues`개 호(기본 12)까지 `subject`가 같거나 `doc_ids`가 겹치는 항목만.
 
 | 판정 | 기준 | 처리 |
 |---|---|---|
@@ -1292,7 +1295,7 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `internal.supplement_loop` / `supplement_max` / `rescore_ask` | false / 0(전부) / true (사외 프로필: true / 0 / false, `review1_ask`는 never) | 9.12 |
 | `internal.competitors` | 경쟁 칩메이커 이름과 별칭 목록(1장) | 9.5 경쟁사 판정 |
 | `internal.search_terms_max` | 3 | 9.6 검색어 |
-| `internal.ledger_lookback_issues` | 12 | 7.2 |
+| `internal.ledger_lookback_issues` / `ledger_compare_issues` | 12 / 4 | 7.2 |
 | `internal.article_title_max` / `issue_title_max` | 50 / 30 | 9.6 |
 | `internal.equipment_makers` | Applied Materials·Lam Research·Tokyo Electron·ASML·KLA·SCREEN 등 이름·별칭 목록 | 9.8 설비사 카드 |
 | `internal.own_company` | `{name: Samsung Electronics, display: 당사(삼성전자), aliases: [...]}` | 9.8 레이더 당사 행 |

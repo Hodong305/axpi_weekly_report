@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "21"
+config_version: "22"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -70,7 +70,8 @@ internal:
   competitor_core_min: 2      # 핵심 자격이 있는 경쟁사 사건을 핵심에 먼저 배정하는 최소 건수
   brief_min_score: 50         # 게재 하한(단신). 55 → 50(2026-12-04): 후보가 적은 주에 빈 단신 자리를 채운다. 상한(brief_max)은 그대로
   core_fill_min_score: 55     # 최소 핵심 채우기 ②(경쟁사 아닌 사건)의 점수 하한. 단신 하한을 낮춰도 50점대 초반 사건이 핵심으로 올라가지 않게 따로 둔다
-  ledger_lookback_issues: 12
+  ledger_lookback_issues: 12   # 이보다 오래된 호는 대조하지 않는다. ledger_compare_issues 밖의 호는 주체 이름·근거 자료가 겹치는 항목만 대조
+  ledger_compare_issues: 4     # 최근 N개 호에 실린 기사(핵심·단신) 전부를 이번 주 사건마다 비교해 중복을 뺀다(7.2, 2026-12-04). 주체 표기가 달라도 같은 사건을 찾는다
   article_title_max: 50        # 전문 용어에 쉬운 수식어를 붙일 여유(36 → 50)
   title_company_first: true  # 기사 제목은 주체 회사·기관 이름으로 시작(9.6, 2026-12-03). S7이 검사해 어기면 재생성
   issue_title_max: 30         # 이번 주 헤드라인
