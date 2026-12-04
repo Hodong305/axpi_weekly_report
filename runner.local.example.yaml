@@ -1,0 +1,26 @@
+# 주간 실행기 설정(python -m runner). runner.local.yaml로 복사해 이 PC에 맞게 고친다. 저장소에 올리지 않는다.
+# API 키·비밀번호를 이 파일에 쓰지 않는다. 각 도구는 자기 환경변수·로그인을 쓴다.
+
+mode: external_full        # external_full: 사외 전체 진행(1부+사내 단계) · collect_only: 1부만 하고 package --send
+profile: external          # 사내 단계 실행 환경(python -m internal --profile)
+# llm_backend: file        # 사내 단계 모델 백엔드(생략하면 설정 파일 기본값)
+max_attempts: 2            # 탐색 작업(모델×주제)당 최대 시도. 실패한 작업만 다시 돌린다
+
+# 탐색 제공자: manual(기본, 사람이 앱에 붙여 넣고 저장) 또는 command(비대화형 명령. 프롬프트는 표준입력, 답은 표준출력)
+# 명령과 옵션은 각 도구의 현재 문서로 확인한 뒤 쓴다(웹 검색이 켜져 있어야 한다). "{prompt_file}"을 쓰면 파일 경로로 넘긴다.
+providers:
+  claude:
+    kind: manual
+    # kind: command
+    # command: ["claude", "-p", "--allowedTools", "WebSearch,WebFetch"]
+    # timeout_sec: 1800
+  gpt:
+    kind: manual
+  gemini:
+    kind: manual
+
+# 화요일 07시 발행(python -m runner publish). 최종 발송 확인(사내 R3 → S8)을 거친 발송본만 한 번 보낸다.
+# 꺼 두면 발송본 위치만 알리고 사용자가 직접 보낸다. SMTP 접속은 mail.local.yaml을 쓴다.
+publish:
+  enabled: false
+  to_addrs: []

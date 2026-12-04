@@ -10,3 +10,4 @@ log/
 mail.local.yaml
 bkup/
 .mtcax-local.yaml
+runner.local.yaml

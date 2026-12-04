@@ -24,6 +24,7 @@
 | **지난 호 기사 전부 비교(2026-12-04)** | — | 사건 대장 대조(7.2)에서 최근 `ledger_compare_issues`(4)개 호에 실린 기사(핵심·단신)는 주체 이름으로 거르지 않고 **전부** 후보로 넣어 모델이 같은 사건을 찾는다. 한 호에 실리는 기사가 10건 안팎이라 가능하다. 그보다 오래된 호(`ledger_lookback_issues` 12까지)는 이전처럼 주체 일치·근거 자료 겹침만. W49: W48에 실린 GF 로봇개 기사(11/17 발표)를 다른 매체가 다시 보도했는데, 주체 표기(`GlobalFoundries` ↔ `GlobalFoundries·Boston Dynamics`)와 근거 기사가 달라 후보에서 빠질 구조였다 |
 | **보강 수집 필수·단신 하한(2026-12-04)** | — | S2X 보강 수집을 건너뛰지 않는다: 새 패키지 없이 resume하면 다시 멈추고, 수집을 할 수 없을 때만 `resume --skip-supplement "사유"`(사유는 진행 기록). `supplement_max` 5 → 0(보류 자료 전부). 단신 하한 `brief_min_score` 55 → 50, 최소 핵심 채우기 ②의 하한은 `core_fill_min_score` 55로 따로 둠(9.5, 9.12). W49: 보류 17건 중 5건만 보강 대상이었고 그마저 건너뛰어 게재 5건 |
 | **수집 경로 정리(2026-12-04)** | — | 후보 경로를 **두 갈래**로 정리: 고정 목록 순회(D1 = ① 발행처 피드 + ② 검색어, 코드)와 넓은 웹 탐색(D2, LLM). 이전 D3 뉴스 검색은 D1 ②로 묶음(동작 그대로). 업계 매체 피드에 제조 현장 필터(`keyword_filter: manufacturing`, 제목+피드 요약), 인사·주가 제외어, 검색어당 채택 상한 8(4.3) |
+| **처리 안정화(2026-12-05, `config_version` 23)** | — | 버그·누락 가능성을 줄이는 설계: ① **탐색 완료 검사**(4.5.1) — 모델 × 주제 작업 15개를 하나씩 완료·검색 완료 0건·미실행·실패·이전 프롬프트의 답으로 판정, 0건은 검색 근거(`searched`)가 있을 때만 완료, 프롬프트 매니페스트(sha256·기간), `package`·`send`가 같은 revision 검사로 멈추고 미완료 진행은 운영자 승인(사유) 기록 필수 ② **재조사 사유 확장**(8장) — 피드 기간 미충족·순회 실패·경쟁사 미확인·경쟁사 원문 실패, 요청 주제별 필수 모델 모두 완료여야 끝 ③ **순회 먼저**: `prompt` 전에 D1 순회 상태(`registry-status.json`)를 남기고 실패·미충족 채널을 LLM 우선 확인 대상으로 ④ **S2X 대상별 처리 근거**(9.12) ⑤ **누락 추적**(9.5.1, `trace.csv`·검토 ② 'M 누락 점검') ⑥ **경계 아래 재채점**(S5R, `rescore_out_margin`) ⑦ **주간 실행기**(9.13, `python -m runner`) |
 | **설비사 표기·당사 행·출처 발행처·용어 사전 품질·편성 점검표(2026-12-03, `config_version` 17)** | — | 반도체 장비 회사 분야의 표시 이름을 '설비사'로 바꾼다(코드 `T2_EQUIPMENT`는 그대로, 예전 원고의 '장비사' 꼬리표도 읽는다). 사건 주체가 설비사이고 주 분야가 다른 분야면 설비사 카드를 함께 붙인다(9.8, `equipment_makers`). 제목이 재생성 뒤에도 회사 이름으로 시작하지 않으면 `기업 이름, …`으로 고친다(9.6). 레이더는 당사(삼성전자)를 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영(`own_company`·`own_row_shade`), 공동 주체는 회사마다 한 행, 소식이 있는 주에는 '제조 AI 소식 없음' 줄을 싣지 않는다(9.8). 도메인뿐인 발행처는 이름으로 바꿔 출처 줄이 비지 않게 하고(W49 arXiv), 가장 놀라운 숫자와 타일은 수식어를 떼고 비교한다(9.8). 용어 사전에서 회사·제품·행사 이름과 동어 반복 풀이를 뺀다(9.8). 편성 때 `review/{issue_week}-ranking.md` 편성 점검표를 쓴다(9.5) |
 | **제목 회사 이름 맨 앞·보조 분야 카드(2026-12-03, `config_version` 16)** | — | 기사 제목은 주체 회사·기관 이름으로 시작한다(9.6, S7 검사·재생성, `title_company_first`). 기사가 다른 분야의 회사·제품을 한 축으로 다루면 그 분야 카드를 주 분야 카드 옆에 함께 싣는다(9.8, 모델의 `sub_topics`, 최대 2개 추가) |
 | **경쟁사 레이더 AI 초안(2026-12-03 확정, `config_version` 15)** | — | 사내·사외 공통으로 모델이 칩메이커 기사의 영역·단계·회사 표기를 판정 기준대로 정해 `radar.yaml`을 미리 채우고, 편집자는 특이사항만 고친다. 레이더 행은 그 주 소식 있는 경쟁사만, 열은 7개 고정(9.8) |
@@ -323,6 +324,26 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 - 경쟁 칩메이커 소식을 최우선으로 넓게 찾고, T1은 회사별 확인 결과(`coverage`)를 함께 낸다.
 - JSON만 출력한다.
 
+### 4.5.1 탐색 완료 검사 (2026-12-05)
+
+LLM 탐색은 **모델 × 주제 작업**으로 나눠 하나씩 완료 여부를 판정한다(필수 모델: `collection.discovery_agents`, 기본 claude·gpt·gemini × T1~T4·B = 15개). 이전에는 모델마다 유효 URL이 하나라도 있으면 경고가 사라져, 세 모델이 T2만 제출해 작업 12개가 비어도 알리지 못했다(2026-W50).
+
+| 상태 | 뜻 | 완료로 보는가 |
+|---|---|---|
+| `complete` | 유효한 후보 URL 1건 이상 | 예 |
+| `searched_zero` | 후보 0건이지만 검색 근거가 있음: 답의 `searched`(확인한 검색어·채널 목록), T1은 `coverage[].checked` | 예 |
+| `not_run` | 결과 파일 없음 | 아니오 |
+| `failed` | JSON 파싱 실패(잘린 답 포함)·`candidates`가 배열이 아님·후보 전부 형식 오류·**근거 없는 0건** | 아니오 |
+| `stale` | 결과 파일이 지금 프롬프트보다 먼저 저장됨(기간·주제가 바뀐 프롬프트의 답일 수 있음) | 아니오 |
+
+- **프롬프트 매니페스트**: `prompt`가 프롬프트를 쓸 때 `work/{주차}/prompts/manifest.json`에 이름별 `sha256`·`window_start`·`window_end_exclusive`·`weeks`·`generated_at`을 남긴다(같은 내용이면 시각을 바꾸지 않는다). `stale` 판정과 작업별 프롬프트 해시 기록에 쓴다.
+- **검사 결과**: `run`이 revision마다 `out/{주차}/…-discovery-r{n}.json`을 쓴다(작업 표, `missing`, 재조사 판정, 보강 대상별 처리 근거, 수집 실패 중요 후보 `dropouts`, `ok`). 리포트의 **'탐색 완료 검사'** 표가 모델 × 주제 상태를 보인다.
+- **재조사 완료**: 재조사 프롬프트를 만든 주제(매니페스트의 `resurvey-T*`)마다 **필수 모델 모두**의 재조사 작업이 완료여야 그 주제가 끝난다. 한 모델이라도 잘리거나 빠지면 미완료다.
+- **차단**: `ok` = 미완료 작업 없음 그리고 (재조사가 필요 없거나 끝남). `package`는 같은 revision의 검사 결과가 `ok`가 아니면 멈춘다. 그래도 진행해야 하면 `package --approve-incomplete "사유" [--approved-by 이름]`으로 승인 기록(`package/approval-r{n}.json`: 사유·승인자·시각·미완료 목록)을 남긴다. 사유는 비울 수 없다. manifest의 `discovery`(revision·ok·missing·재조사·승인·보강 근거·`dropouts`)가 사내로 함께 간다.
+- `send`는 manifest의 `discovery.revision`이 패키지 revision과 같은지, 같은 revision의 검사 파일이 통과했거나 승인 기록이 있는지 다시 확인한다. 검사 기록이 없는 패키지(도입 전 형식)는 보내지 않는다.
+- **순회 먼저**: D1 순회 결과를 먼저 남긴다. `prompt`는 `work/{주차}/registry-status.json`(발행처별 HTTP·항목 수·가장 오래된 항목·기간 시작 도달 여부)이 없으면 먼저 순회한다(`python -m collector registry`로 따로 할 수도 있다). 프롬프트의 '이미 순회한 발행처'에는 이번 주 순회가 성공하고 기간 시작까지 닿은 발행처만 넣고, 순회 실패·기간 미충족·결과 없음인 발행처는 사유와 함께 '우선 확인 발행처'로 넘긴다. `run`도 순회 상태를 다시 쓴다.
+- 프롬프트 출력 형식에 `searched`를 더했다(`prompts/discovery.md`). 보강 프롬프트는 `searched: [{for_doc, checked}]`(`prompts/supplement.md`).
+
 ### 4.6 수동 보완(선택, 같은 실행 안에서만)
 
 pass2 뒤에도 partial로 남은 건은 리포트의 **수동 보완 큐**에 `doc_id`·URL·사유·권장 조치와 함께 나열된다. 운영자는 `AGENTS.md`의 검토 요청에서 '건너뛰기'나 '처리 후 재실행'을 고른다. 처리하지 않은 건은 이번 주 partial로 끝나며 다음 주에 다시 시도하지 않는다.
@@ -587,10 +608,12 @@ def lead_ids(blocks, lead_min_chars):
 | 시점 | 기준 | 처리 |
 |---|---|---|
 | 사외 `run` 후 | complete ≥ `intake_min` | 전체를 intake로 보낸다. `intake_target`에 도달해도 자르지 않는다 |
-| 사외 `run` 후 | complete < `intake_min` | 리포트와 `AGENTS.md` 6단계가 재조사를 요청한다. 선택하면 `prompt --resurvey`로 네 분야 재조사 프롬프트(`resurvey_queries`: 현지어·공식 채널·대체 원발표)를 만들어 LLM 탐색 후 `run`을 다시 실행한다. 미달이어도 그대로 보낸다 |
+| 사외 `run` 후 | complete < `intake_min`, 또는 피드 기간 미충족(`FEED_SHORT`)·순회 실패(`FEED_FAILED`)·확인 기록 없는 경쟁사(`COMPETITOR_UNCHECKED`)·경쟁사 원문 조회 실패(`COMPETITOR_FETCH_FAILED`)(2026-12-05) | 리포트와 `AGENTS.md` 6단계가 재조사를 요청한다(사유 코드와 함께). 선택하면 `prompt --resurvey`로 네 분야 재조사 프롬프트(`resurvey_queries`: 현지어·공식 채널·대체 원발표)를 만들어 LLM 탐색 후 `run`을 다시 실행한다. 미달이어도 그대로 보낸다 |
 | 사내 편집 마감 | 게재 가능 사건 ≥ 3, 그중 핵심 자격 ≥ 1 | 정규호 |
 | 사내 편집 마감 | 게재 가능 사건 1~2건 또는 핵심 자격 0건 | 축약호. 머리부에 통과 문서 수·게재 사건 수와 사유 한 줄 |
 | 사내 편집 마감 | 게재 가능 사건 0건 또는 intake 0건 | 현황호(네 분야 조사 결과와 0건 사유). intake 0건이면 사내 LLM 호출 생략 |
+
+재조사 완료는 4.5.1 기준(요청 주제마다 필수 모델 모두 완료)으로 판정하고, 끝나지 않으면 `package`가 멈춘다(운영자 승인 기록으로만 진행). 수집량이 적은 주는 그대로 축약호·현황호 규칙(아래)을 따른다.
 
 **resurvey 필드**는 수집기가 채운다. 재조사 후보 파일(`*-resurvey-*.json`)이 하나라도 있으면 생성된다.
 - `before_count`: 재조사 후보로만 발견된 complete를 뺀 수
@@ -852,6 +875,12 @@ evidence_ids, maturity, score_tiers, placement_cap, fact, mtc_impact, action_wat
 
 `selection.csv` 열: `rank`, `slot`(core / brief / hold / out), `event_id`, `total`, `placement_cap`, `title_draft`, `claim`, `stage`, `evidence`(대표 근거 발췌 200자), `ledger`(NEW / 후속 / 중복 의심), `flags`, `note`, `competitor`, `sources`(근거 자료 수), `latest_published`(최신 발행일). 재채점 확인과 검토 요청 ①의 응답이 `rank`·`slot`·`ledger`에 반영된다.
 
+#### 9.5.1 경계 아래 재채점과 누락 추적 (2026-12-05)
+
+- **경계 아래 미게재 사건 재채점**: S5R은 편성된 사건에 더해, 게재 하한 바로 아래(`brief_min_score - rescore_out_margin`(10) 이상)이거나 편성 한도·같은 주체 한도로 빠진 **PASS 사건**도 다시 채점한다. 다시 채점해 게재(핵심·단신)되는 사건만 재채점 확인으로 묻는다: `1) 핵심 2) 단신 3) 게재하지 않음 (자동 편성)`. 게재를 고르면 `note`에 '재채점 확인으로 게재(1차: …)'를 남긴다. 묻지 않는 설정(`rescore_ask: false`, 사외 프로필)에서는 빠진 채 두고 `재채점 시 게재` 표시를 붙여 검토 ②의 누락 점검에 보인다. `rescore_out_margin`이 음수면 이 확장을 끈다.
+- **누락 추적(`review/{주차}-trace.csv`)**: S5R 끝과 검토 ② 직전에 자료(doc_id)마다 한 줄을 쓴다. 열: `doc_id, title, publisher, url, routes(발견 경로), fit, fit_note, event_id, event_kind, ledger, score, cap, slot, rank, more, outcome(핵심·단신·더 볼 거리·미게재·미반입), drop_stage(수집·1단계·사건 묶음·대장 대조·점수·편성), drop_reason, important`. 사외에서 원문을 가져오지 못한 중요 후보는 manifest `discovery.dropouts`로 받아 `미반입` 줄로 넣는다.
+- **중요 후보 누락**(검토 ②의 `[M 누락 점검]`, 사외 프로필에서도 보인다. 답은 받지 않는다): ① 수집 실패 — 경쟁사 관련·둘 이상의 경로가 함께 찾음·공식 채널인데 원문 조회 실패(`FETCH_FAILED`·`ACCESS_BLOCKED`·`BODY_MISSING`·`BODY_TRUNCATED`·`PAYWALL`) ② 자동 판정 실패 ③ 중복 판정 제외 — 대장 `SAME_NO_CHANGE`인데 핵심 자격 점수 이상이거나 경쟁사 ④ 경계 아래 — `재채점 시 게재`, 핵심 자격 점수인데 편성 한도로 빠짐(더 볼 거리 한 줄로만 남은 `재채점 시 게재` 사건 포함) ⑤ 경쟁사 자료 제외 — 1단계 EXCLUDE된 경쟁사 자료. 싣기로 하면 '처음부터'로 다시 편성하거나 다음 호에 반영한다. `pilot` 지표 `metrics.trace`(자료 수·누락 수).
+
 ### 9.6 원고·머리부 초안
 
 모델이 `draft.yaml`을 만든다. 검토 요청 ②의 응답이 `issue_title`, `summary`, `punch`, `articles[].title`, `more`, `glossary`에 반영된다. 머리부(헤드라인·총론·한 방)는 기사 원고와 더 볼 거리를 모두 쓴 뒤 그 원고만 입력으로 만든다.
@@ -1110,6 +1139,9 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `internal/llm.py`, `prompts/internal-steps.md` | 모델 클라이언트(json_schema 응답, 거부 시 일반 JSON, 검증 실패 시 1회 재시도)와 단계 프롬프트. `s2_fit`·`s4_score`는 9.3·9.4 문구 그대로 |
 | `internal/intake.py` | S1: manifest 해시 확인 후 `collector.validate.check` 실행 |
 | `internal/fit.py`, `events.py`, `score.py`, `select.py` | S2 적합도, S3 사건 묶음·대장 대조(대장 읽기·갱신 포함), S4 중요도·상한, S5 편성(`review/{issue_week}-selection.csv`), S5R 확인 채점(`score.rescore_events`)·경계 판정(`select.rescore_crossings`) |
+| `internal/trace.py` | 9.5.1 누락 추적: `review/{issue_week}-trace.csv`, 검토 ② `[M 누락 점검]` |
+| `collector/discovery.py` | 4.5.1 탐색 완료 검사·프롬프트 매니페스트·재조사 사유·보강 근거·수집 실패 중요 후보·운영자 승인 |
+| `runner/` (`python -m runner weekly·publish·status`) | 9.13 주간 실행기 |
 | `internal/review.py`, `reviewlog.py` | 검토 요청 ①(필요할 때만 묻기 `review1_reasons`)·상한 확인·재채점 확인·②·C 재수정 확인·③의 출력 형식, 응답 문법 해석, 적용. 요청·응답은 `review/{issue_week}-review-log.jsonl`에 시각과 함께, 편성 수정 이력은 `log/selection-edits.jsonl`에 기록 |
 | `internal/draft.py`, `checks.py`, `s7.py` | S6 원고·머리부(`review/{issue_week}-draft.yaml`), S7 검사(URL 삭제, 출처 형식 보정, 숫자·기업명·원문 연속 일치, 재생성 1회) |
 | `internal/filellm.py` | 파일 모드(`internal.llm.backend: file`): 모델 호출마다 `review/{issue_week}-llm/{번호}-{단계}.request.json`을 쓰고 같은 번호의 `.response.json`을 읽는다. 응답이 없으면 종료 코드 3, 비대화형에서 검토 요청에 답이 없으면 종료 코드 4 |
@@ -1251,6 +1283,7 @@ review_log: []             # 검토 요청 응답과 적용 결과
 3. `python -m collector prompt --supplement` → `prompts/supplement.txt`(보강 탐색 프롬프트, `prompts/supplement.md`). LLM은 정규 탐색처럼 **후보 URL만** 찾아 `candidates/{claude|gpt|gemini}-supplement.json`에 쓴다(`for_doc`에 대상 doc_id). 에이전트가 실행하면 자기 이름(claude) 파일은 반드시 쓴다.
 4. `python -m collector run` → 수집기가 대상 자료의 본문 속 링크(1차 출처일 가능성이 큰 다른 사이트·PDF·보도자료 경로 먼저, 자료당 5개)와 3의 후보를 원문 확인·검증해 새 revision을 만든다(발견 경로 `body_link` / `llm_search`, query에 `[보강] {대상 doc_id}`). 그다음 `python -m collector package`.
 5. `python -m internal resume` → 새 revision이면 S2를 다시 돌린다(이전 자료는 저장된 응답을 써서 판정이 바뀌지 않는다). 보강 자료가 1단계를 통과하면 그 대상 자료도 통과시켜(`보강으로 진행`) S3에서 같은 사건으로 묶이게 한다. **보강은 건너뛰지 않는다(2026-12-04).** 새 revision 없이 resume하면 같은 안내를 다시 내고 멈춘다(종료 코드 5). 네트워크 차단 등으로 수집을 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 보강 없이 진행하고, 사유는 진행 기록(`kind: supplement`, `skip_reason`)에 남는다.
+   - **대상별 처리 근거(2026-12-05)**: 새 revision만으로 보강이 끝난 것으로 보지 않는다. 대상 doc_id마다 그 자료를 가리키는 수집 기록(본문 링크 `body_link`·보강 후보 `llm_search`, query `[보강] {doc_id}`)이나 보강 답의 `searched`(`for_doc`) 근거가 있어야 처리된 것이다(수집기가 manifest `discovery.supplement`에 대상별 근거를 남긴다). 근거가 없는 대상이 남으면 그 목록과 함께 다시 멈춘다(종료 코드 5). `--skip-supplement "사유"`로 넘긴 경우 사유를 진행 기록에 남긴다.
 6. 반복하지 않는다. 그래도 분야를 정하지 못한 자료는 묻지 않고 관련 단서가 있으면 '더 볼 거리' 후보, 없으면 대장에 hold로만 남는다. 결과는 `pilot.csv`의 `supplement_targets`·`supplement_added`·`supplement_promoted`.
 - 근거 원칙은 그대로다: 보강 자료도 수집기가 원문을 열어 검증한 레코드만 쓰고, 모델이 링크를 직접 읽어 판정하지 않는다.
 
@@ -1261,6 +1294,24 @@ review_log: []             # 검토 요청 응답과 적용 결과
 
 - 사외 전체 진행에서는 편성·원고 판단이 사외 모델과 사외 저장 공간을 거친다. 이 운영이 회사 정보보호 기준에서 허용되는지 먼저 확인한다. 사내 실행에서는 1장의 "사외 → 사내 한 방향" 원칙이 그대로다.
 - 두 값은 사내 기본에서도 켤 수 있다(`config.yaml`에서 바꾸고 `config_version`을 올린다).
+
+### 9.13 주간 실행기 (2026-12-05)
+
+`python -m runner`는 1부·2부 명령(`python -m collector …`, `python -m internal …`)을 그대로 차례로 부르고, 단계·작업 상태를 남겨 끊긴 곳에서 이어 간다. 편집 판단(검토 요청의 답)은 대신하지 않는다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `python -m runner weekly [--issue-week W] [--weeks 2] [--approve-incomplete 사유] [--repin]` | 순회 → 프롬프트 → 탐색(제공자) → `run` → (필요하면 재조사 1회) → 탐색 완료 검사 → `package` → 사내 `run`/`resume`. 다시 실행하면 이어 간다 |
+| `python -m runner publish [--dry-run] [--resend]` | 화요일 07시 발행: 최종 발송 확인(R3 → S8 완료)을 거친 `newsletter.eml`만, 한 번만 보낸다 |
+| `python -m runner status` | 상태·대기 사유·탐색 작업표 |
+
+- **설정**: `runner.local.yaml`(PC별, 저장소에 올리지 않음, 견본 `runner.local.example.yaml`). `mode`(`external_full` 1부+사내 단계 / `collect_only` 1부 후 `package --send`), `profile`, `llm_backend`, `max_attempts`(작업당 시도, 기본 2), `providers`, `publish`.
+- **탐색 제공자**: `manual`(기본: 사람이 앱에 붙여 넣고 저장 → 실행기는 대기 목록을 남기고 멈춤) 또는 `command`(비대화형 명령줄 에이전트. 프롬프트는 표준입력 또는 `{prompt_file}`, 답은 표준출력). API 키는 각 도구가 자기 환경변수·로그인으로 읽고 설정 파일에 쓰지 않는다.
+- **실패한 작업만 다시**: 탐색 완료 검사(4.5.1) 상태로 작업을 판정해 완료되지 않은 작업만 제공자로 다시 돌린다(`max_attempts`까지). 수집 뒤 잘린 답 등으로 실패가 드러난 작업도 그것만 다시 한다.
+- **잠금·고정**: 주차별 잠금 `work/{주차}/runner.lock`(PID, 죽은 PID의 잠금은 넘어감). 상태 `work/{주차}/runner-state.json`(단계 이력, 작업별 상태·시도·프롬프트 해시, 패키지 revision·manifest SHA-256, 사내 종료 코드, 보강 횟수, 발행 기록). 같은 주차를 1주·2주로 섞어 시작하지 않는다. 사내 단계를 시작한 패키지가 실행기 밖에서 바뀌면 멈추고, 의도한 변경이면 `--repin`.
+- **종료 코드 매핑**(사내): 0 완료 → 실행기 완료, 4 편집자 응답 대기 → 멈춤(실행기 4), 3 모델 응답 대기(file 백엔드) → 멈춤(실행기 3), 5 보강 수집 → 실행기가 보강 1회(보강 프롬프트 → 제공자 → `run` → `package` → `resume`), 2 → 중단. 실행기 고유: 3 탐색 결과 대기(수동), 6 운영자 승인 필요(탐색 완료 검사 미통과), 7 잠금.
+- **중복 발송 방지**: 사외 패키지는 `sent-r{n}.json`(기존), 발행은 `out_internal/{주차}/published.json`. 자동 발행은 `publish.enabled: true`와 `publish.to_addrs`가 있을 때만 하며 SMTP는 `mail.local.yaml`(비밀번호는 환경변수)을 쓴다. 꺼 두면 발송본 위치만 알리고 사용자가 보낸다.
+- **일정**: 월요일 06시 KST `runner weekly`(검토 요청 초안까지), 편집자는 응답 뒤 `runner weekly`로 이어 감, 화요일 07시 KST `runner publish`. 예약 예시는 `docs/process/주간-자동-실행.md`.
 
 ## 10. 설정값
 
@@ -1293,6 +1344,8 @@ review_log: []             # 검토 요청 응답과 적용 결과
 | `internal.review1_ask_stage1_hold` / `auto_fix_format` / `edit_log_dir` | true / false / "" (사외 프로필 `config.external.yaml`: false / true / "") | 9.2, 9.3, 9.4, 9.10, 9.12 |
 | `internal.radar_draft` | true (사내·사외 공통. 경쟁사 레이더 초안을 모델이 채움) | 9.8 |
 | `internal.supplement_loop` / `supplement_max` / `rescore_ask` | false / 0(전부) / true (사외 프로필: true / 0 / false, `review1_ask`는 never) | 9.12 |
+| `internal.rescore_out_margin` | 10 (음수면 끔) | 9.5.1 |
+| `collection.discovery_agents` | claude·gpt·gemini | 4.5.1 탐색 완료 검사의 필수 모델 |
 | `internal.competitors` | 경쟁 칩메이커 이름과 별칭 목록(1장) | 9.5 경쟁사 판정 |
 | `internal.search_terms_max` | 3 | 9.6 검색어 |
 | `internal.ledger_lookback_issues` / `ledger_compare_issues` | 12 / 4 | 7.2 |
