@@ -38,6 +38,30 @@ def test_markdown_links_and_limits():
     assert len(dedupe_links(many, PAGE)) == 30
 
 
+def test_links_with_non_ascii_are_percent_encoded_and_pass_uri_format():
+    # 국내 기사 본문의 태그 검색 링크(…?sc_word=삼성전자)는 그대로 두면 스키마 'uri' 형식 검사에 걸린다(2026-W50 r1).
+    raw = "https://www.mstoday.co.kr/news/articleList.html?sc_area=K&sc_word=삼성전자&view_type=sm"
+    links = dedupe_links([(raw, "삼성전자"), ("https://e.com/a%20b?q=%ED%95%9C", None)], PAGE)
+    assert links[0]["url"] == ("https://www.mstoday.co.kr/news/articleList.html?sc_area=K"
+                               "&sc_word=%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90&view_type=sm")
+    assert links[1]["url"] == "https://e.com/a%20b?q=%ED%95%9C"          # 이미 인코딩된 주소는 그대로
+    schema = json.loads((ROOT / "schema" / "MTC-AX-collection-v4.6.schema.json").read_text(encoding="utf-8"))
+    rec = make_record("https://lam.example.org/news/x", "t", "Lam Research", "2026-11-24", ["x" * 60, "y" * 60])
+    rec["links"] = links
+    doc_schema = dict(schema["$defs"]["record"], **{"$defs": schema["$defs"]})
+    checker = jsonschema.Draft202012Validator.FORMAT_CHECKER
+    assert list(jsonschema.Draft202012Validator(doc_schema, format_checker=checker).iter_errors(rec)) == []
+
+
+def test_previous_revision_links_are_normalized_when_reused():
+    # 2회차 이후에는 이전 revision의 complete 레코드를 그대로 가져온다. 인코딩 전 revision의 links도 맞춰야 검증을 통과한다.
+    from collector.extract import normalize_record_links
+    rec = {"links": [{"url": "https://e.com/list?sc_word=반도체", "text": "#반도체"}]}
+    assert normalize_record_links(rec)["links"] == [{"url": "https://e.com/list?sc_word=%EB%B0%98%EB%8F%84%EC%B2%B4",
+                                                     "text": "#반도체"}]
+    assert normalize_record_links({"links": []}) == {"links": []}
+
+
 def test_schema_accepts_links_and_body_link_route():
     schema = json.loads((ROOT / "schema" / "MTC-AX-collection-v4.6.schema.json").read_text(encoding="utf-8"))
     rec = make_record("https://lam.example.org/news/x", "t", "Lam Research", "2026-11-24", ["x" * 60, "y" * 60])

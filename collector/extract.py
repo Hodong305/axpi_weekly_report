@@ -291,6 +291,13 @@ def _encode_url(url):
     return quote(url, safe=":/?#[]@!$&'()*+,;=%~-._") if url else url
 
 
+def normalize_record_links(rec):
+    """이전 revision에서 그대로 가져오는 레코드의 links도 같은 규칙으로 인코딩한다(인코딩 도입 전 revision과 섞일 때 스키마 'uri' 형식 검사에 걸리지 않게)."""
+    if rec.get("links"):
+        rec["links"] = [dict(l, url=_encode_url((l.get("url") or "").strip().split("#", 1)[0])) for l in rec["links"]]
+    return rec
+
+
 def dedupe_links(pairs, page_url, limit=MAX_LINKS):
     """(url, text) 목록 → [{url, text}] (본문 순서, 같은 URL은 처음 것만, 최대 limit개)."""
     out, seen = [], set()

@@ -12,7 +12,7 @@ import yaml
 from . import __version__
 from .build import build_record, doc_key, failed_record, sort_attempts, sorted_discovery
 from .candidates import SUPPLEMENT_FILE, load_candidate_files, load_manual_urls, load_supplement_links
-from .extract import plausible_date
+from .extract import normalize_record_links, plausible_date
 from .fetch import Fetched, Fetcher, now_kst
 from .ref import KST, weekly_window
 from .registry import crawl_source
@@ -137,7 +137,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         prevdoc = load_json(out_dir / file_name(issue_week, "merged", revision - 1))
         if prevdoc.get("window_weeks") != weeks:
             raise SystemExit(f"이전 revision의 window_weeks={prevdoc.get('window_weeks')}와 다릅니다. 같은 주차는 같은 기간으로만 재실행합니다.")
-        prev = {r["doc_id"]: r for r in prevdoc["records"]}
+        prev = {r["doc_id"]: normalize_record_links(r) for r in prevdoc["records"]}
     log(f"[{issue_week}] 기간 {start.isoformat()} ~ {end.isoformat()} ({weeks}주), revision r{revision}")
 
     fetcher = Fetcher(cfg)
