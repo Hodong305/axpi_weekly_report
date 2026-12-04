@@ -1285,7 +1285,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "22"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "23"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):
@@ -1344,3 +1344,25 @@ def strip_allowed_links(doc):
     import re as _re
     doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
+
+
+# 2주 합본 호 ---------------------------------------------------------------------------
+
+def test_merged_issue_unlocks_caps_and_adds_mail_notice(tmp_path):
+    """수집 기간이 2주인 호는 건수·길이 상한을 풀고(config internal.merged_issue), 안내 문구는 메일 본문(eml)에만 넣는다."""
+    pipe, client, io, pkg = make_pipeline(tmp_path)
+    pipe.pkg = intake.load_package(pkg, pipe.s.lead_min_chars, pipe.s.intake_min, None)
+    assert not pipe.merged() and pipe.cfg["brief_max"] == 6 and pipe.mail_notice() == ""
+    pipe.week = "2026-W50"
+    pipe.pkg.doc["window_weeks"] = 2
+    pipe.pkg.doc["window_start"], pipe.pkg.doc["window_end_exclusive"] = "2026-11-23T00:00:00+09:00", "2026-12-07T00:00:00+09:00"
+    pipe.apply_merged()
+    assert pipe.cfg["core_max"] == 99 and pipe.cfg["brief_max"] == 99 and pipe.cfg["more_max"] == 99 and pipe.cfg["issue_body_max"] >= 99999
+    assert pipe.cfg["core_min_score"] == 80 and pipe.cfg["brief_min_score"] == 50          # 점수 기준은 그대로
+    n = pipe.mail_notice()
+    assert "W49" in n and "W50" in n and "11.23" in n and "12.6" in n
+    msg = render.build_eml({"issue_title": "제목"}, {"newsletter_name": "N", "mail_notice": n}, {"text": "본문", "html_eml": "<html><body><p>x</p></body></html>", "images": []})
+    body = msg.get_body(("plain",)).get_content()
+    assert body.startswith(n) and n in msg.get_body(("html",)).get_content()
+    msg2 = render.build_eml({"issue_title": "제목"}, {"newsletter_name": "N"}, {"text": "본문", "html_eml": "<html><body>x</body></html>", "images": []})
+    assert msg2.get_body(("plain",)).get_content().startswith("본문")

@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "22"
+config_version: "23"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -70,6 +70,14 @@ internal:
   competitor_core_min: 2      # 핵심 자격이 있는 경쟁사 사건을 핵심에 먼저 배정하는 최소 건수
   brief_min_score: 50         # 게재 하한(단신). 55 → 50(2026-12-04): 후보가 적은 주에 빈 단신 자리를 채운다. 상한(brief_max)은 그대로
   core_fill_min_score: 55     # 최소 핵심 채우기 ②(경쟁사 아닌 사건)의 점수 하한. 단신 하한을 낮춰도 50점대 초반 사건이 핵심으로 올라가지 않게 따로 둔다
+  # 2주 합본 호(수집 기간 window_weeks = 2, 지난 호를 건너뛴 경우)에는 아래 값이 위의 같은 이름 설정을 덮어쓴다(2026-12-04).
+  # 두 주분이 한 호에 들어가므로 건수·길이 상한을 풀고 점수 기준(핵심 자격·단신 하한)만 적용한다. 안내 문구는 메일 본문(newsletter.eml) 맨 앞에만 들어간다.
+  merged_issue:
+    core_max: 99
+    brief_max: 99
+    more_max: 99
+    issue_body_max: 99999
+    mail_notice: "지난 호({prev_week}) 발행을 건너뛰어, 이번 호({week})에 두 주({period})의 소식을 함께 싣습니다."
   ledger_lookback_issues: 12   # 이보다 오래된 호는 대조하지 않는다. ledger_compare_issues 밖의 호는 주체 이름·근거 자료가 겹치는 항목만 대조
   ledger_compare_issues: 4     # 최근 N개 호에 실린 기사(핵심·단신) 전부를 이번 주 사건마다 비교해 중복을 뺀다(7.2, 2026-12-04). 주체 표기가 달라도 같은 사건을 찾는다
   article_title_max: 50        # 전문 용어에 쉬운 수식어를 붙일 여유(36 → 50)

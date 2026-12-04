@@ -12,7 +12,7 @@ import yaml
 
 from . import checks, draft as draftmod, fingerprint, glossary as glossmod, events as ev_mod, fit as fit_mod, metrics, render, review as rv, score as sc_mod
 from . import select as sel
-from .common import add_flag
+from .common import add_flag, short_week
 from .draft import SUMMARY_SCHEMA, load_draft, publisher_name, save_draft
 from .intake import IntakeError, load_package
 from .llm import AutoJudgeFailed, Pending, ResponseCache, is_truncated
@@ -81,6 +81,25 @@ class Pipeline:
         self.pkg = None
         self.log = None
 
+    def merged(self):
+        """수집 기간이 2주인 합본 호인가(지난 호를 건너뛴 경우, 설계서 1장·7.2)."""
+        return bool(self.pkg is not None and self.pkg.doc.get("window_weeks") == 2)
+
+    def apply_merged(self):
+        """합본 호는 건수·길이 상한을 푼다(config `internal.merged_issue`, 2026-12-04). 점수 기준(핵심 자격·단신 하한)은 그대로다."""
+        if self.merged():
+            self.cfg.update({k: v for k, v in (self.cfg.get("merged_issue") or {}).items() if k != "mail_notice"})
+
+    def mail_notice(self):
+        """합본 호의 메일 본문 안내 문구. 합본이 아니면 빈 문자열."""
+        if not self.merged():
+            return ""
+        tpl = (self.cfg.get("merged_issue") or {}).get("mail_notice") or ""
+        y, w = self.week.split("-W")
+        prev = f"{y}-W{int(w) - 1:02d}" if int(w) > 1 else self.week
+        return tpl.format(prev_week=short_week(prev), week=short_week(self.week),
+                          period=render.period_short(self.pkg.doc["window_start"], self.pkg.doc["window_end_exclusive"]))
+
     # 진입점 -------------------------------------------------------------------
 
     def start(self, package_dir, issue_week=None, restart=False):
@@ -99,6 +118,7 @@ class Pipeline:
                           "이어서 하려면 `python -m internal resume`, 처음부터 다시 하려면 `--restart`를 붙이세요.")
             return 1
         self.week, self.pkg = week, pkg
+        self.apply_merged()
         self.log = ReviewLog(self.s.review_log_path(week), self.clock)
         self.attach_cache()
         if restart and path.exists():
@@ -135,6 +155,7 @@ class Pipeline:
         except IntakeError as e:
             self.io.write(str(e))
             return 1
+        self.apply_merged()
         self.log = ReviewLog(self.s.review_log_path(week), self.clock)
         self.attach_cache()
         self.refresh_fingerprint()
@@ -931,6 +952,7 @@ class Pipeline:
         d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
         ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}
+        ctx["mail_notice"] = self.mail_notice()                                       # 합본 호 안내(메일 본문에만)
         ctx.update(image_loader=self.load_image, image_max_kb=self.cfg["image_max_kb"], newsletter_from=self.cfg.get("newsletter_from", ""),
                    read_chars_per_min=self.cfg.get("read_chars_per_min", 500))
         built = render.build_all(d, ctx)

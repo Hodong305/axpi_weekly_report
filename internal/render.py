@@ -794,8 +794,16 @@ def build_eml(draft, ctx, built):
     if ctx.get("newsletter_from"):
         msg["From"] = ctx["newsletter_from"]
     msg["X-Unsent"] = "1"       # 메일 프로그램이 보내지 않은 초안으로 연다
-    msg.set_content(built["text"])
-    msg.add_alternative(built["html_eml"], subtype="html")
+    notice = (ctx.get("mail_notice") or "").strip()      # 합본 호 안내: 메일 본문 맨 앞(소식지 HTML 파일에는 넣지 않는다)
+    text, body_html = built["text"], built["html_eml"]
+    if notice:
+        text = notice + "\n\n" + text
+        box = ('<div style="margin:0 0 12px 0;padding:10px 14px;background:#fff8d6;border:1px solid #e6c200;'
+               'font-size:14px;line-height:1.6;color:#222;">' + html.escape(notice) + '</div>')
+        m = re.search(r"<body[^>]*>", body_html)
+        body_html = body_html[:m.end()] + box + body_html[m.end():] if m else box + body_html
+    msg.set_content(text)
+    msg.add_alternative(body_html, subtype="html")
     html_part = msg.get_payload()[1]
     for cid, data, mime in built["images"]:
         maintype, subtype = mime.split("/")
