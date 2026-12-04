@@ -143,7 +143,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
     fetcher = Fetcher(cfg)
     stats = {"registry": [], "llm_files": [], "bad_urls": [], "future": [], "browser": fetcher.browser_available()}
     try:
-        # D1 레지스트리
+        # D1 고정 목록 순회 ① 발행처 피드(sources.yaml)
         cands = []
         if not skip_registry:
             for src in settings.sources:
@@ -152,8 +152,8 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                 stats["registry"].append(slog)
                 cands += items
                 if slog["status"] != "skip":
-                    log(f"  D1 {src['id']}: {slog['kept']}/{slog['items']} {slog['note']}")
-            # D3 뉴스 검색(4.2, 2026-12-03): queries.yaml news_search 검색어를 매주 같은 방식으로
+                    log(f"  D1 피드 {src['id']}: {slog['kept']}/{slog['items']} {slog['note']}")
+            # D1 고정 목록 순회 ② 검색어(queries.yaml news_search): 같은 검색어를 매주 같은 방식으로(2026-12-04 D3 → D1)
             items, slogs = search_news(settings.queries, fetcher, start, end, cfg["collection"]["feed_date_margin_days"],
                                        cfg["collection"].get("registry_keywords"), log)
             stats["search"] = slogs

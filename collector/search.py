@@ -1,4 +1,4 @@
-"""D3 뉴스 검색 순회(설계서 4.2, 2026-12-03): queries.yaml의 news_search 검색어로 뉴스 검색 RSS를 돌려 후보 URL을 모은다.
+"""D1 고정 목록 순회 ② 검색어(설계서 4.3, 2026-12-03 추가, 2026-12-04 D3에서 D1로 묶음): queries.yaml의 news_search 검색어로 뉴스 검색 RSS를 돌려 후보 URL을 모은다.
 
 LLM 탐색(D2)은 모델·사람 손에 따라 주마다 양이 크게 흔들리고(W49: GPT 30, Gemini 3, Claude 0),
 레지스트리 피드(D1)는 최근 항목만 담아 기간을 덮지 못하는 매체가 많다. 이 경로는 같은 검색어를 매주 같은 방식으로 돌려
@@ -10,7 +10,7 @@ import re
 from datetime import timedelta
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
-from .registry import _parse_rss, _in_scan_range, title_passes
+from .registry import _parse_rss, _in_scan_range, filter_keywords, title_passes
 
 BING_NEWS = "https://www.bing.com/news/search?q={q}&format=rss&setmkt={mkt}&qft=interval%3d%229%22&count=50"   # interval 9 = 지난 한 달
 MARKETS = {"ko": "ko-KR", "en": "en-US", "ja": "ja-JP", "zh": "zh-CN"}
@@ -76,7 +76,7 @@ def search_news(queries_cfg, fetcher, start, end, margin_days, keywords=None, lo
                 continue
             if not _in_scan_range(it["date_hint"], start, end, margin_days):
                 continue
-            if not title_passes(it.get("title_hint"), keywords):
+            if not title_passes(it.get("title_hint"), filter_keywords(keywords, True)):
                 continue
             seen.add(src)
             cands.append({"url": src, "date_hint": it["date_hint"], "at_hint": it["at_hint"],
@@ -85,5 +85,5 @@ def search_news(queries_cfg, fetcher, start, end, margin_days, keywords=None, lo
             lg["kept"] += 1
             if lg["kept"] >= cap:
                 break
-    log(f"  D3 뉴스 검색: 검색어 {len(logs)}개, 후보 {len(cands)}건")
+    log(f"  D1 검색어 순회: 검색어 {len(logs)}개, 후보 {len(cands)}건")
     return cands, logs

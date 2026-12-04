@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "19"
+config_version: "20"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -31,6 +31,11 @@ collection:
               # 2026-12-04: 인사·주가 기사(W49 뉴스 검색 후보에서 삼성 임원 승진 기사 6~7건, 주가 급등 기사). 부분 일치라 'stock'(stocker)·'ADR'(quadruped)·'주식'(주식회사)은 쓰지 않는다
               승진, 인사 단행, 정기 인사, 주가, 목표주가, 급등, 급락, 증시, 시총, 시가총액, 종목, 투자의견,
               stock price, "stock:", stock rises, stock falls, stock jumps, shares rise, shares fall, shares jump, shares surge, shares drop, price target]
+    # 제조 현장 필터(keyword_filter: manufacturing, 2026-12-04): 반도체·로봇 전반을 다루는 업계 매체에서 설계·소비자 로봇 기사를 열기 전에 거른다.
+    # 제목과 피드 요약을 함께 본다. 부분 일치라 test·tool·process처럼 설계 기사에도 흔한 말은 쓰지 않는다
+    manufacturing: [팹, 공장, 제조, 생산, 수율, 계측, 검사, 결함, 공정, 웨이퍼, 장비, 설비, 무인화, 스마트팩토리, 디지털 트윈, 후공정,
+                    fab, manufactur, yield, metrology, inspection, defect, process control, wafer, semiconductor equipment, factory,
+                    factories, production line, cleanroom, clean room, predictive maintenance, digital twin, industrial robot, AMHS, OHT]
   # 이미지 정책(설계서 4.4): 공식 발표 발행처의 complete 레코드만 이미지 후보를 내려받는다
   media_source_types: [company_official, standards_body, research_lab]
   media_max_per_doc: 5

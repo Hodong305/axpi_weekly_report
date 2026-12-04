@@ -1,4 +1,4 @@
-"""D1 레지스트리 순회: sources.yaml의 발행처 목록에서 후보 URL을 모은다."""
+"""D1 고정 목록 순회 ① 발행처 피드: sources.yaml의 발행처 목록에서 후보 URL을 모은다(② 검색어 순회는 search.py)."""
 import re
 from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
@@ -16,6 +16,19 @@ def url_allowed(src, url):
     if inc and not any(re.search(p, url) for p in inc):
         return False
     return not any(re.search(p, url) for p in exc)
+
+
+def filter_keywords(keywords, mode):
+    """발행처의 keyword_filter 값 → title_passes에 넘길 {include, exclude}.
+    - true: 넓은 필터(collection.registry_keywords의 include: 반도체·로봇·칩… 전반). 회사 뉴스룸의 소비자·인사 글을 거른다
+    - manufacturing: 제조 현장 필터(registry_keywords.manufacturing: 팹·공장·수율·계측…). 제목과 피드 요약을 함께 본다.
+      반도체·로봇 전반을 다루는 업계 매체에서 설계·소비자 로봇 기사를 열기 전에 거른다(2026-12-04, W49 SemiEngineering 22건 중 제조 0~3건)
+    제외어(exclude)는 두 방식이 같다."""
+    if not mode or not keywords:
+        return None
+    if mode == "manufacturing":
+        return {"include": keywords.get("manufacturing") or keywords.get("include") or [], "exclude": keywords.get("exclude") or []}
+    return {"include": keywords.get("include") or [], "exclude": keywords.get("exclude") or []}
 
 
 def title_passes(title, kw):
@@ -48,7 +61,9 @@ def _parse_rss(raw):
             continue
         when = e.get("published") or e.get("updated") or e.get("dc_date")
         at, d = parse_when(when) if when else (None, None)
-        out.append({"url": link.strip(), "date_hint": d, "at_hint": at, "title_hint": (e.get("title") or "").strip()})
+        summ = " ".join(re.sub(r"<[^>]+>", " ", e.get("summary") or "").split())[:500]     # 열기 전 거르기용(2026-12-04)
+        out.append({"url": link.strip(), "date_hint": d, "at_hint": at, "title_hint": (e.get("title") or "").strip(),
+                    "summary_hint": summ})
     return out, bool(feed.bozo) and not feed.entries
 
 
@@ -174,14 +189,17 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
     log["oldest"] = min(dated) if dated else None
     log["covers_start"] = _reaches_start(items, start, margin_days) if dated else None
     log["items"] = len(items)
-    kw = keywords if src.get("keyword_filter") else None
+    kw = filter_keywords(keywords, src.get("keyword_filter"))
     seen, kept, filtered = set(), [], 0
     for it in items:
         if it["url"] in seen or not url_allowed(src, it["url"]):
             continue
         if not _in_scan_range(it["date_hint"], start, end, margin_days):
             continue
-        if not title_passes(it.get("title_hint"), kw):
+        text = it.get("title_hint") or ""
+        if src.get("keyword_filter") == "manufacturing" and it.get("summary_hint"):
+            text = f"{text} {it['summary_hint']}"
+        if not title_passes(text, kw):
             filtered += 1
             seen.add(it["url"])
             continue

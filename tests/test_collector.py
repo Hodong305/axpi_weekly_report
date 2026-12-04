@@ -435,7 +435,7 @@ def test_unresponsive_host_is_given_up():
 
 
 def test_news_search_unwrap_and_queries(site):
-    """뉴스 검색 순회(D3): Bing 결과 링크를 원문으로 풀고, 기간·제외 도메인·제목 필터를 거친다. 스키마 그대로 route=registry."""
+    """고정 목록 순회 ② 검색어(D1, 2026-12-03 D3로 추가): Bing 결과 링크를 원문으로 풀고, 기간·제외 도메인·제목 필터를 거친다. 스키마 그대로 route=registry."""
     from collector.search import build_queries, search_news, unwrap
     from collector.fetch import Fetcher
     from collector.ref import weekly_window
@@ -508,3 +508,31 @@ def test_title_exclude_words_market_and_hr():
         assert not title_passes(t, kw), t
     for t in ["AMHS stocker robot in semiconductor fab", "Quadruped robot patrols fab", "OO 주식회사, 반도체 검사 AI 공급"]:
         assert title_passes(t, kw), t
+
+
+def test_manufacturing_filter_uses_title_and_summary():
+    """keyword_filter: manufacturing(2026-12-04): 제조 현장 낱말로 제목+피드 요약을 거른다. 넓은 필터(true)는 '로봇'만으로도 통과."""
+    from collector.registry import crawl_source
+    from collector.ref import weekly_window
+    kw = {"include": ["robot", "chip"], "exclude": ["Holiday"], "manufacturing": ["fab", "factory", "yield", "공장"]}
+
+    def item(t, u, s):
+        return f"<item><title>{t}</title><link>https://ex.com/{u}</link><description>{s}</description><pubDate>Wed, 25 Nov 2026 01:00:00 GMT</pubDate></item>"
+    feed = ('<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>'
+            + item("Robots in warehouses", "w", "Logistics robots pick parcels.")
+            + item("Vention cuts programming time", "v", "&lt;p&gt;Factory cells now set up in minutes.&lt;/p&gt;")
+            + item("Why AI struggles to reuse chip designs", "d", "EDA flows and verification.")
+            + item("Holiday robot sale in the fab shop", "h", "")
+            + item("삼성 반도체 공장 무인화 로봇팀", "s", "") + "</channel></rss>").encode()
+
+    class F:
+        def get(self, url):
+            return type("R", (), {"ok": True, "status": 200, "content": feed, "content_type": "application/rss+xml",
+                                  "final_url": url, "error": None})()
+    start, end = weekly_window("2026-W49", 1)
+    src = {"id": "x", "method": "rss", "feed_url": "https://ex.com/feed", "keyword_filter": "manufacturing"}
+    kept, log = crawl_source(src, F(), start, end, 1, 200, kw)
+    assert sorted(k["url"].rsplit("/", 1)[1] for k in kept) == ["s", "v"]          # v는 요약의 Factory로 통과, h는 제외어
+    src["keyword_filter"] = True
+    kept, _ = crawl_source(src, F(), start, end, 1, 200, kw)
+    assert sorted(k["url"].rsplit("/", 1)[1] for k in kept) == ["d", "w"]          # 넓은 필터는 제목만, robot·chip이면 통과

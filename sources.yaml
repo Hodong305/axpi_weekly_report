@@ -14,13 +14,14 @@
 # source_type: 정부·공공기관의 공식 발표(EU 집행위원회, 국가기술표준원 등)는 standards_body로 둔다(설계서 9.10의 '공식 원문'에 해당).
 # page_url / max_pages : 피드·목록의 다음 쪽 주소(`{page}`는 2부터). 피드가 최근 항목만 담아 수집 기간을 덮지 못하는 매체용(2026-12-03).
 # list_item_selector / list_date_selector : list_html에서 항목(CSS)마다 링크(list_selector)와 날짜를 함께 읽는다. 날짜가 있어야 쪽 넘기기가 기간 시작에서 멈춘다(2026-12-03).
+# keyword_filter : manufacturing이면 제조 현장 낱말(collection.registry_keywords.manufacturing)로 제목+피드 요약을 거른다(2026-12-04, 반도체·로봇 전반 매체용).
 # keyword_filter : true면 제목이 config.yaml collection.registry_keywords의 포함어를 하나라도 담고 제외어가 없을 때만 후보로 둔다(2026-12-03).
 #   소비자·인사·행사 글이 대부분인 회사 뉴스룸·종합 매체 피드에만 쓴다.
 # include_url_patterns / exclude_url_patterns : 정규식. 발행처 단위로 명백히 무관한 경로만 제외한다
 #   (분야 적합성 판정은 사내에서 한다. 설계서 3장).
 # 아래 URL은 공개 정보 기준의 초기값이며 모두 verified: false다. 첫 실행 전에 check-sources로 확인한다.
 
-registry_version: "2026-12-03.2"
+registry_version: "2026-12-04.1"
 
 sources:
   # ── ① 칩메이커 ───────────────────────────────────────────────
@@ -458,6 +459,7 @@ sources:
     feed_url: https://semiengineering.com/feed/
     page_url: https://semiengineering.com/feed/?paged={page}   # 2026-12-03: 피드 한 쪽이 하루치라 기간을 덮도록 다음 쪽을 넘긴다
     max_pages: 8
+    keyword_filter: manufacturing   # 2026-12-04: 칩 설계·검증 기사가 대부분(W49 22건 중 제조 0~3건). 제목+요약의 제조 낱말로 거른다
     home_url: https://semiengineering.com/
     verified: false
 
@@ -473,7 +475,7 @@ sources:
     feed_url: https://www.eetimes.com/feed/
     page_url: https://www.eetimes.com/feed/?paged={page}   # 2026-12-03: 피드 한 쪽이 하루치라 기간을 덮도록 다음 쪽을 넘긴다
     max_pages: 8
-    keyword_filter: true          # 2026-12-03: 전자 산업 전반을 다뤄 쪽 넘기기 뒤 무관 기사가 많다(W49: 30건)
+    keyword_filter: manufacturing   # 2026-12-04: 전자 산업 전반이고 기사 페이지가 자주 응답하지 않아, 열기 전에 제조 낱말로 거른다
     home_url: https://www.eetimes.com/
     verified: false
 
@@ -507,7 +509,7 @@ sources:
     list_date_selector: span.date
     page_url: https://www.etnews.com/news/section.html?id1=06&page={page}
     max_pages: 12
-    keyword_filter: true          # 2026-12-03: 소비자·인사·행사 글이 대부분이라 제목 키워드 필터(config collection.registry_keywords)
+    keyword_filter: manufacturing   # 2026-12-04: '전자' 분야 목록에 일반 로봇·디자인 행사 글이 많다(W49 19건). 제조 낱말로 거른다(목록에는 요약이 없어 제목만)
     home_url: https://www.etnews.com/
     verified: false
 
@@ -536,7 +538,7 @@ sources:
     feed_url: https://www.therobotreport.com/feed/
     page_url: https://www.therobotreport.com/feed/?paged={page}   # 2026-12-03: 피드 한 쪽이 기간 시작을 덮지 못하면 다음 쪽을 넘긴다(기간 시작에 닿으면 멈춤)
     max_pages: 8
-    keyword_filter: true          # 2026-12-03: 소비자·인사·행사 글이 대부분이라 제목 키워드 필터(config collection.registry_keywords)
+    keyword_filter: manufacturing   # 2026-12-04: '로봇'만으로는 모든 글이 통과해 물류·농업·행사 글이 섞인다. 공장·제조 낱말로 거른다
     home_url: https://www.therobotreport.com/
     verified: false
 
@@ -553,7 +555,7 @@ sources:
     feed_url: https://blogs.nvidia.com/feed/
     page_url: https://blogs.nvidia.com/feed/?paged={page}   # 2026-12-03: 피드 한 쪽이 기간 시작을 덮지 못하면 다음 쪽을 넘긴다(기간 시작에 닿으면 멈춤)
     max_pages: 8
-    keyword_filter: true          # 2026-12-03: 소비자·인사·행사 글이 대부분이라 제목 키워드 필터(config collection.registry_keywords)
+    keyword_filter: manufacturing   # 2026-12-04: 게임·소비자 글이 많다. 제조 낱말로 거른다
     home_url: https://blogs.nvidia.com/
     verified: false
 

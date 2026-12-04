@@ -73,7 +73,7 @@ python -m collector run --issue-week 2026-W49                # 원문 수집·�
 python -m collector package --issue-week 2026-W49 --send     # 압축 intake·리포트·manifest(·이미지 묶음)를 사내 메일로
 ```
 
-- `run`은 LLM 후보 말고도 발행처 피드(기간 시작까지 다음 쪽 넘기기·제목 키워드 필터, 기간을 덮지 못한 피드는 리포트 맨 위에 경고)와 **뉴스 검색 순회**(`queries.yaml`의 `news_search`: 경쟁사 × 제조 키워드, 분야별·업계 매체 검색어를 Bing 뉴스 RSS로)를 매주 같은 방식으로 돕니다. 이용 조건은 회사 기준으로 확인하고, 문제가 되면 `news_search.enabled: false`로 끕니다.
+- 후보는 두 갈래로 모읍니다. **고정 목록 순회(코드)**: 등록 발행처 피드(기간 시작까지 다음 쪽 넘기기, 제목 필터, 업계 매체는 제목+요약의 제조 현장 필터, 기간을 덮지 못한 피드는 리포트 맨 위에 경고)와 **검색어 순회**(`queries.yaml`의 `news_search`: 경쟁사 × 제조 키워드, 분야별·업계 매체 검색어를 Bing 뉴스 RSS로)를 `run`이 매주 같은 방식으로 돕니다. **넓은 웹 탐색(LLM)**: Claude·GPT·Gemini가 찾은 후보 파일. 검색어 순회의 이용 조건은 회사 기준으로 확인하고, 문제가 되면 `news_search.enabled: false`로 끕니다.
 - 리포트(`out/2026-W49/mtc-ax-2026W49-report-r{n}.md`)에 "재조사 필요"가 있으면 `prompt --resurvey`로 다시 찾고 `run`을 다시 합니다.
 - 첫 발송 전에는 `python -m collector send --issue-week 2026-W49 --dry-run`으로 확인합니다.
 - 지난주를 건너뛰었을 때만 모든 명령에 `--weeks 2`를 붙입니다.

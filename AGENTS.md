@@ -52,7 +52,7 @@
      종료 코드 2(답이 잘림)면 사용자에게 "잘렸으니 이어서 계속 출력해줘"로 받은 답을 추가로 요청하고, 받은 순서대로 파일을 덧붙여 다시 실행한다.
    - (선택) 휴대폰 앱에 붙여 넣기 쉽게: `python tools/prompt_page.py --issue-week YYYY-Www`로 `ALL.txt`를 복사·내려받기 페이지(HTML)로 만든다.
 4. 수집 실행: `python -m collector run --issue-week YYYY-Www`
-   - `run`은 LLM 후보 외에 레지스트리 피드(다음 쪽 넘기기·제목 키워드 필터)와 뉴스 검색 순회(`queries.yaml`의 `news_search`, Bing 뉴스 RSS)를 함께 돈다. 리포트의 '뉴스 검색 순회' 표에서 검색어별 결과를 본다.
+   - 후보는 두 갈래다. **고정 목록 순회(D1, 코드)**: ① 발행처 피드(`sources.yaml`, 다음 쪽 넘기기·제목 필터, 업계 매체는 제목+요약의 제조 현장 필터)와 ② 검색어(`queries.yaml`의 `news_search`, Bing 뉴스 RSS)를 `run`이 매주 같은 방식으로 돈다. **넓은 웹 탐색(D2, LLM)**: 3단계의 후보 파일. 리포트의 '고정 목록 순회 ①·②' 표에서 발행처·검색어별 결과를 본다.
    - 응답 없는 사이트는 연속 2번 실패하면 그 실행에서 포기하고(리포트 맨 위 '포기한 사이트'), 2단계 재시도는 10분 상한이다. 수집 시간이 늘어지지 않게 한 장치이니 기다리거나 다시 돌리지 말고 리포트대로 진행한다.
    - 리포트 맨 위에 '기간 시작을 덮지 못한 피드'가 나오면 그 주 앞부분 글이 빠졌을 수 있다. 사용자에게 알리고, `sources.yaml`의 `page_url`·`max_pages` 추가는 승인을 받아 한다(5번 규칙).
    - 브라우저 재시도는 기본 설치(`requirements.txt`의 playwright)다. 클라우드 세션처럼 playwright 기본 브라우저가 없는 PC는 `MTCAX_BROWSER=/opt/pw-browsers/chromium`처럼 이미 있는 Chromium 경로를 환경변수로 준다.

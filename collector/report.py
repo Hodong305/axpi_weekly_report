@@ -75,7 +75,7 @@ BLOCK_MARKERS = ("agent proxy", "no rule or network setting allows this host", "
 
 
 def blocked_hosts(recs, registry_logs=()):
-    """프록시 거부(환경의 네트워크 제한)로 실패한 호스트 목록. 레코드의 시도 기록과 레지스트리 순회 메모를 본다."""
+    """프록시 거부(환경의 네트워크 제한)로 실패한 호스트 목록. 레코드의 시도 기록과 발행처 피드 순회 메모를 본다."""
     from urllib.parse import urlsplit
     seen = {}
     for r in recs:
@@ -182,7 +182,7 @@ def write_report(settings, docs, stats, meta, errors, path):
 
     L += coverage_table(settings, recs, stats["llm_files"])
 
-    L.append("## 레지스트리 순회")
+    L.append("## 고정 목록 순회 ① 발행처 피드")
     L.append("| id | 방식 | HTTP | 항목 | 채택 | 가장 오래된 항목 | 비고 |")
     L.append("|---|---|---|---|---|---|---|")
     for g in stats["registry"]:
@@ -198,7 +198,7 @@ def write_report(settings, docs, stats, meta, errors, path):
     if srch:
         hit = [r for r in recs if any(d.get("source_id") == "news_search" for d in r["discovery"])]
         only = [r for r in hit if all(d.get("source_id") == "news_search" for d in r["discovery"])]
-        L.append("## 뉴스 검색 순회")
+        L.append("## 고정 목록 순회 ② 검색어")
         L.append(f"검색어 {len(srch)}개 · 후보 {sum(g['kept'] for g in srch)}건 · complete {sum(1 for r in hit if r['status'] == 'complete')}건"
                  f"(이 경로만 찾은 complete {sum(1 for r in only if r['status'] == 'complete')}건)")
         bad = [g for g in srch if g["status"] != 200]
