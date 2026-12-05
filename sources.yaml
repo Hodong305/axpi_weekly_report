@@ -21,7 +21,7 @@
 #   (분야 적합성 판정은 사내에서 한다. 설계서 3장).
 # 아래 URL은 공개 정보 기준의 초기값이며 모두 verified: false다. 첫 실행 전에 check-sources로 확인한다.
 
-registry_version: "2026-12-05.1"
+registry_version: "2026-12-05.2"
 
 sources:
   # ── ① 칩메이커 ───────────────────────────────────────────────
@@ -137,6 +137,21 @@ sources:
     feed_url: https://newsroom.intel.com/feed/
     home_url: https://newsroom.intel.com/
     verified: false
+
+  # 2026-12-05: newsroom.intel.com은 자동 조회를 막는다(403, 피드·사이트맵 모두). 같은 회사의 공식 IR 보도자료 RSS를 함께 순회한다.
+  # 뉴스룸 기사(블로그형)는 여기에 없으므로 intel-newsroom은 LLM 우선 확인 대상으로 남긴다.
+  - id: intel-ir
+    publisher: Intel Corporation
+    domains: [intc.com, intel.com, newsroom.intel.com]
+    topics: [T1_CHIPMAKER]
+    track: A
+    language: en
+    source_type: company_official
+    source_tier: primary
+    method: rss
+    feed_url: https://www.intc.com/news-events/press-releases/rss
+    home_url: https://www.intc.com/news-events/press-releases
+    verified: true
 
   - id: globalfoundries
     publisher: GlobalFoundries
