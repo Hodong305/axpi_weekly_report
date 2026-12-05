@@ -62,10 +62,10 @@
 6. **[검토 요청] 재조사** — 리포트에 "재조사 필요"가 있으면 사용자에게 묻는다. 사유는 complete 미달 외에 피드 기간 미충족·순회 실패·확인 기록 없는 경쟁사·경쟁사 원문 조회 실패도 있다(리포트에 사유 코드). 재조사는 요청한 주제마다 필수 모델 모두의 답이 완료여야 끝난다.
    ```
    complete {n}건으로 기준 {intake_min}건에 못 미칩니다.
-   1) 재조사 실행 (권장): 재조사 프롬프트 4개를 만들어 LLM 탐색 후 다시 수집
+   1) 재조사 실행 (권장): 재조사 프롬프트 5개(T1~T4·B)를 만들어 LLM 탐색 후 다시 수집
    2) 이대로 패키징
    ```
-   1이면 `python -m collector prompt --issue-week YYYY-Www --resurvey` → `candidates/{agent}-resurvey-{T1..T4}.json` 저장 → 4단계 재실행.
+   1이면 `python -m collector prompt --issue-week YYYY-Www --resurvey` → `candidates/{agent}-resurvey-{T1..T4,B}.json` 저장 → 4단계 재실행.
 7. **[검토 요청] 수동 보완** — 리포트의 '수동 보완 큐'가 비어 있지 않으면 묻는다.
    ```
    수동 보완 대상 {n}건 (목록: 리포트 참조)

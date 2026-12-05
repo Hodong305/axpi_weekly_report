@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TOPICS = ["T1", "T2", "T3", "T4", "B"]
-RESURVEY_TOPICS = ["T1", "T2", "T3", "T4"]
+RESURVEY_TOPICS = ["T1", "T2", "T3", "T4", "B"]
 
 HEADER = """아래에 탐색 과제 {n}개({codes})가 이어서 나온다. 과제마다 웹 검색을 따로 충분히 수행하라.
 과제마다 적힌 [출력] 형식 대신, 맨 끝의 [통합 출력] 형식으로 모든 과제의 결과를 한 번에 출력한다.

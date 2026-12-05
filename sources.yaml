@@ -21,7 +21,7 @@
 #   (분야 적합성 판정은 사내에서 한다. 설계서 3장).
 # 아래 URL은 공개 정보 기준의 초기값이며 모두 verified: false다. 첫 실행 전에 check-sources로 확인한다.
 
-registry_version: "2026-12-04.1"
+registry_version: "2026-12-05.1"
 
 sources:
   # ── ① 칩메이커 ───────────────────────────────────────────────
@@ -487,8 +487,16 @@ sources:
     language: ko
     source_type: press
     source_tier: named_secondary
-    method: rss
-    feed_url: https://www.thelec.kr/rss/allArticle.xml
+    # 2026-12-05: 전체 RSS는 최근 50건뿐이라 기간 시작을 덮지 못함(W50 FEED_SHORT) → 전체기사 목록 쪽 넘기기로 전환.
+    # 목록 날짜는 연도 없는 'MM-DD HH:MM'이라 수집기가 오늘 기준 가장 가까운 과거 날짜로 읽는다(registry._list_date)
+    method: list_html
+    list_url: https://www.thelec.kr/news/articleList.html?view_type=sm
+    page_url: https://www.thelec.kr/news/articleList.html?page={page}&view_type=sm
+    max_pages: 20
+    max_items: 600          # 전체기사 목록이라 2주 수집이면 400건 안팎(기본 상한 200건이면 기간 앞부분이 빠짐)
+    list_item_selector: "li.altlist-webzine-item, li.altlist-text-item"
+    list_selector: h2.altlist-subject a
+    list_date_selector: "div.altlist-info-item"
     home_url: https://www.thelec.kr/
     verified: false
 

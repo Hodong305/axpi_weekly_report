@@ -226,6 +226,8 @@ def _crawl_note(row):
         return "이번 주 순회 결과 없음"
     if row.get("status") != 200:
         return f"자동 순회 실패: {row.get('note') or row.get('status')}"
+    if row.get("capped"):
+        return f"순회가 발행처 상한에 걸림({row.get('note')})"
     if row.get("covers_start") is False:
         return f"피드가 기간 시작까지 닿지 않음(가장 오래된 항목 {row.get('oldest')})"
     return None

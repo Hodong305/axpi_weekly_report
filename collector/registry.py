@@ -93,15 +93,31 @@ def _parse_sitemap(raw, fetcher, depth=0):
     return out, False
 
 
-def _list_date(text):
-    """목록 항목 글에서 날짜(YYYY-MM-DD, YYYY.MM.DD)를 찾는다. 없으면 None."""
+def _list_date(text, today=None):
+    """목록 항목 글에서 날짜를 찾는다. 없으면 None.
+    YYYY-MM-DD·YYYY.MM.DD, 그리고 연도 없는 MM-DD HH:MM(디일렉 목록 등, 2026-12-05)은 오늘 기준 가장 가까운 과거 날짜로 본다."""
     m = re.search(r"(20\d{2})[.-](\d{1,2})[.-](\d{1,2})", text or "")
+    if m:
+        try:
+            return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+        except ValueError:
+            return None
+    m = re.search(r"(?<![\d.-])(\d{1,2})[.-](\d{1,2})\s+\d{1,2}:\d{2}", text or "")
     if not m:
         return None
+    from datetime import datetime
+    from .ref import KST
+    today = today or datetime.now(KST).date()
     try:
-        return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+        d = date(today.year, int(m[1]), int(m[2]))
     except ValueError:
         return None
+    if d > today:
+        try:
+            d = date(today.year - 1, d.month, d.day)
+        except ValueError:
+            return None
+    return d.isoformat()
 
 
 def _parse_list(raw, content_type, base, selector, item_selector=None, date_selector=None):
@@ -190,6 +206,8 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
     log["covers_start"] = _reaches_start(items, start, margin_days) if dated else None
     log["items"] = len(items)
     kw = filter_keywords(keywords, src.get("keyword_filter"))
+    max_items = src.get("max_items") or max_items      # 발행처별 상한(2026-12-05, 전체기사 목록을 넘기는 매체)
+    log["capped"] = False
     seen, kept, filtered = set(), [], 0
     for it in items:
         if it["url"] in seen or not url_allowed(src, it["url"]):
@@ -210,7 +228,9 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
             "topic_hints": list(src.get("topics", [])), "track": src.get("track", "A"),
         })
         if len(kept) >= max_items:
+            # 상한에 걸리면 기간 안 항목이 남았을 수 있다: 순회 미충족으로 보고 재조사·LLM 우선 확인 대상으로 넘긴다
             log["note"] = (log["note"] + f" 상한 {max_items}건 도달").strip()
+            log["capped"] = True
             break
     log["kept"] = len(kept)
     log["filtered"] = filtered

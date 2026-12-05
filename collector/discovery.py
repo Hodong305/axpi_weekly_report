@@ -23,7 +23,7 @@ from .settings import LLM_AGENTS, PROMPT_TOPICS, file_name
 
 DONE = ("complete", "searched_zero")
 MANIFEST = "manifest.json"
-RESURVEY_TOPICS = ["T1", "T2", "T3", "T4"]
+RESURVEY_TOPICS = ["T1", "T2", "T3", "T4", "B"]   # 2026-12-05: B 경로도 재조사(더 볼 거리·단신 후보 누락 방지)
 
 
 def sha(text):
@@ -143,7 +143,9 @@ def resurvey_reasons(settings, merged, stats, competitor_names=None):
     for g in stats.get("registry") or []:
         if g.get("status") == "skip":
             continue
-        if g.get("covers_start") is False:
+        if g.get("capped"):
+            reasons.append({"code": "FEED_CAPPED", "detail": f"{g['id']} 순회가 발행처 상한에 걸려 기간 안 항목이 남았을 수 있음({g.get('note')})"})
+        elif g.get("covers_start") is False:
             reasons.append({"code": "FEED_SHORT", "detail": f"{g['id']} 피드가 기간 시작을 덮지 못함(가장 오래된 항목 {g.get('oldest')})"})
         elif g.get("status") not in (200, None) or (g.get("status") is None and g.get("note")):
             reasons.append({"code": "FEED_FAILED", "detail": f"{g['id']} 순회 실패({g.get('note') or g.get('status')})"})

@@ -150,7 +150,7 @@ def write_report(settings, docs, stats, meta, errors, path):
         L.append(f"- ⚠ **재조사 필요**(미완료 주제 {', '.join(rs.get('missing_topics') or []) or '-'}): "
                  + "; ".join(r["detail"] for r in rs.get("reasons") or [])
                  + f" — `python -m collector prompt --issue-week {m['issue_week']}{weeks_opt} --resurvey`로 프롬프트를 만들고 "
-                 f"결과를 `candidates/{{agent}}-resurvey-{{T1..T4}}.json`으로 저장한 뒤 `run`을 다시 실행하세요.")
+                 f"결과를 `candidates/{{agent}}-resurvey-{{T1..T4,B}}.json`으로 저장한 뒤 `run`을 다시 실행하세요.")
     if m.get("resurvey"):
         L.append(f"- 재조사: {m['resurvey']['report']}" + (" · 요청 주제 모두 완료" if rs.get("done") else
                                                            f" · 미완료 주제 {', '.join(rs.get('missing_topics') or [])}" if rs.get("requested_topics") else ""))

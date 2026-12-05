@@ -387,7 +387,7 @@ def build_resurvey(records, meta, llm_logs):
     new = [d for d in complete if meta.get(d, {}).get("only_resurvey")]
     before, after = len(complete) - len(new), len(complete)
     topics = []
-    for short, code in (("T1", "T1_CHIPMAKER"), ("T2", "T2_EQUIPMENT"), ("T3", "T3_SOLUTION"), ("T4", "T4_PHYSICAL_AI")):
+    for short, code in (("T1", "T1_CHIPMAKER"), ("T2", "T2_EQUIPMENT"), ("T3", "T3_SOLUTION"), ("T4", "T4_PHYSICAL_AI"), ("B", "B")):
         logs = [l for l in rs_logs if l["topic"] == short]
         if not logs:
             topics.append({"topic": code, "method": "재조사 프롬프트 미실행", "result": "미실행"})
@@ -411,10 +411,10 @@ def write_registry_status(settings, issue_week, stats):
     for g in stats.get("registry") or []:
         if g.get("status") == "skip":
             continue
-        ok = g.get("status") == 200 and g.get("covers_start") is not False
+        ok = g.get("status") == 200 and g.get("covers_start") is not False and not g.get("capped")
         rows.append({"id": g["id"], "publisher": pubs.get(g["id"]), "status": g.get("status"), "items": g.get("items"),
                      "kept": g.get("kept"), "oldest": g.get("oldest"), "covers_start": g.get("covers_start"),
-                     "note": g.get("note"), "ok": ok})
+                     "note": g.get("note"), "capped": bool(g.get("capped")), "ok": ok})
     p = settings.work_dir(issue_week) / REGISTRY_STATUS
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"issue_week": issue_week, "generated_at": now_kst(), "sources": rows}, ensure_ascii=False, indent=1)

@@ -185,3 +185,36 @@ def test_dropouts_list_important_fetch_failures(site):
     files, _ = package(st, WEEK, "시험", "op")
     mf = json.loads(files[3].read_text(encoding="utf-8"))
     assert any(x["url"].endswith("/news/err500") for x in mf["discovery"]["dropouts"])
+
+
+def test_list_date_without_year_uses_nearest_past():
+    from datetime import date
+    from collector.registry import _list_date
+    today = date(2026, 12, 5)
+    assert _list_date("반도체 김건 기자 12-04 22:37", today) == "2026-12-04"
+    assert _list_date("소재장비 12-30 09:00", today) == "2025-12-30"          # 오늘보다 뒤면 작년
+    assert _list_date("2026.11.23", today) == "2026-11-23"
+    assert _list_date("기자 이름만", today) is None
+
+
+def test_capped_feed_is_a_resurvey_reason_and_prompt_priority(site):
+    base, tmp = site
+    st = make_settings(tmp, base)
+    stats = {"registry": [{"id": "example-feed", "status": 200, "covers_start": True, "capped": True, "note": "상한 200건 도달"}],
+             "llm_files": []}
+    merged = {"summary": {"complete": 999}, "records": []}
+    codes = [r["code"] for r in discovery.resurvey_reasons(st, merged, stats)]
+    assert "FEED_CAPPED" in codes
+    s, e = weekly_window(WEEK)
+    p = render_prompt(st, "T2", s, e, status={"example-feed": {"id": "example-feed", "status": 200, "capped": True,
+                                                               "note": "상한 200건 도달"}})
+    assert "순회가 발행처 상한에 걸림" in p
+
+
+def test_resurvey_includes_b(site):
+    from collector import cli
+    base, tmp = site
+    make_settings(tmp, base)
+    assert discovery.RESURVEY_TOPICS == ["T1", "T2", "T3", "T4", "B"]
+    assert cli.main(["--root", str(tmp), "prompt", "--issue-week", WEEK, "--resurvey", "--no-registry"]) == 0
+    assert (tmp / "work" / WEEK / "prompts" / "resurvey-B.txt").exists()

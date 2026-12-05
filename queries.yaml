@@ -1,6 +1,6 @@
 # LLM 후보 탐색용 분야 정의와 검색어 묶음 (설계서 v4.7 3장, 4.5).
 # 모든 LLM(Claude·GPT·Gemini)이 같은 정의·같은 검색어를 받는다. 바꾸면 registry_version처럼 날짜를 남긴다.
-queries_version: "2026-12-04.1"
+queries_version: "2026-12-05.1"
 
 # 경쟁 칩메이커 확인 목록(설계서 v4.7 1장, 4.5). 모든 프롬프트의 [최우선 목표]에 이름이 들어가고,
 # T1 프롬프트에는 회사별 공식 채널·검색어가 들어간다. 모델은 목록의 모든 회사를 하나씩 확인한다.
@@ -233,7 +233,12 @@ topics:
       - "industrial visual inspection foundation model"
       - "NVIDIA Omniverse / Isaac manufacturing release"
       - "Google DeepMind robotics release"
-    resurvey_queries: []
+    resurvey_queries:          # 2026-12-05 추가: B 경로도 재조사(공식 연구 채널·현지어·대체 원발표)
+      - "arXiv cs.RO cs.CV industrial inspection model (기간 내 제출)"
+      - "NVIDIA / Siemens / ABB / FANUC research blog manufacturing AI release"
+      - "산업용 비전 검사 파운데이션 모델 공개 / 製造 外観検査 基盤モデル 公開 / 工业视觉检测 大模型 发布"
+      - "humanoid robot factory pilot official announcement (non-semiconductor, transferable)"
+      - "time series anomaly detection foundation model industrial release"
 
 # 뉴스 검색 순회(D3, 설계서 4.2, 2026-12-03). LLM 탐색과 별도로 수집기가 매주 같은 검색어로 뉴스 검색 RSS(Bing 뉴스)를 돌린다.
 # 검색 엔진에 넣는 짧은 검색어다(슬래시·괄호 없이). 결과 원문은 수집기가 열어 기간·본문을 판정하고, 분야 판정은 사내 1단계가 한다.

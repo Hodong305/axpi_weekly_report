@@ -100,8 +100,6 @@ def main(argv=None):
             print(f"   → 결과 저장: {st.candidates_dir(week) / 'claude-supplement.json'} (gpt·gemini는 파일명 앞부분만 바꿈)")
             return 0
         topics = PROMPT_TOPICS if a.topic == "all" else [a.topic]
-        if a.resurvey:
-            topics = [t for t in topics if t != "B"]
         # 재조사 T1: 최신 수집 결과에서 complete가 0건인 경쟁사를 맨 앞에 나열한다(결과가 없으면 전체 목록 그대로)
         priority = zero_complete_companies(st, week) if a.resurvey else None
         # 순회 결과를 먼저 남긴다(4.5.1): 실패·기간 미충족 채널을 LLM 우선 확인 대상으로 넘기기 위해
