@@ -17,7 +17,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from internal import checks, metrics, render, settings as settings_mod  # noqa: E402
-from internal.draft import load_draft  # noqa: E402
+from internal.draft import load_draft, publisher_name  # noqa: E402
 from internal.intake import load_package  # noqa: E402
 
 
@@ -49,7 +49,7 @@ def main():
         rec = recs.get(doc_id)
         m = next((x for x in (rec or {}).get("media") or [] if x["id"] == mid), None)
         data = pkg.image_bytes(m["file"]) if m else None
-        return (data, rec["publisher"]) if data else None
+        return (data, publisher_name(rec["publisher"]) or rec["publisher"]) if data else None   # 발송본(S8)과 같은 발행처 이름
 
     pub = len([e for e in state["events"] if e["slot"] in ("core", "brief")])
     ctx = {"issue_week": week, "period": render.period_text(pkg.doc["window_start"], pkg.doc["window_end_exclusive"]),
