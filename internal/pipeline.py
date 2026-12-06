@@ -242,6 +242,7 @@ class Pipeline:
             return
         self.step_header("S2")
         self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
+        self.promote_partial()
         self.goto("S2X")
 
     # 보강 수집 루프(9.12, 사외 프로필) ------------------------------------------------------
@@ -261,6 +262,29 @@ class Pipeline:
         cap = self.cfg.get("supplement_max") or 0
         out = sorted(held, key=key)
         return out[:cap] if cap > 0 else out
+
+    def promote_partial(self):
+        """'부분 관련' 보류 중 경쟁사·당사·지정 행사 자료는 채점(S3·S4)으로 보낸다(2026-12-07, 설계서 9.3).
+        W50에서 트리니티 팹·세미콘 코리아·인텔 패키징 같은 경쟁사·업계 소식이 1만 받아 채점 없이 더 볼 거리 후보로만 남았다.
+        지면은 채점 점수와 게재 하한이 정하므로, 점수가 낮으면 그대로 더 볼 거리로 간다. 설정 partial_to_score(기본 true)."""
+        if not self.cfg.get("partial_to_score", True):
+            return 0
+        from collector.competitors import find_company
+        comps = list(self.cfg.get("competitors") or []) + ([self.cfg["own_company"]] if self.cfg.get("own_company") else [])
+        terms = [t.lower() for t in self.cfg.get("partial_to_score_terms") or []]
+        n = 0
+        for d, f in self.state["fit"].items():
+            if f["decision"] != "HOLD" or f.get("note") != fit_mod.HOLD_PARTIAL or d not in self.records:
+                continue
+            r = self.records[d]
+            text = f"{r.get('title') or ''} {r.get('publisher') or ''}"
+            if find_company(comps, r.get("title"), r.get("publisher")) or any(t in text.lower() for t in terms):
+                f.update(decision="ADVANCE", note="부분 관련 채점")
+                add_flag(f, "부분 관련 채점")
+                n += 1
+        if n:
+            self.io.write(f"부분 관련 자료 중 경쟁사·당사·지정 행사 {n}건을 채점으로 보냅니다(지면은 점수로 정함)")
+        return n
 
     def supplement_path(self):
         return self.s.data_root / "work" / self.week / "manual" / "supplement.json"
@@ -314,6 +338,7 @@ class Pipeline:
                     sup["unhandled_reason"] = self.skip_supplement
                 self.step_header("S2X", f"새 패키지 r{rev} 반영")
                 self.state["fit"] = fit_mod.run_fit(self.judge, self.records, bool(self.cfg.get("auto_fix_format")))
+                self.promote_partial()
                 added = sorted(set(self.records) - set(sup["doc_ids"]))
                 promoted = self.promote_supplemented(sup["targets"], added)
                 sup.update(status="done", added=added, promoted=promoted, unhandled=unhandled)

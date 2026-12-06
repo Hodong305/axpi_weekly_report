@@ -208,3 +208,35 @@ def test_body_link_collected_but_not_in_intake_counts_as_handled(tmp_path, monke
     assert ext_pipe(tmp_path, client).resume() == 2
     st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
     assert st["stage"] == "S3" and st["supplement"]["unhandled"] == []
+
+
+def test_hold_note_kinds_and_only_undecided_is_supplement_target():
+    """보류 종류(2026-12-07): U → 분야 판정 불가(보강 대상), 1 → 부분 관련, WATCH → 전이 사례(보강하지 않음)."""
+    from internal import fit as f
+    T = ["T1_CHIPMAKER", "T2_EQUIPMENT", "T3_SOLUTION", "T4_PHYSICAL_AI"]
+    mk = lambda vals, route="REVIEW": {"fit": dict(zip(T, vals)), "route": route}
+    assert f.hold_note(mk("U000")) == f.HOLD_UNDECIDED
+    assert f.hold_note(mk("1000")) == f.HOLD_PARTIAL
+    assert f.hold_note(mk("0000", "WATCH_TRANSFER")) == f.HOLD_TRANSFER
+    assert f.hold_note(mk("0000")) == f.HOLD_UNDECIDED
+
+
+def test_promote_partial_sends_competitor_and_event_items_to_scoring():
+    from types import SimpleNamespace
+    from internal import fit as f
+    from internal.pipeline import Pipeline
+    out = []
+    obj = SimpleNamespace(
+        cfg={"competitors": [{"name": "SK hynix", "aliases": ["SK하이닉스"]}], "partial_to_score_terms": ["SEMICON", "세미콘"],
+             "own_company": {"name": "Samsung Electronics", "aliases": ["삼성전자"]}},
+        records={"a": {"title": "SK하이닉스, 트리니티 팹 구축", "publisher": "서플"},
+                 "b": {"title": "세미콘 코리아 2027 개최", "publisher": "SEMI"},
+                 "c": {"title": "LG전자 스마트팩토리 확대", "publisher": "매일경제"},
+                 "d": {"title": "SK하이닉스 휴머노이드", "publisher": "x"}},
+        state={"fit": {"a": {"decision": "HOLD", "note": f.HOLD_PARTIAL}, "b": {"decision": "HOLD", "note": f.HOLD_PARTIAL},
+                       "c": {"decision": "HOLD", "note": f.HOLD_PARTIAL}, "d": {"decision": "HOLD", "note": f.HOLD_TRANSFER}}},
+        io=SimpleNamespace(write=out.append))
+    assert Pipeline.promote_partial(obj) == 2
+    st = obj.state["fit"]
+    assert st["a"]["decision"] == st["b"]["decision"] == "ADVANCE" and "부분 관련 채점" in st["a"]["flags"]
+    assert st["c"]["decision"] == "HOLD" and st["d"]["decision"] == "HOLD"     # 비경쟁사·전이 사례는 그대로
