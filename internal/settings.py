@@ -47,6 +47,11 @@ class Settings:
         return self.data_root / "ledger" / "events.jsonl"
 
     @property
+    def radar_ledger_path(self):
+        """누적 경쟁사 레이더 대장(9.8, 2026-12-06): 발송한 호마다 레이더 칸(회사·영역·단계·사건 키)을 쌓는다. S8이 쓴다."""
+        return self.data_root / "ledger" / "radar.jsonl"
+
+    @property
     def glossary_path(self):
         """약어·용어 풀이 파일. 실제 운영에서는 저장소 루트의 glossary.yaml이고, data_root가 다르면 처음 쓸 때 저장소 것을 복사해 쓴다."""
         return self.data_root / "glossary.yaml"

@@ -268,7 +268,7 @@ def test_radar_columns_base_set_plus_this_weeks_new_area():
 
 
 def test_radar_rows_only_this_weeks_companies_and_columns_fixed_seven():
-    """2026-12-03 확정: 행은 그 주에 소식이 있는 경쟁사만, 열은 기본 7개 고정(소식이 없는 열도 빈 칸으로)."""
+    """본문 레이더 행은 당사와 그 주에 소식이 있는 경쟁사만, 열은 기본 7개 고정(소식이 없는 열도 빈 칸으로). 이력이 없으면 '전체 보기'도 없다."""
     d, core = _radar_draft()
     c = ctx("S6")
     c["events"] = [{"event_id": core[0]["event_id"], "competitor": "SK hynix", "subject": "x", "primary_topic": "T1_CHIPMAKER", "ledger": None}]
@@ -276,13 +276,11 @@ def test_radar_rows_only_this_weeks_companies_and_columns_fixed_seven():
     c["competitors"] = ["SK hynix", "TSMC", "Micron"]
     h = render.build_all(d, c)["html_preview"]
     radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
-    start = radar.index("회사</td>")
-    table = radar[start:radar.index("</table>", start)]
-    assert table.count("<tr>") == 1                             # 머리줄 뒤에 소식 있는 회사 1행만
+    table = radar[radar.index("회사</td>"):]
     assert "삼성 표시 이름" in table and "TSMC" not in table and "Micron" not in table   # 소식 없는 경쟁사는 행이 아니다
     for head in ("공정 최적화", "검사·계측", "결함·수율", "팹 물류", "설비 보전·", "테스트·", "팹 전체"):
         assert head in table, head                              # 소식이 한 영역뿐이어도 기본 7열은 모두 싣는다
-    assert "제조 AI 소식 없음" not in radar                     # 소식 있는 주에는 소식 없는 경쟁사를 나열하지 않는다
+    assert "전체 보기" not in h and 'name="radar-all"' not in h  # 이번 주 소식 없는 경쟁사 이력이 없으면 별첨도 없다
 
 
 def test_sample_draft_shows_radar_own_company_first():
@@ -354,20 +352,74 @@ def test_writing_prompts_end_with_humanizer_review_and_examples_follow_it():
     assert "결함 검출 → 유형 분류" not in art
 
 
-def test_s6_is_default_and_radar_cell_puts_article_number_badge_above_stage():
-    th = render.load_themes()
-    assert CFG["newsletter_theme"] == "S6" and th["S6"]["radar_cell"] == "badge"
+def _cum_ctx(history):
     d, core = _radar_draft()
     c = ctx("S6")
-    c["events"] = [{"event_id": core[0]["event_id"], "competitor": "SK hynix", "subject": "x", "primary_topic": "T1_CHIPMAKER", "ledger": None}]
-    h = render.build_all(d, c)["html_preview"]
-    radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
-    badge = f'color:{th["S6"]["accent"]};'                        # 브리핑 번호와 같은 색(강조색 숫자)
-    assert badge in radar and radar.index(">01</span>") < radar.index(">적용</span>")   # 번호 위, 단계 아래
-    assert "기사 번호(브리핑·본문 번호와 같음)" in h and h.index("이번 주 핵심") < h.index(core[0]["title"])
-    guide = render.radar_guide_html(th["S6"])
-    assert guide in h and guide.index(">01</span>") < guide.index("기사 번호") < guide.index(">확대</span>") < guide.index("가장 앞선 단계")
-    assert "width:34px;height:18px" in guide                             # 글 높이에 맞춘 작은 예시 상자
+    c["own_company"] = {"name": "Samsung Electronics", "display": "당사(삼성전자)", "aliases": ["삼성전자", "삼성"]}
+    c["own_row_shade"] = "#efefef"
+    c["events"] = [{"event_id": core[0]["event_id"], "competitor": "SK hynix", "subject": "x", "primary_topic": "T1_CHIPMAKER",
+                    "ledger": {"verdict": "SAME_WITH_CHANGE", "key": "EVT-2026W45-03"}},
+                   {"event_id": core[1]["event_id"], "competitor": "", "subject": "삼성전자", "primary_topic": "T1_CHIPMAKER", "ledger": None}]
+    core[0].update(company="SK하이닉스", area="logistics", stage="deployed", chipmaker=True)
+    core[1].update(company="삼성전자", area="defect", stage="deployed", chipmaker=True)
+    c["radar_history"] = history
+    return d, c
+
+
+HIST = [{"issue_week": "2026-W45", "event_key": "EVT-2026W45-03", "row": "SK hynix", "company": "SK하이닉스", "own": False, "area": "logistics", "stage": "pilot", "num": "02"},
+        {"issue_week": "2026-W46", "event_key": "EVT-2026W46-01", "row": "TSMC", "company": "TSMC", "own": False, "area": "process", "stage": "scaled", "num": "01"},
+        {"issue_week": "2026-W47", "event_key": "EVT-2026W47-05", "row": "당사", "company": "당사(삼성전자)", "own": True, "area": "defect", "stage": "pilot", "num": "03"},
+        {"issue_week": "2026-W47", "event_key": "EVT-2026W47-05", "row": "당사", "company": "당사(삼성전자)", "own": True, "area": "defect", "stage": "pilot", "num": "03"}]
+
+
+def test_s6_is_default_and_cumulative_radar_stacks_stage_columns():
+    """누적 레이더(9.8, 2026-12-06): S6 기본. 칸마다 단계 기둥(소식 하나 = 사각형 하나), 이번 주 기사는 해당 단계 맨 위 사각형에 붉은 테와
+    기사 번호 배지(누르면 기사로). 같은 사건·회사·영역·단계는 한 번만 센다. 범례는 표 위, '지난 N주간 누적'."""
+    th = render.load_themes()
+    assert CFG["newsletter_theme"] == "S6" and th["S6"]["radar_style"] == "cumulative"
+    d, c = _cum_ctx(HIST)
+    out = render.build_all(d, c)
+    h = out["html_preview"]
+    radar = h[h.index('name="radar"'):h.index("숫자로 보는 이번 주")]
+    assert "지난 4주간 누적 · 중복 제거한 소식 5건" in radar               # W45~W48, W47 중복 1건은 빼고 이번 주 2건 포함
+    assert radar.index("계획") < radar.index("이번 주 더해진 소식") < radar.index("회사</td>")   # 범례는 표 위
+    assert radar.index("당사(삼성전자)") < radar.index("SK하이닉스")         # 당사 맨 위
+    assert '<a href="#art-01"' in radar and '<a href="#art-02"' in radar and "border:2px solid #e0201b" in radar
+    assert "TSMC" not in radar.split("전체 보기")[0].split("경쟁사 합계")[0]   # 이번 주 소식 없는 경쟁사는 본문 행이 아니다
+    assert '<a href="#radar-all"' in radar and "전체 보기 ▼" in radar
+    full = h[h.index('name="radar-all"'):h.index("이번 호 용어 사전") if "이번 호 용어 사전" in h else len(h)]
+    assert "이번 주 소식 없는 경쟁사" in full and "TSMC" in full and '<a href="#radar"' in full and "opacity" not in full
+    assert h.index('name="radar-all"') > h.index("더 볼 거리") if "더 볼 거리" in h else True
+    assert "<style" not in out["html_eml"]
+    render.verify_static(out["html_eml"])                                 # 문서 안 링크(#radar·#radar-all)만 더해졌다
+    assert "지난 4주간 누적" in out["text"]
+    ents = out["radar_entries"]
+    assert {(e["row"], e["area"], e["stage"], e["event_key"]) for e in ents} == {
+        ("SK hynix", "logistics", "deployed", "EVT-2026W45-03"), ("당사", "defect", "deployed", core_id(d, 1))}
+
+
+def core_id(d, k):
+    return [a for a in d["articles"] if a["slot"] == "core"][k]["event_id"]
+
+
+def test_cumulative_radar_counts_rereport_once_and_is_idempotent(tmp_path):
+    """재보도(같은 사건·회사·영역·단계)는 건수를 늘리지 않고 이번 주 표시만 한다. 같은 호를 다시 저장해도 대장이 같다."""
+    from internal import radar as rd
+    d, c = _cum_ctx(HIST + [{"issue_week": "2026-W46", "event_key": "EVT-2026W45-03", "row": "SK hynix", "company": "SK하이닉스", "own": False,
+                              "area": "logistics", "stage": "deployed", "num": "04"}])
+    out = render.build_all(d, c)
+    assert "중복 제거한 소식 5건" in out["html_preview"]                   # SK 적용(이번 주)은 W46에 이미 센 재보도라 늘지 않는다
+    sk = render.radar_cumulate(c["radar_history"], [x for x in render.overview_items(d, {i: f"{n:02d}" for n, i in enumerate(
+        [i for i, a in enumerate(d["articles"]) if a["slot"] == "core"], 1)}, {e["event_id"]: e for e in c["events"]}, c["own_company"])],
+        "2026-W48")
+    row = next(r for r in sk["rows"] if r["row"] == "SK hynix")
+    assert row["cells"]["logistics"]["counts"] == [0, 1, 1, 0] and row["cells"]["logistics"]["hits"] == {"deployed": ["01"]}
+    p = tmp_path / "radar.jsonl"
+    rd.save_history(p, "2026-W48", out["radar_entries"])
+    rd.save_history(p, "2026-W48", out["radar_entries"])
+    assert len(rd.load_history(p)) == 2
+    cum = render.radar_cumulate(rd.load_history(p), [], "2026-W49")
+    assert cum["weeks"] == 2 and cum["total"] == 2 and not any(r["now"] for r in cum["rows"])
 
 
 def test_radar_sample_input_uses_valid_codes_and_doc_has_criteria():
@@ -540,3 +592,18 @@ def test_ranking_md_lists_scores_and_unscored_by_reason():
     md = sel.ranking_md(evs, {"d2": {"publisher": "NVIDIA Blog", "title": "GeForce NOW"}}, {"core_min_score": 80, "brief_min_score": 55})
     assert "| 1 | 73 | 30·15·8·10·10 | 핵심 | 칩메이커 | 삼성전자 | 삼성 로봇팀 |" in md
     assert "**NO_AI_OPS** 1건" in md and "NVIDIA Blog · GeForce NOW" in md
+
+
+def test_cumulative_radar_row_key_uses_competitor_aliases():
+    """공동 주체 기사(삼성전자·SK하이닉스)의 SK하이닉스도 경쟁사 목록 이름(SK hynix) 행에 쌓인다(주마다 표기가 달라도 한 행)."""
+    comps = [{"name": "SK hynix", "aliases": ["SK하이닉스", "하이닉스"]}]
+    assert render.radar_row_key("SK하이닉스", {}, comps, 2) == "SK hynix"
+    assert render.radar_row_key("Rapidus", {"competitor": "Rapidus"}, comps, 1) == "Rapidus"
+    assert render.radar_row_key("새 회사", {}, comps, 2) == "새 회사"
+    d, c = _cum_ctx(HIST)
+    c["competitor_list"] = comps
+    core = [a for a in d["articles"] if a["slot"] == "core"]
+    core[1].update(company="삼성전자·SK하이닉스")
+    h = render.build_all(d, c)["html_preview"]
+    radar = h[h.index('name="radar"'):h.index("전체 보기 ▼")]
+    assert radar.count(">SK하이닉스</td>") == 1

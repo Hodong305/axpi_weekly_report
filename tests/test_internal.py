@@ -1340,7 +1340,7 @@ def test_s6_radar_input_file_written_in_s7_and_applied(tmp_path):
     p2 = Pipeline(st, Judge(client), FakeIO(["1"]))
     assert p2.resume(WEEK) == 0
     html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
-    assert "경쟁사 레이더" in html and "표시 이름" in html and ">적용</span>" in html
+    assert "경쟁사 레이더" in html and "표시 이름" in html and "background:#ffd60a;border:2px solid #e0201b" in html
     d2 = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     assert "area" not in d2["articles"][0]                                   # 원고 파일은 고치지 않는다
 
@@ -1348,7 +1348,7 @@ def test_s6_radar_input_file_written_in_s7_and_applied(tmp_path):
 def strip_allowed_links(doc):
     """발송본에서 허용된 링크(기사 이동 #art-NN·브리핑 복귀 #briefing, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
     import re as _re
-    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', "", doc)
+    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
 
 

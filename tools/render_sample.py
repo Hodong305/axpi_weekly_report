@@ -24,7 +24,7 @@ def sample_ctx(theme, cfg):
             "counts": {"pass_docs": 14, "published": 6}, "events": [], "status_rows": [], "corrections": [], "note": "",
             "newsletter_name": cfg["newsletter_name"], "newsletter_tagline": cfg["newsletter_tagline"], "newsletter_team": cfg["newsletter_team"],
                "newsletter_publisher": cfg.get("newsletter_publisher", ""), "newsletter_schedule": cfg.get("newsletter_schedule", ""),
-            "competitors": [c["name"] for c in cfg.get("competitors") or []],
+            "competitors": [c["name"] for c in cfg.get("competitors") or []], "competitor_list": cfg.get("competitors") or [],
             "own_company": cfg.get("own_company") or None, "own_row_shade": cfg.get("own_row_shade", ""),     # 레이더 당사 행(9.8)
             "theme": theme, "issue_no": 1, "n_docs": 39, "read_chars_per_min": cfg.get("read_chars_per_min", 500)}
 

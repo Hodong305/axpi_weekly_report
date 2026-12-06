@@ -247,7 +247,9 @@ def test_radar_draft_prefills_template_and_ships_without_edits(tmp_path):
     assert sum(1 for n, _ in client.calls if n == "s6_radar") == 1
     assert Pipeline(st, Judge(client), FakeIO(["1"])).resume(WEEK) == 0         # 편집자가 손대지 않으면 초안대로
     html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
-    assert "경쟁사 레이더" in html and "표시 회사" in html and ">적용</span>" in html
+    assert "경쟁사 레이더" in html and "표시 회사" in html and "background:#ffd60a;border:2px solid #e0201b" in html   # 누적 레이더: 적용 기둥에 이번 주 붉은 테
+    hist = [__import__("json").loads(x) for x in (tmp_path / "ledger" / "radar.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(e["issue_week"], e["company"], e["area"], e["stage"]) for e in hist] == [(WEEK, "표시 회사", "defect", "deployed")]   # 누적 대장에 쌓인다
     assert "AI 초안" not in html and "결함 원인 분석을 생산 라인에서 운영 중" not in html     # 이유·근거 주석은 radar.yaml에만 있다
 
 
@@ -279,7 +281,7 @@ def test_radar_editor_feedback_overrides_draft(tmp_path):
     radar.write_text(_yaml.safe_dump(tpl, allow_unicode=True), encoding="utf-8")
     assert Pipeline(st, Judge(client), FakeIO(["1"])).resume(WEEK) == 0
     html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
-    assert "고친 이름" in html and ">실증</span>" in html and "표시 회사" not in html
+    assert "고친 이름" in html and "background:#cfcfcf;border:2px solid #e0201b" in html and "표시 회사" not in html
     assert sum(1 for n, _ in client.calls if n == "s6_radar") == 1               # 이미 있는 파일은 다시 만들지 않는다
 
 

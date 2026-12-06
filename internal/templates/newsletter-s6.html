@@ -49,7 +49,8 @@
 <!--IF has_overview-->
 <!-- 경쟁사 레이더 -->
 <tr><td style="padding:24px 30px 4px 30px;">
-  <div style="border-top:6px solid {{ink}};padding-top:8px;font-size:15px;font-weight:900;">{{overview_title}}</div>
+  <a name="radar"></a><div style="border-top:6px solid {{ink}};padding-top:8px;font-size:15px;font-weight:900;">{{overview_title}}</div>
+  {{{radar_sub_html}}}
   {{{radar_guide_html}}}
   {{{radar_html}}}
   <div style="margin-top:12px;line-height:1.9;">{{{stage_legend_html}}}</div>
@@ -197,6 +198,15 @@
   <!--END more-->
 </td></tr>
 <!--END has_more-->
+
+<!--IF has_radar_all-->
+<!-- 경쟁사 레이더 전체 보기(이번 주 소식 없는 경쟁사 포함, 본문 레이더의 '전체 보기'에서 이동) -->
+<tr><td style="padding:24px 30px 4px 30px;">
+  <a name="radar-all"></a><div style="border-top:6px solid {{ink}};padding-top:8px;font-size:15px;font-weight:900;">{{overview_title}} · 전체 보기</div>
+  {{{radar_sub_html}}}
+  {{{radar_all_html}}}
+</td></tr>
+<!--END has_radar_all-->
 
 <!--IF has_gloss-->
 <tr><td style="padding:20px 30px 4px 30px;">

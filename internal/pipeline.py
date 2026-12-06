@@ -1040,9 +1040,12 @@ class Pipeline:
                "period_short": render.period_short(self.pkg.doc["window_start"], self.pkg.doc["window_end_exclusive"]),
                "issue_no": metrics.issue_number(self.s.pilot_csv, self.week), "n_docs": len(self.records)}
         ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]
+        ctx["competitor_list"] = self.cfg.get("competitors") or []      # 누적 레이더 행 이름 맞추기(별칭)
         ctx["own_company"] = self.cfg.get("own_company") or None       # 레이더 당사 행(9.8, 2026-12-03)
         ctx["own_row_shade"] = self.cfg.get("own_row_shade", "")     # 레이더: 이번 주 소식 없는 경쟁사
         d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
+        from .radar import load_history, save_history
+        ctx["radar_history"] = load_history(self.s.radar_ledger_path)                   # 누적 레이더(9.8, 2026-12-06): 지난 호까지의 칸
         ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}
         ctx.update(image_loader=self.load_image, image_max_kb=self.cfg["image_max_kb"], newsletter_from=self.cfg.get("newsletter_from", ""),
@@ -1062,6 +1065,8 @@ class Pipeline:
         new_terms = [(g["term"], g["meaning"]) for g in d.get("glossary") or [] if g["source"] != "glossary" and g.get("meaning")]
         if new_terms:
             glossmod.append_terms(self.s.ensure_glossary(), new_terms, self.week)
+        if render.load_themes().get(ctx["theme"], {}).get("radar_style") == "cumulative":
+            save_history(self.s.radar_ledger_path, self.week, built.get("radar_entries") or [])   # 이번 호 레이더 칸을 누적 대장에
         entries = ev_mod.load_ledger(self.s.ledger_path)
         ev_mod.save_ledger(self.s.ledger_path, ev_mod.update_ledger(entries, self.state["events"], self.week, corrections))
         row = metrics.build_row(self.state, self.pkg.doc, self.log, str(self.s.config.get("config_version", "")))

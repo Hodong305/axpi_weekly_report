@@ -82,7 +82,7 @@ _IMG = re.compile(r"<img\b[^>]*>", re.I)
 _IMG_SRC = re.compile(r'\bsrc="(cid:[^"]+|data:image/(?:jpeg|png);base64,[A-Za-z0-9+/=]+)"')
 
 
-_ANCHOR_LINK = re.compile(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', re.I)   # 브리핑 번호 → 기사, 기사 끝 RETURN → 브리핑(같은 문서 안)
+_ANCHOR_LINK = re.compile(r'<a href="#(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>', re.I)   # 브리핑 번호 → 기사, 기사 끝 RETURN → 브리핑(같은 문서 안)
 _SOURCE_LINK = re.compile(r'<a href="https?://[^"<>\s]+" class="src"[^>]*>', re.I)       # 출처 원문 링크(source_links를 켰을 때만)
 
 
@@ -377,7 +377,21 @@ def own_display(name, own=None):
     return None
 
 
-def overview_items(draft, nums, by_id=None, own=None):
+def radar_row_key(part, ev, comps=None, n_parts=1):
+    """누적 레이더의 행 키: 경쟁사 목록 이름(이름·별칭이 맞으면) → 단독 주체면 사건의 경쟁사 이름 → 표기 그대로.
+    표시 이름이 주마다 달라도(SK하이닉스·SK hynix) 같은 행에 쌓이게 한다."""
+    p = (part or "").strip().lower()
+    for c in comps or []:
+        for x in [c.get("name", "")] + list(c.get("aliases") or []):
+            x = (x or "").strip().lower()
+            if x and (p == x or p.startswith(x + " ")):
+                return c["name"]
+    if n_parts == 1 and ev.get("competitor"):
+        return ev["competitor"]
+    return part
+
+
+def overview_items(draft, nums, by_id=None, own=None, comps=None):
     """판도에 쓸 기사: [{num, company, chipmaker, area, stage, own}] (area·stage가 알려진 코드인 것만, 브리핑 번호 순).
     회사는 원고의 company(편집자가 고친 값)가 우선이고, 없으면 사건의 경쟁사 이름 → 주체(subject). 칩메이커 여부도 같은 순서
     (원고의 chipmaker → 경쟁사이거나 분야가 칩메이커인 사건). 회사가 둘 이상(`삼성전자·SK하이닉스`)이면 회사마다 한 행에 같은 칸을 싣고,
@@ -389,10 +403,14 @@ def overview_items(draft, nums, by_id=None, own=None):
         chip = a["chipmaker"] if "chipmaker" in a else (bool(ev.get("competitor")) or ev.get("primary_topic") == "T1_CHIPMAKER")
         area = _s(a.get("area") or "").strip()
         if i in nums and area and a.get("stage") in STAGES and company:
-            for part in [p for p in _CO_SPLIT.split(_s(company)) if p] or [_s(company)]:
+            parts = [p for p in _CO_SPLIT.split(_s(company)) if p] or [_s(company)]
+            for part in parts:
                 mine = own_display(part, own)
+                led = ev.get("ledger") or {}
+                ekey = led.get("key") if led.get("verdict") not in (None, "NEW") and led.get("key") else a.get("event_id")
                 out.append({"num": nums[i], "company": mine or part, "chipmaker": bool(chip), "area": area, "stage": a["stage"],
-                            "own": bool(mine), "key": ev.get("competitor") or part})
+                            "own": bool(mine), "key": ev.get("competitor") or part, "ekey": ekey or "",
+                            "row": "당사" if mine else radar_row_key(part, ev, comps, len(parts))})
     return sorted(out, key=lambda x: x["num"])
 
 
@@ -430,6 +448,167 @@ def radar_html(items, th, competitors=(), own_shade=""):
             f'color:{th.get("muted", "#777777")};background:{th["soft"]};">회사</td>{head}</tr>{body}</table>')
 
 
+# 누적 경쟁사 레이더(9.8, 2026-12-06 확정, 테마 radar_style: cumulative) --------------------------------------
+# 지난 호들의 레이더 값(ledger/radar.jsonl)과 이번 주 기사를 합쳐 회사 × 영역 칸마다 단계별 소식 수를 '단계 기둥'으로 쌓는다.
+# 같은 사건(대장 event_key)·회사·영역·단계는 한 번만 센다(재보도는 건수를 늘리지 않는다). 이번 주 기사는 해당 단계 기둥 맨 위 사각형에
+# 붉은 테를 두르고 그 위에 기사 번호 배지(브리핑 번호와 같은 모양 + 붉은 테, 누르면 기사로)를 단다.
+RADAR_FILL = {"plan": ("#ffffff", "#111111"), "pilot": ("#cfcfcf", "#cfcfcf"), "deployed": ("#ffd60a", "#d9b400"), "scaled": ("#111111", "#111111")}
+RADAR_HIT = "#e0201b"
+RADAR_SQ = 9                  # 기둥 사각형 한 변(px). 합계 줄은 7px
+
+
+def radar_entries(items, week):
+    """이번 주 레이더 칸(칩메이커만)을 누적 대장 항목으로: {issue_week, event_key, row, company, own, area, stage, num}."""
+    return [{"issue_week": week, "event_key": x.get("ekey") or "", "row": x["row"], "company": x["company"], "own": bool(x.get("own")),
+             "area": x["area"], "stage": x["stage"], "num": x["num"]} for x in items if x["chipmaker"]]
+
+
+def _iso_span(first, last):
+    """'2026-W48'~'2026-W52' 사이 주 수(양 끝 포함)."""
+    def monday(w):
+        y, n = w.split("-W")
+        return date.fromisocalendar(int(y), int(n), 1)
+    return max(1, (monday(last) - monday(first)).days // 7 + 1)
+
+
+def radar_cumulate(history, items, week):
+    """누적 레이더 자료. history: 지난 호 항목(이번 주 항목은 무시하고 items로 다시 만든다 → 같은 호를 다시 그려도 같다).
+    반환: {rows: [{row, name, own, now, cells: {area: {counts: [4], hits: {stage: [번호]}}}}], total, weeks, areas}"""
+    past = [e for e in history or [] if e.get("issue_week") != week and e.get("stage") in STAGES and e.get("area")]
+    now = radar_entries(items, week)
+    seen, rows = set(), {}
+    order = []
+
+    def row_of(e):
+        r = rows.get(e["row"])
+        if r is None:
+            r = rows[e["row"]] = {"row": e["row"], "name": e["company"], "own": bool(e.get("own")), "now": False, "cells": {}}
+            order.append(e["row"])
+        return r
+
+    for e in sorted(past, key=lambda x: x["issue_week"]) + now:
+        r = row_of(e)
+        r["name"] = e["company"] or r["name"]            # 표시 이름은 가장 최근 것
+        r["own"] = r["own"] or bool(e.get("own"))
+        cell = r["cells"].setdefault(e["area"], {"counts": [0, 0, 0, 0], "hits": {}})
+        key = (e.get("event_key") or f"{e['issue_week']}-{e.get('num')}", e["row"], e["area"], e["stage"])
+        if key not in seen:                               # 같은 사건·회사·영역·단계는 한 번만(재보도)
+            seen.add(key)
+            cell["counts"][list(STAGES).index(e["stage"])] += 1
+        if e["issue_week"] == week:
+            r["now"] = True
+            cell["hits"].setdefault(e["stage"], []).append(e["num"])
+    weeks = _iso_span(min([e["issue_week"] for e in past] + [week]), week)
+    areas = area_columns([{"area": a} for r in rows.values() for a in r["cells"]])
+    return {"rows": [rows[k] for k in order], "total": len(seen), "weeks": weeks, "areas": areas}
+
+
+def radar_badge(num):
+    """누적 레이더의 이번 주 기사 번호: 브리핑 번호와 같은 모양(검정 바탕·노랑 숫자) + 붉은 테, 누르면 기사로."""
+    return (f'<a href="#art-{html.escape(num)}" style="display:inline-block;background:#111111;color:#ffd60a;font-size:10px;font-weight:900;'
+            f'line-height:12px;padding:0 2px;border:2px solid {RADAR_HIT};text-decoration:none;letter-spacing:-0.3px;">{html.escape(num)}</a>')
+
+
+def radar_bars(counts, hits=None, small=False):
+    """단계 기둥: 계획·실증·적용·확대 네 기둥에 소식 하나당 사각형 하나. hits(단계 → 이번 주 번호): 그 기둥 맨 위 사각형에 붉은 테, 위에 번호."""
+    hits = hits or {}
+    sz = 7 if small else RADAR_SQ
+    tops = {s: len(v) for s, v in hits.items()}
+    h = max(c + (2 * tops.get(s, 0)) for c, s in zip(counts, STAGES))
+    cols = ""
+    for j, s in enumerate(STAGES):
+        bg, bd = RADAR_FILL[s]
+        c, hit = counts[j], hits.get(s) or []
+        top = f'<div style="width:{sz}px;height:{sz}px;margin-top:1px;"></div>' * (h - c - 2 * len(hit))
+        badges = "".join(f'<div style="width:{sz}px;height:{2 * sz + 2}px;margin-top:1px;white-space:nowrap;">'
+                         f'<div style="margin-left:-8px;width:{sz + 16}px;text-align:center;">{radar_badge(n)}</div></div>' for n in hit)
+        squares = ""
+        for k in range(c - 1, -1, -1):                     # 위에서 아래로: 맨 위 len(hit)개가 이번 주
+            red = (c - 1 - k) < len(hit)
+            b = f"2px solid {RADAR_HIT}" if red else f"1px solid {bd}"
+            squares += f'<div style="width:{sz}px;height:{sz}px;background:{bg};border:{b};box-sizing:border-box;margin-top:1px;"></div>'
+        cols += f'<td valign="bottom" style="padding:0 1px;">{top}{badges}{squares}</td>'
+    base = "".join(f'<td style="padding:0 1px;"><div style="width:{sz}px;height:2px;background:#111111;"></div></td>' for _ in STAGES)
+    return f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr>{cols}</tr><tr>{base}</tr></table>'
+
+
+def radar_legend_html():
+    """누적 레이더 범례: 표 위 오른쪽 정렬 두 줄(단계 색 / 이번 주 표시)."""
+    sw = "".join(f'<span style="display:inline-block;width:10px;height:10px;background:{RADAR_FILL[s][0]};'
+                 f'border:1px solid {RADAR_FILL[s][1] if s != "plan" else "#111111"};vertical-align:-1px;margin:0 3px 0 9px;"></span>{STAGES[s][0]}'
+                 for s in STAGES)
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 6px 0;"><tr>'
+            f'<td align="right" style="font-size:11px;color:#777777;line-height:1.75;">{sw}<br>'
+            f'<span style="display:inline-block;width:9px;height:9px;border:2px solid {RADAR_HIT};vertical-align:-1px;"></span> 이번 주 더해진 소식 · '
+            f'<span style="display:inline-block;background:#111111;color:#ffd60a;font-size:10px;font-weight:900;line-height:12px;padding:0 2px;'
+            f'border:2px solid {RADAR_HIT};">04</span> 기사 번호(클릭 시 이동)</td></tr></table>')
+
+
+def radar_sub_text(cum):
+    return f"지난 {cum['weeks']}주간 누적 · 중복 제거한 소식 {cum['total']}건 · 기둥은 계획·실증·적용·확대 순, 높을수록 그 단계 소식이 많음"
+
+
+def radar_table_html(cum, th, rows, own_shade=""):
+    """누적 레이더 표: 회사 × 영역 칸마다 단계 기둥. 맨 아래 '경쟁사 합계(당사 제외)'는 이력이 있는 모든 경쟁사의 합."""
+    b = th.get("ov_grid", th["card_border"])
+    cell = f"border:1px solid {b};vertical-align:middle;word-break:keep-all;"
+    cols = cum["areas"]
+    head = "".join(f'<td align="center" height="36" style="{cell}text-align:center;padding:4px 3px;font-size:11.5px;font-weight:bold;line-height:1.3;'
+                   f'color:{th["ink"]};background:{th["soft"]};">{html.escape(n)}</td>' for _, n in cols)
+
+    def tr(r):
+        bg = f"background:{own_shade};" if (own_shade and r["own"]) else ""
+        tds = "".join(f'<td align="center" valign="bottom" height="62" style="{cell}{bg}text-align:center;padding:3px 2px 6px 2px;vertical-align:bottom;">'
+                      + (radar_bars(r["cells"][k]["counts"], r["cells"][k]["hits"]) if k in r["cells"] else "") + "</td>" for k, _ in cols)
+        return (f'<tr><td align="left" style="{cell}{bg}text-align:left;padding:4px 10px;font-size:13px;font-weight:800;line-height:1.3;">'
+                f'{html.escape(r["name"])}</td>{tds}</tr>')
+
+    body = "".join(tr(r) for r in rows if r.get("_sep") is None)
+    if not any(r["now"] and not r["own"] for r in rows) and not any(r.get("_sep") for r in rows):
+        body += (f'<tr><td colspan="{len(cols) + 1}" align="center" height="40" style="{cell}text-align:center;padding:10px;font-size:13px;'
+                 f'font-weight:bold;color:{th.get("muted", "#777777")};">{html.escape(RADAR_EMPTY_TEXT)}</td></tr>')
+    seps = [r for r in rows if r.get("_sep")]
+    if seps:
+        body += (f'<tr><td colspan="{len(cols) + 1}" style="{cell}padding:4px 10px;font-size:11px;font-weight:bold;color:{th.get("muted", "#777777")};'
+                 f'background:#fafafa;">이번 주 소식 없는 경쟁사</td></tr>' + "".join(tr(r) for r in seps[0]["_sep"]))
+    tot = []
+    for k, _ in cols:
+        t = [0, 0, 0, 0]
+        for r in cum["rows"]:
+            if not r["own"] and k in r["cells"]:
+                t = [x + y for x, y in zip(t, r["cells"][k]["counts"])]
+        tot.append(t)
+    foot = (f'<tr><td style="{cell}padding:4px 10px;font-size:11px;font-weight:900;background:{th["soft"]};line-height:1.35;">경쟁사 합계<br>'
+            f'<span style="font-weight:600;color:{th.get("muted", "#777777")};font-size:10px;">당사 제외</span></td>'
+            + "".join(f'<td align="center" valign="bottom" style="{cell}padding:4px 2px 6px 2px;background:{th["soft"]};vertical-align:bottom;">'
+                      + (radar_bars(t, small=True) if sum(t) else "") + "</td>" for t in tot) + "</tr>")
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;">'
+            f'<tr><td width="112" align="left" style="{cell}text-align:left;padding:4px 10px;font-size:11.5px;font-weight:bold;'
+            f'color:{th.get("muted", "#777777")};background:{th["soft"]};">회사</td>{head}</tr>{body}{foot}</table>')
+
+
+def radar_link_button(text, href):
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top:8px;"><tr><td align="right">'
+            f'<a href="{href}" style="display:inline-block;background:#111111;color:#ffd60a;font-size:11.5px;font-weight:900;padding:3px 9px;'
+            f'text-decoration:none;">{html.escape(text)}</a></td></tr></table>')
+
+
+def radar_cumulative(cum, th, own_shade=""):
+    """누적 레이더 본문 표와 별첨 '전체 보기' 표. 본문: 당사(이력이 있으면) + 이번 주 소식이 있는 경쟁사. 별첨: 이번 주 소식 없는 경쟁사까지(그런 회사가 있을 때만).
+    반환: (본문 HTML, 별첨 HTML 또는 '')"""
+    rows = cum["rows"]
+    own = [r for r in rows if r["own"]]
+    now = [r for r in rows if r["now"] and not r["own"]]
+    quiet = sorted([r for r in rows if not r["now"] and not r["own"]],
+                   key=lambda r: -sum(sum(c["counts"]) for c in r["cells"].values()))
+    main = radar_table_html(cum, th, own + now, own_shade)
+    if not quiet:
+        return main, ""
+    main += radar_link_button("전체 보기 ▼", "#radar-all")
+    full = radar_table_html(cum, th, own + now + [{"_sep": quiet}], own_shade) + radar_link_button("▲ 경쟁사 레이더로", "#radar")
+    return main, full
+
+
 def fabmap_html(items, th):
     """팹 지도: 공정 영역을 왼쪽에서 오른쪽으로 놓고, 영역마다 이번 주 기사(번호·회사)를 꽂는다. 소식 없는 영역은 흐리게."""
     if not items:
@@ -465,13 +644,15 @@ def stage_legend_html(th=None):
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>{tds}</tr></table>'
 
 
-def overview_text(items, competitors=(), with_map=True, enabled=False):
-    """텍스트본의 [이번 주 판도](레이더 + 팹 지도) 또는 [경쟁사 레이더](레이더만). enabled: 레이더를 쓰는 테마."""
+def overview_text(items, competitors=(), with_map=True, enabled=False, cumulative_note=""):
+    """텍스트본의 [이번 주 판도](레이더 + 팹 지도) 또는 [경쟁사 레이더](레이더만). enabled: 레이더를 쓰는 테마.
+    cumulative_note: 누적 레이더면 '지난 N주간 누적 …' 한 줄(누적 표는 HTML본에만 있다)."""
+    note = [cumulative_note + " (누적 표는 HTML본)"] if cumulative_note else []
     if not items:
-        return (["[경쟁사 레이더]", RADAR_EMPTY_TEXT, ""] if enabled else [])
+        return (["[경쟁사 레이더]", *note, RADAR_EMPTY_TEXT, ""] if enabled else [])
     if not any(x["chipmaker"] for x in items) and not with_map:
-        return ["[경쟁사 레이더]", RADAR_EMPTY_TEXT, ""]
-    L = ["[이번 주 판도]", "칩메이커 레이더 (회사 · 영역 · 단계 · 브리핑 번호)"] if with_map else ["[경쟁사 레이더] (회사 · 영역 · 단계 · 브리핑 번호)"]
+        return ["[경쟁사 레이더]", *note, RADAR_EMPTY_TEXT, ""]
+    L = ["[이번 주 판도]", "칩메이커 레이더 (회사 · 영역 · 단계 · 브리핑 번호)"] if with_map else ["[경쟁사 레이더] (회사 · 영역 · 단계 · 브리핑 번호)", *note]
     chips = sorted((x for x in items if x["chipmaker"]), key=lambda x: not x.get("own"))     # 당사 먼저
     L += [f"- {x['company']}: {area_label(x['area'])} · {STAGES[x['stage']][0]} ({x['num']})" for x in chips]
     if not with_map:
@@ -522,14 +703,16 @@ def build_all(draft, ctx):
             images.append((cid, data, mime))
             imgs[i] = {"cid": cid, "data": data, "mime": mime, "caption": img["caption"], "credit": got[1]}
     out = {"images": images}
+    sink = {}
     for mode in ("eml", "preview"):
-        html_doc, text = _build(draft, ctx, imgs, mode)
+        html_doc, text = _build(draft, ctx, imgs, mode, sink)
         out["html_" + mode] = html_doc
     out["text"] = text
+    out["radar_entries"] = sink.get("radar_entries", [])      # 누적 레이더 대장에 쌓을 이번 주 칸(S8이 저장)
     return out
 
 
-def _build(draft, ctx, imgs, mode):
+def _build(draft, ctx, imgs, mode, sink=None):
     """ctx: issue_week, period, period_short, issue_type, counts{pass_docs,published}, events, status_rows, corrections, note,
     issue_no, n_docs, newsletter_name, newsletter_tagline, newsletter_team, theme. 반환: (html, text)"""
     themes = load_themes()
@@ -629,9 +812,18 @@ def _build(draft, ctx, imgs, mode):
             numbers.append({"num": c["num"], "value": k["value"], "label": k["label"], "why": k.get("why") or "", "vsize": value_size(k["value"]),
                             "topic_name": c["topic_name"], "topic_fg": c["topic_fg"], "topic_bg": c["topic_bg"], "article_title": a["title"]})
     nums = {i: c["num"] for c, (i, a) in zip(core_ctx + brief_ctx, core + brief)}
-    ov_items = overview_items(draft, nums, by_id, ctx.get("own_company")) if th.get("overview") else []
+    ov_items = overview_items(draft, nums, by_id, ctx.get("own_company"), ctx.get("competitor_list")) if th.get("overview") else []
     competitors = list(ctx.get("competitors") or [])
-    radar = radar_html(ov_items, th, competitors, ctx.get("own_row_shade") or "") if th.get("overview") else ""     # 레이더 테마는 소식이 없는 주에도 섹션을 싣는다
+    cumulative = th.get("overview") and th.get("radar_style") == "cumulative"
+    radar_all, radar_sub = "", ""
+    if cumulative:                                     # 누적 레이더(9.8, 2026-12-06): 지난 호 대장 + 이번 주
+        cum = radar_cumulate(ctx.get("radar_history") or [], ov_items, ctx["issue_week"])
+        radar, radar_all = radar_cumulative(cum, th, ctx.get("own_row_shade") or "")
+        radar_sub = radar_sub_text(cum)
+        if sink is not None:
+            sink["radar_entries"] = radar_entries(ov_items, ctx["issue_week"])
+    else:
+        radar = radar_html(ov_items, th, competitors, ctx.get("own_row_shade") or "") if th.get("overview") else ""     # 레이더 테마는 소식이 없는 주에도 섹션을 싣는다
     fabmap = fabmap_html(ov_items, th) if th.get("overview") in (True, "all") else ""     # overview: radar면 레이더만
     if th.get("punch_in_numbers") and punch:        # S6: 가장 놀라운 숫자가 숫자 섹션 맨 앞에 오므로 같은 값의 타일은 한 번만
         numbers = [x for x in numbers if not same_number(x["value"], punch["big"])]
@@ -654,11 +846,15 @@ def _build(draft, ctx, imgs, mode):
     big = punch["big"] if punch else ""
     t = {**{k: v for k, v in th.items() if k not in ("topic", "name", "hero_dark", "template", "name_em_words", "name_em_color", "show_body",
                                                      "gloss_top", "numbers_panel", "footer", "gloss_mode", "overview", "core_layout",
-                                                     "stage_colors", "stage_radius", "ov_grid", "ov_line", "ov_num", "ov_pin_border", "punch_in_numbers", "radar_cell")},
+                                                     "stage_colors", "stage_radius", "ov_grid", "ov_line", "ov_num", "ov_pin_border", "punch_in_numbers", "radar_cell", "radar_style")},
          "has_overview": bool(radar or fabmap), "has_radar": bool(radar), "radar_html": radar, "has_fabmap": bool(fabmap), "fabmap_html": fabmap,
-         "stage_legend_html": stage_legend_html(th),
+         "stage_legend_html": "" if cumulative else stage_legend_html(th),
+         "has_radar_all": bool(radar_all), "radar_all_html": radar_all,
+         "radar_sub_html": (f'<div style="font-size:12.5px;color:#777777;margin:4px 0 8px 0;line-height:1.5;">{html.escape(radar_sub)}</div>'
+                            + radar_legend_html()) if cumulative else "",
          # 레이더 안내: 두 줄, 줄마다 맨 앞에 글 높이만 한 예시 상자(칸과 같은 모양) + 설명
-         "radar_guide_html": radar_guide_html(th), "overview_text": overview_text(ov_items, competitors, bool(fabmap), bool(th.get("overview"))),
+         "radar_guide_html": "" if cumulative else radar_guide_html(th),
+         "overview_text": overview_text(ov_items, competitors, bool(fabmap), bool(th.get("overview")), radar_sub),
          "overview_both": bool(radar and fabmap), "overview_title": "이번 주 판도" if (radar and fabmap) else "경쟁사 레이더",
          "semaform": th.get("core_layout") == "semaform",
          "show_footer": th.get("footer", True),
