@@ -112,7 +112,7 @@ python -m internal status                          # 진행 상태
 
 **지난 호 중복 배제**: 최근 4개 호(`ledger_compare_issues`)에 실린 기사(핵심·단신)는 이번 주 사건마다 전부 비교합니다. 같은 소식을 다른 매체가 다시 보도한 경우도 찾아 새 사실이 없으면 빼고, 변화가 있으면 '지난 호 보도 후속'으로 싣습니다. 비교 기준은 사건 대장(`ledger/events.jsonl`)이므로, 발행한 PC의 대장을 다음 주 편집 PC로 그대로 이어 써야 합니다.
 
-**보강 수집(사외, 종료 코드 5)**: AI가 분야를 정하지 못한 기사가 있으면 `work/{주차}/manual/supplement.json`을 남기고 멈춥니다. `python -m collector prompt --issue-week {주차} --supplement`(보강 탐색 프롬프트, 답은 `candidates/{claude|gpt|gemini}-supplement.json`) → `python -m collector run` → `python -m collector package` → `python -m internal resume` 순서로 한 번 진행합니다. 기사 본문 속 링크는 수집기가 자동으로 따라갑니다. 대상은 분야를 정하지 못한 기사 전부이고, 보강은 건너뛸 수 없습니다(새 패키지 없이 `resume`하면 다시 멈춤). 네트워크 차단처럼 수집을 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 넘어갑니다.
+**보강 수집(사외, 종료 코드 5)**: AI가 분야를 정하지 못한 기사가 있으면 `work/{주차}/manual/supplement.json`을 남기고 멈춥니다. `python -m collector prompt --issue-week {주차} --supplement`(보강 탐색 프롬프트, 답은 `candidates/{claude|gpt|gemini}-supplement.json`) → `python -m collector run` → `python -m collector package` → `python -m internal resume` 순서로 한 번 진행합니다. 기사 본문 속 링크는 수집기가 자동으로 따라갑니다. 대상은 본문으로도 분야를 정하지 못한 기사 전부이고(본문을 읽고 '관련은 있으나 약함'으로 판정된 기사와 반도체 밖 전이 사례는 보강하지 않습니다. 그중 경쟁사·당사·세미콘 기사는 채점으로 보내 점수로 지면을 정합니다), 보강은 건너뛸 수 없습니다(새 패키지 없이 `resume`하면 다시 멈춤). 네트워크 차단처럼 수집을 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 넘어갑니다.
 
 **원문 링크**: 수집 레코드는 원문 주소(`source_url`, 필수)와 본문 속 링크(`links[]`, 최대 30개)를 함께 남깁니다.
 

@@ -72,7 +72,8 @@ def quiet_holds(events, cfg=None):
     1단계 '자동 판정 실패'는 판정 자체가 없으므로 계속 묻는다."""
     if (cfg or {}).get("review1_ask_stage1_hold", True):
         return []
-    return [e for e in events if e["slot"] == "hold" and e["kind"] == "hold_doc" and e.get("note") == "분야 판정 불가"]
+    from .fit import QUIET_HOLD_NOTES
+    return [e for e in events if e["slot"] == "hold" and e["kind"] == "hold_doc" and e.get("note") in QUIET_HOLD_NOTES]
 
 
 def review1_reasons(events, records=None, cfg=None):

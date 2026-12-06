@@ -31,6 +31,26 @@ def decide_stage1(res):
     return "RECLASSIFY"
 
 
+HOLD_UNDECIDED, HOLD_PARTIAL, HOLD_TRANSFER = "분야 판정 불가", "부분 관련", "전이 사례"
+QUIET_HOLD_NOTES = {HOLD_UNDECIDED, HOLD_PARTIAL, HOLD_TRANSFER}
+
+
+def hold_note(res):
+    """본문 재분류 보류의 종류(2026-12-07 재설계, 설계서 9.3·9.12).
+    - 분야 판정 불가: U가 있거나(본문으로 판단할 수 없음) 모두 0인데 제외 사유가 불명확 → 보강 수집(S2X) 대상
+    - 부분 관련: 본문 전체를 읽고 한 분야 이상 1(관련은 있으나 팹 운영 변화가 약함) → 더 볼 거리 후보(경쟁사·당사·지정 행사는 채점으로)
+    - 전이 사례: 반도체 밖 전이 가능 기술(WATCH_TRANSFER) → 더 볼 거리 B 경로 후보
+    부분 관련·전이 사례는 본문으로 이미 판정이 끝났으므로 보강 수집하지 않는다(W50: 보강 대상 136건 중 판정 불가는 1건)."""
+    vals = set((res.get("fit") or {}).values())
+    if "U" in vals:
+        return HOLD_UNDECIDED
+    if "1" in vals:
+        return HOLD_PARTIAL
+    if res.get("route") == "WATCH_TRANSFER":
+        return HOLD_TRANSFER
+    return HOLD_UNDECIDED
+
+
 def decide_stage2(res):
     """본문 전체 재분류 결과: ADVANCE | EXCLUDE | HOLD(판단 보류)."""
     vals = list(res["fit"].values())
@@ -136,7 +156,7 @@ def classify_doc(judge, rec, records, auto_fix=False):
         out["exclusion_code"] = s2["exclusion_code"]
         out["note"] = s2["exclusion_code"]
     elif out["decision"] == "HOLD":
-        out["note"] = "분야 판정 불가"
+        out["note"] = hold_note(s2)
     return out
 
 
