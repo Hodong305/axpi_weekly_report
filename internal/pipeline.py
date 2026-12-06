@@ -690,6 +690,9 @@ class Pipeline:
                               self.header_counts(), self.state["failed_gen"], self.glossary_data())
             self.state["warnings"] = warns
             save_draft(self.s.draft_path(self.week), d)
+            # 경쟁사 레이더 초안(9.8, 2026-12-06): 원고를 만드는 단계에서 함께 만든다. 검토 요청 ②와 미리보기에서 레이더가 채워진 채로 보인다
+            # (파일 백엔드면 여기서 모델 응답 대기. resume하면 S7을 저장된 응답으로 다시 돌고 레이더 초안만 새로 받는다)
+            self.write_radar_template(d)
         self.goto("R2")
 
     def glossary_data(self):

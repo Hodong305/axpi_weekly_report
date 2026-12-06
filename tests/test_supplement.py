@@ -193,3 +193,18 @@ def test_external_profile_turns_on_minimal_approvals():
     base = settings_mod.load().internal
     assert (ext["supplement_loop"], ext["review1_ask"], ext["rescore_ask"]) == (True, "never", False)
     assert (base["supplement_loop"], base["review1_ask"], base["rescore_ask"]) == (False, "when_needed", True)
+
+
+def test_body_link_collected_but_not_in_intake_counts_as_handled(tmp_path, monkeypatch, capsys):
+    """본문 링크를 수집했지만 그 자료가 partial이라 intake에 없을 때도(manifest body_link_docs) 처리된 것으로 본다."""
+    recs = sample_records()
+    vague = next(r for r in recs if r["publisher"] == "Vague Co")
+    pkg = make_package(tmp_path, recs)
+    client = FakeClient()
+    assert ext_pipe(tmp_path, client).start(pkg) == 5
+    make_package(tmp_path, recs, revision=2, mutate_manifest=lambda m: m.update(discovery={"supplement": {
+        "targets": {vague["doc_id"]: {"body_link_docs": ["url1_partial"], "llm_docs": [], "searched_by": []}}}}))
+    monkeypatch.setattr(Pipeline, "step_S3", lambda self: (_ for _ in ()).throw(Interrupted()))
+    assert ext_pipe(tmp_path, client).resume() == 2
+    st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    assert st["stage"] == "S3" and st["supplement"]["unhandled"] == []
