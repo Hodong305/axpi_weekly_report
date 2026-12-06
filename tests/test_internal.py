@@ -1373,3 +1373,16 @@ def test_humanize_pass_rewrites_style_and_reverts_fields_that_change_facts(tmp_p
     st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
     assert st["humanize"]["changed"] >= 1 and any("숫자가 바뀜" in r for r in st["humanize"]["rejected"])
     assert "글투 다듬기:" in io.text
+
+
+def test_humanize_updates_matching_candidates():
+    """총론을 다듬으면 같은 문장인 후보도 바뀐다(검토 ② '승인'이 후보 1번을 고르므로, 2026-12-06 W50)."""
+    from internal.humanize import humanize_draft
+
+    class J:
+        def ask(self, step, user, schema, validate=None, fix=None):
+            src = json.loads(user.split("[원고 칸]\n", 1)[1])
+            return {"fields": {k: (v.replace("볼 만하다", "보인다") if k == "summary" else v) for k, v in src.items()}}
+    d = {"summary": "흐름을 볼 만하다.", "summary_candidates": ["흐름을 볼 만하다.", "다른 후보"], "articles": [], "more": []}
+    st = humanize_draft(J(), d, {"summary_chars": [1, 240]})
+    assert st["changed"] == 1 and d["summary"] == "흐름을 보인다." and d["summary_candidates"][0] == "흐름을 보인다."

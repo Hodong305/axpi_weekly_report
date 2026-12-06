@@ -99,6 +99,14 @@ def humanize_draft(judge, d, cfg):
         if why:
             stats["rejected"].append((k, why))
             continue
+        old_val = node[f]
         node[f] = new
         stats["changed"] += 1
+        # 검토 ②의 '승인'은 후보 1번을 고르므로, 같은 문장인 후보도 함께 바꾼다(총론·한 방이 다듬기 전으로 돌아가지 않게)
+        if k == "summary":
+            d["summary_candidates"] = [new if c == old_val else c for c in d.get("summary_candidates") or []]
+        elif k.startswith("punch."):
+            for c in d.get("punch_candidates") or []:
+                if c.get(f) == old_val:
+                    c[f] = new
     return stats
