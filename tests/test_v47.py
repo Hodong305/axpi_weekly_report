@@ -94,7 +94,7 @@ def test_b6_sections_in_reading_order_and_static():
     # 텍스트본도 같은 순서, 숫자 구역 포함
     assert "꼬리표:" not in t and "[30초 브리핑]" not in t
     assert t.index("[이번 주 브리핑]") < t.index("[숫자로 보는 이번 주]") < t.index("[이번 주 핵심]")
-    assert "- 99% 임무 성공률(≠ 이상 검출률) (기사 02) — 로봇이 멈추지 않고" in t
+    assert re.search(r"- 99% 임무 성공률\(≠ 이상 검출률\) \(기사 \d{2}\) — 로봇이 멈추지 않고", t)   # 번호는 칩메이커 먼저 정렬한 뒤(2026-12-07)
 
 
 def test_b6_briefs_are_two_column_grid():
@@ -106,7 +106,7 @@ def test_s4_number_tiles_and_core_cards():
     h = build("S4")["html_preview"]
     render.verify_static(h)
     assert h.count("border-top:4px solid #ffd60a") == 7                          # 숫자 타일 7개(핵심 6 + 단신 1)
-    assert "기사 02 · Physical AI" in h and ">왜 중요</span>" in h and CORE_BODY in h
+    assert re.search(r"기사 \d{2} · Physical AI", h) and ">왜 중요</span>" in h and CORE_BODY in h
     assert "모았습니다" not in h and "MTC AX Insight →" in h
     for gone in ("이번 호 ▸", "주간 소식지</div>", "현장 실증·적용", "무엇을 잰 숫자이고", "이 메일을 받는 이유"):
         assert gone not in h, gone
@@ -248,7 +248,7 @@ def test_s6_punch_heads_numbers_section_and_is_not_repeated():
     sec = t.split("[숫자로 보는 이번 주]")[1].split("[이번 주 핵심]")[0]
     assert sec.lstrip().startswith(d["punch"]["label"]) and sec.count(f"- {big} ") == 0
     assert "[이번 주 가장 놀라운 숫자]" not in t
-    assert "경쟁사 레이더" in h and render.RADAR_EMPTY_TEXT in h                        # 칩메이커 소식이 없어도 섹션은 같은 형식으로 싣는다
+    assert "경쟁사 레이더" in h and render.RADAR_EMPTY_TEXT not in h                    # 섹션은 싣되 '소식 없음' 행은 없다(2026-12-07)
 
 
 def test_radar_columns_base_set_plus_this_weeks_new_area():
@@ -327,7 +327,7 @@ def test_radar_empty_week_keeps_section_header_and_one_line_without_listing_comp
     h, t = out["html_preview"], out["text"]
     radar = h[h.index("경쟁사 레이더"):h.index("숫자로 보는 이번 주")]
     assert render.RADAR_EMPTY_TEXT == "이번 주 소식지 내에 경쟁사 칩메이커의 제조 AX관련 소식 없음"
-    assert render.RADAR_EMPTY_TEXT in radar and 'colspan="8"' in radar
+    assert render.RADAR_EMPTY_TEXT not in radar                                    # '소식 없음' 행 삭제(2026-12-07)
     for head in ("공정 최적화", "검사·계측", "결함·수율", "팹 물류", "설비 보전·", "테스트·", "팹 전체"):
         assert head in radar, head
     assert "제조 AI 소식 없음" not in radar and "SK hynix" not in radar and "TSMC" not in radar
@@ -384,7 +384,7 @@ def test_s6_is_default_and_cumulative_radar_stacks_stage_columns():
     assert "지난 4주간 누적 · 중복 제거한 소식 5건" in radar               # W45~W48, W47 중복 1건은 빼고 이번 주 2건 포함
     assert radar.index("계획") < radar.index("이번 주 더해진 소식") < radar.index("회사</td>")   # 범례는 표 위
     assert radar.index("당사(삼성전자)") < radar.index("SK하이닉스")         # 당사 맨 위
-    assert '<a href="#art-01"' in radar and '<a href="#art-02"' in radar and "border:2px solid #e0201b" in radar
+    assert len(re.findall(r'<a href="#art-\d{2}"', radar)) >= 2 and "border:2px solid #e0201b" in radar
     assert "TSMC" not in radar.split("전체 보기")[0].split("경쟁사 합계")[0]   # 이번 주 소식 없는 경쟁사는 본문 행이 아니다
     assert '<a href="#radar-all"' in radar and "전체 보기 ▼" in radar
     full = h[h.index('name="radar-all"'):h.index("이번 호 용어 사전") if "이번 호 용어 사전" in h else len(h)]
@@ -441,7 +441,7 @@ def test_s6_briefing_numbers_jump_to_articles_and_source_links_follow_setting():
     n = len([a for a in d["articles"] if a["slot"] in ("core", "brief")])
     for k in range(1, n + 1):                                                 # 브리핑 번호마다 같은 번호의 기사 자리가 있다
         assert f'href="#art-{k:02d}"' in h and f'id="art-{k:02d}"' in h and f'name="art-{k:02d}"' in h
-    assert h.count('class="src"') >= n and "원문" in h
+    assert h.count('class="src"') >= n                                       # 출처 문구 자체가 원문 링크(2026-12-07)
     assert any(l.startswith("  원문 · https://example.org/") for l in t.splitlines())
     c["source_links"] = False                                                 # 끄면 원문 링크가 없다(기사 이동 링크는 남는다)
     h2 = render.build_all(d, c)["html_preview"]
@@ -464,7 +464,7 @@ def test_s6_masthead_brief_chip_and_return_to_briefing():
     assert render.period_compact("2026-12-27 ~ 2027-01-02") == "2026-12-27 ~ 2027-01-02"     # 해가 바뀌면 연도를 남긴다
     # 기사마다 출처 아래 RETURN → 브리핑 맨 위
     n = len([a for a in d["articles"] if a["slot"] in ("core", "brief")])
-    assert 'id="briefing"' in h and '<a name="briefing"></a>' in h and h.count('href="#briefing"') == n and h.count("&#9650; RETURN") == n
+    assert 'id="briefing"' in h and '<a name="top" id="top"></a>' in h and h.count('href="#top"') == n and h.count("&#9650; RETURN") == n
     # 단신도 제목 위에 분야 카드(핵심과 같은 검정 바탕·노랑 글자)
     chip = 'background:#111111;color:#ffd60a;font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">'
     assert h.count(chip) == n
@@ -607,3 +607,27 @@ def test_cumulative_radar_row_key_uses_competitor_aliases():
     h = render.build_all(d, c)["html_preview"]
     radar = h[h.index('name="radar"'):h.index("전체 보기 ▼")]
     assert radar.count(">SK하이닉스</td>") == 1
+
+
+def test_s6_layout_rules_pass_and_catch_violations():
+    """S6 레이아웃 규칙 점검(9.8, 2026-12-07): 정상 발송본은 통과하고, 규칙을 어긴 HTML은 규칙별로 잡는다."""
+    d = sample()
+    rep = {a["event_id"]: a["evidence_ids"][0].split("/")[0] for a in d["articles"]}
+    c = ctx("S6")
+    c["doc_urls"] = {doc: f"https://example.org/{doc}" for doc in rep.values()}
+    for m in d.get("more") or []:
+        c["doc_urls"].setdefault(m.get("ref") or "", "https://example.org/more")
+        for e in m.get("evidence_ids") or []:
+            c["doc_urls"].setdefault(e.split("/")[0], "https://example.org/more")
+    c["source_links"] = True
+    out = render.build_all(d, c)
+    assert out["layout"] == [], out["layout"]
+    h = out["html_preview"]
+    arts = render.order_articles(copy.deepcopy(d))
+    codes = [render.LABEL_CODE.get(a["tags"][0]) for a in arts["articles"] if a["slot"] == "core"]
+    assert "T1" not in codes or codes[0] == "T1"                                 # 칩메이커 먼저
+    assert '<span style="color:#ffd60a;">2026-</span>' in h and "제" + "3호" not in h
+    broken = (h.replace('<a name="top" id="top"></a>', "").replace('href="#top"', 'href="#briefing"', 1)
+              .replace('<span style="color:#ffd60a;">Weekly News</span>', "Weekly News"))
+    rules = {p["rule"] for p in render.layout_check(arts, c, broken)}
+    assert {"목차 앵커", "RETURN", "마스트헤드"} <= rules

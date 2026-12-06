@@ -323,9 +323,9 @@ def test_plain_text_mirrors_sections_and_glossary():
     html_doc, text = render.build(d, render_ctx())
     for must in ("이번 주 헤드라인", "[한 줄 요약]", "[이번 주 가장 놀라운 숫자]", "99% —", "[이번 주 핵심]", "[단신]", "[더 볼 거리]", "<칩메이커>", "<제조 솔루션>",
                  "수치: 99% 임무 성공률 ≠ 검출률", "MTC AX Insight · 유효 경보로 이어진 비율", "출처 · 발행처, 「원제」", "[이번 호 용어 사전]", "- AMHS: 웨이퍼를 자동으로",
-                 "이 밖에 검토했으나 싣지 않은 자료는 10건", "제3호", "FAB4 위클리"):
+                 "이 밖에 검토했으나 싣지 않은 자료는 10건", "FAB4 위클리"):
         assert must in text, must
-    assert "http" not in text
+    assert "http" not in text and "제3호" not in text                            # 호수 표기 없음(2026-12-07)
 
 
 def test_glossary_first_occurrence_only_and_never_in_titles():
@@ -433,7 +433,7 @@ def test_step_prompts_change_does_not_invalidate_other_steps(tmp_path):
 def strip_allowed_links(doc):
     """발송본에서 허용된 링크(기사 이동 #art-NN·브리핑 복귀 #briefing, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
     import re as _re
-    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>', "", doc)
+    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
 
 

@@ -995,15 +995,19 @@ class Pipeline:
             self.io.write(self.radar_summary(radar))
         sources = len({c for a in d["articles"] for c in a["credits"]})
         placeholders = checks.placeholder_hits(d)
+        layout = []
+        if self.state["issue_type"] != "현황호":      # 레이아웃 규칙 점검(9.8, 2026-12-07): 발송본을 미리 그려 S6 기본 규칙을 확인한다
+            dd, ctx = self.newsletter_ctx(copy.deepcopy(d), self.issue_note())
+            layout = render.build_all(dd, ctx).get("layout") or []
 
         def render_fn():
             return rv.render_review3(self.week, {
                 "title": d["issue_title"], "summary": d["summary"], "summary_len": len(d["summary"]),
                 "core": sum(a["slot"] == "core" for a in d["articles"]), "brief": sum(a["slot"] == "brief" for a in d["articles"]),
                 "body_len": checks.body_total(d), "body_max": self.cfg["issue_body_max"], "sources": sources,
-                "warnings": len(self.state["warnings"]), "placeholders": placeholders})
+                "warnings": len(self.state["warnings"]), "placeholders": placeholders, "layout": layout})
 
-        choice = self.loop_review("R3", render_fn, lambda text: rv.parse_review3(text, placeholders))
+        choice = self.loop_review("R3", render_fn, lambda text: rv.parse_review3(text, placeholders, layout))
         d["review_log"].append({"review": "발송 확인", "at": self.clock(), "response": str(choice),
                                 "applied": "발송본 생성·확정" if choice == 1 else "검토 ②로 돌아감"})
         save_draft(self.s.draft_path(self.week), d)
@@ -1045,16 +1049,10 @@ class Pipeline:
         p = self.s.review_path(self.week, "corrections.json")
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
 
-    def step_S8(self):
-        self.step_header("S8")
-        d = load_draft(self.s.draft_path(self.week))
+    def newsletter_ctx(self, d, note=""):
+        """발송본을 그리는 데 쓰는 ctx(S8·발송 확인 공통). 반환: (레이더 값을 입힌 원고, ctx)"""
         it = self.state["issue_type"]
         pub = len([e for e in self.state["events"] if e["slot"] in ("core", "brief")])
-        note = ""
-        if it == "축약호":
-            note = "게재 가능 사건이 3건 미만이거나 핵심 자격 사건이 없어 축약해 발행합니다."
-        elif it == "현황호":
-            note = self.reason_note()
         corrections = self.corrections()
         ctx = {"issue_week": self.week, "period": render.period_text(self.pkg.doc["window_start"], self.pkg.doc["window_end_exclusive"]),
                "issue_type": it, "counts": {"pass_docs": self.state["counts"]["pass_docs"], "published": pub},
@@ -1078,7 +1076,23 @@ class Pipeline:
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}
         ctx.update(image_loader=self.load_image, image_max_kb=self.cfg["image_max_kb"], newsletter_from=self.cfg.get("newsletter_from", ""),
                    read_chars_per_min=self.cfg.get("read_chars_per_min", 500))
+        return d, ctx
+
+    def issue_note(self):
+        it = self.state["issue_type"]
+        if it == "축약호":
+            return "게재 가능 사건이 3건 미만이거나 핵심 자격 사건이 없어 축약해 발행합니다."
+        return self.reason_note() if it == "현황호" else ""
+
+    def step_S8(self):
+        self.step_header("S8")
+        from .radar import save_history
+        d = load_draft(self.s.draft_path(self.week))
+        d, ctx = self.newsletter_ctx(d, self.issue_note())
         built = render.build_all(d, ctx)
+        if built.get("layout"):      # 레이아웃 규칙(9.8, 2026-12-07): 발송 확인에서 막지만 S8도 한 번 더 막는다
+            raise RuntimeError("발송본이 레이아웃 규칙을 지키지 않아 만들지 않았습니다: "
+                               + "; ".join(f"[{p['rule']}] {p['message']}" for p in built["layout"][:10]))
         left = checks.placeholder_hits(d, built["text"])     # 마지막 차단: 완성된 발송본에도 가상·견본 흔적이 없어야 한다
         if left:
             raise RuntimeError("발송본에 가상·견본 데이터 흔적이 있어 만들지 않았습니다: "
@@ -1097,7 +1111,7 @@ class Pipeline:
         if render.load_themes().get(ctx["theme"], {}).get("radar_style") == "cumulative":
             save_history(self.s.radar_ledger_path, self.week, built.get("radar_entries") or [])   # 이번 호 레이더 칸을 누적 대장에
         entries = ev_mod.load_ledger(self.s.ledger_path)
-        ev_mod.save_ledger(self.s.ledger_path, ev_mod.update_ledger(entries, self.state["events"], self.week, corrections))
+        ev_mod.save_ledger(self.s.ledger_path, ev_mod.update_ledger(entries, self.state["events"], self.week, ctx["corrections"]))
         row = metrics.build_row(self.state, self.pkg.doc, self.log, str(self.s.config.get("config_version", "")))
         row.update({"fp_" + k: v for k, v in self.state["fingerprint"].items()})
         metrics.upsert_row(self.s.pilot_csv, row)

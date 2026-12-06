@@ -475,9 +475,9 @@ def apply_header(draft, h):
 
 
 def published_events(events):
-    """원고에 들어갈 사건: 핵심 → 단신 순, 각각 rank 순."""
+    """원고에 들어갈 사건: 핵심 → 단신 순, 각 지면 안에서 칩메이커(T1) 먼저(9.8, 2026-12-07), 그다음 rank 순."""
     return sorted([e for e in events if e["slot"] in ("core", "brief")],
-                  key=lambda e: (e["slot"] != "core", e["rank"] or 9999, e["event_id"]))
+                  key=lambda e: (e["slot"] != "core", e.get("primary_topic") != "T1_CHIPMAKER", e["rank"] or 9999, e["event_id"]))
 
 
 def status_draft(issue_week, counts, excluded_count=0):
