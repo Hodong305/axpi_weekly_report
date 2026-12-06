@@ -388,3 +388,23 @@ def more_candidates(events, fit, records, cfg, judge=None):
                       # 사건 항목의 입력은 S4의 대표 주장과 근거 블록이다(대표 자료 첫 문단이 사건과 무관할 수 있다)
                       "claim": sc["claim"] if sc else None, "evidence_ids": [x["id"] for x in sc["evidence"]] if sc else []})
     return items, overflow
+
+
+def more_waiting(events, fit, records, cfg, judge=None, placed_refs=(), limit=12):
+    """검토 요청 ②의 '더 볼 거리' 대기 후보(F3=X2로 교체, 2026-12-06). more_candidates와 같은 후보·같은 묶음에서
+    이미 실린 항목을 뺀 나머지. 실리지 않은 채점 사건과 경쟁사 자료를 먼저, 그다음 원래 정렬 순으로 limit건까지.
+    항목: more_candidates 항목 + company(경쟁사 목록 이름, 없으면 빈 문자열)."""
+    from collector.competitors import find_company
+    items, _ = more_candidates(events, fit, records, {**cfg, "more_max": 10 ** 6}, judge)
+    placed = set(placed_refs)
+    comps = cfg.get("competitors") or []
+    rest = []
+    for it in items:
+        if it["ref"] in placed:
+            continue
+        rec = records[it["doc_id"]]
+        it["company"] = find_company(comps, rec.get("title"), rec.get("publisher")) or ""
+        rest.append(it)
+    first = [it for it in rest if it["score"] is not None or it["company"]]
+    others = [it for it in rest if it not in first]
+    return (first + others)[:limit]

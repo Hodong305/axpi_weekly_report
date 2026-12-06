@@ -347,6 +347,30 @@ def apply_review1(events, ops, cap_answers=None):
 
 # ② 머리부·제목 ---------------------------------------------------------------
 
+def quote_fields(draft, w):
+    """경고의 인용 구간이 들어 있는 원고 칸 목록 [(dict, key)]. 범위: 경고의 scope(핵심1·단신2·머리부·F3 등)가 가리키는 곳."""
+    q, scope = w.get("quote") or "", w.get("scope") or ""
+    if not q:
+        return []
+    nodes = []
+    labels = article_labels(draft)
+    if scope in labels:
+        a = draft["articles"][labels[scope]]
+        nodes = [a, a.get("points") or {}] + list(a.get("key_figures") or []) + ([a["figure"]] if a.get("figure") else [])
+    elif scope == "머리부":
+        nodes = [draft] + ([draft["punch"]] if draft.get("punch") else [])
+    elif re.fullmatch(r"F\d+", scope):
+        more = draft.get("more") or []
+        j = int(scope[1:])
+        nodes = [more[j - 1]] if 1 <= j <= len(more) else []
+    out = []
+    for node in nodes:
+        for k, v in node.items():
+            if isinstance(v, str) and q in v:
+                out += [(node, k)] * v.count(q)
+    return out
+
+
 def article_labels(draft):
     """기사 라벨: 핵심1.., 단신1.. → articles 인덱스"""
     out, n = {}, {"core": 0, "brief": 0}
@@ -394,7 +418,7 @@ def _punch_line(i, p):
     return f"C{i} {p['big']} · {p['text']} / {p['twist']}" + (" (권장)" if i == 1 else "")
 
 
-def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None):
+def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None, waiting=None):
     cfg = cfg or {}
     from .draft import POINT_LABELS, TOPIC_LABEL
     lines = [f"{BAR} 검토 요청 ② 머리부·제목 · {issue_week} {BAR}",
@@ -417,6 +441,11 @@ def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None
         lines.append("  (없음)")
     for j, m in enumerate(draft.get("more") or [], 1):
         lines.append(f"  F{j} {TOPIC_LABEL.get(m['topic'], m['topic'] or '기타')} · {m['line']}")
+    if waiting:
+        lines.append("  [대기 후보] 바꾸려면 F3=X2 (실리지 않은 사건·경쟁사 자료 먼저, 그다음 정렬 순)")
+        for x, it in enumerate(waiting, 1):
+            tag = f" [{it['company']}]" if it.get("company") else ""
+            lines.append(f"  X{x} {TOPIC_LABEL.get(it['topic'], it['topic'] or '기타')}{tag} · {it['title'][:70]}")
     items = image_items(draft, img)
     lines.append("[I 대표 이미지]   " + (" / ".join(_image_entry(n, lab, draft["articles"][i], c) for n, i, lab, c in items) or "(없음)"))
     lines.append("[G 새 용어 풀이]")
@@ -444,8 +473,8 @@ def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None
               " - C: C1~C2, 또는 C:없음",
               " - G: 고칠 풀이만. 예: G2:\"직접 쓴 풀이\". 생략하면 모델 제안 승인",
               " - D: 바꿀 기사만. 생략하면 현재 제목 유지",
-              " - E: 경고마다 수정 또는 유지. 생략하면 수정안 적용",
-              " - F: 뺄 항목만. 예: F3=빼기, F7=빼기. 생략하면 모두 싣는다",
+              " - E: 경고마다 수정 또는 유지. 생략하면 수정안 적용. 수정안이 없으면 직접 고친 문구로: E5:\"고친 문구\"",
+              " - F: 뺄 항목이나 바꿀 항목만. 예: F3=빼기, F4=X1(대기 후보로 교체). 생략하면 모두 싣는다",
               " - I: 바꿀 이미지만. 예: I1=빼기, I2=M3. 생략하면 모델 선택 유지",
               " - 전부 권장안이면: 승인",
               "응답:"]
@@ -462,8 +491,10 @@ _TOK = [
     ("A", re.compile(r"A([1-9])(?!\w)")),
     ("B", re.compile(r"B([1-9])(?!\w)")),
     ("C", re.compile(r"C([1-9])(?!\w)")),
+    ("E_TXT", re.compile(r"E(\d+)\s*[:：]\s*" + _Q)),
     ("E", re.compile(r"E(\d+)\s*=\s*(수정|유지)")),
     ("F", re.compile(r"F(\d+)\s*=\s*빼기")),
+    ("F_SWAP", re.compile(r"F(\d+)\s*=\s*X(\d+)")),
     ("I_NONE", re.compile(r"I(\d+)\s*=\s*빼기")),
     ("I_SWAP", re.compile(r"I(\d+)\s*=\s*M(\d+)")),
     ("D", re.compile(r"D(?=[\s,]|$)")),
@@ -473,13 +504,14 @@ _D_ITEM = re.compile(r"(핵심|단신)\s*(\d+)\s*(?:=\s*([abAB])(?![\w])|[:=]\s*
 
 
 def parse_review2(text):
-    """반환: {"A","B","C","D":{라벨:..},"E":{id:..},"F":[번호],"G":{번호:풀이}}.
+    """반환: {"A","B","C","D":{라벨:..},"E":{id:..},"F":[번호],"G":{번호:풀이},"E_TXT":{id:고친 문구},"FX":{F번호:X번호}}.
+    E5:"고친 문구": 수정안이 없는 경고의 인용 구간을 편집자가 쓴 문구로 바꾼다. F3=X2: 더 볼 거리 F3을 대기 후보 X2로 바꾼다.
     A·B는 확정돼야 한다. '승인'은 A·B 권장안(C는 현재 한 방, D는 현재 제목, G는 모델 제안)을 그대로 확정한다.
     B: ("pick", n) | ("text", 문장) | ("revise", 지시), C: ("pick", n) | ("none",) | None(현재 유지)"""
     s = (text or "").strip()
     if not s:
         raise ReviewError("응답이 비어 있습니다. 예: A2 B1 C1, 또는 승인")
-    res = {"A": None, "B": None, "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {}}
+    res = {"A": None, "B": None, "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {}, "E_TXT": {}, "FX": {}}
     approve_all = False
     pos, in_d = 0, False
     while pos < len(s):
@@ -524,6 +556,10 @@ def parse_review2(text):
             res["C"] = ("pick", int(tm.group(1)))
         elif name == "E":
             res["E"][f"E{int(tm.group(1))}"] = tm.group(2)
+        elif name == "E_TXT":
+            res["E_TXT"][f"E{int(tm.group(1))}"] = tm.group(2)
+        elif name == "F_SWAP":
+            res["FX"][int(tm.group(1))] = int(tm.group(2))
         elif name == "F":
             n = int(tm.group(1))
             if n not in res["F"]:
@@ -541,7 +577,7 @@ def parse_review2(text):
     return res
 
 
-def validate_review2(res, draft, warnings, cfg, img=None):
+def validate_review2(res, draft, warnings, cfg, img=None, waiting=None):
     """응답이 현재 요청과 맞는지(번호 범위, 글자 수) 검사한다."""
     from .glossary import EDIT_MAX
     smax = cfg["summary_chars"][1]
@@ -583,6 +619,16 @@ def validate_review2(res, draft, warnings, cfg, img=None):
     for n in res["F"]:
         if not 1 <= n <= len(draft.get("more") or []):
             raise ReviewError(f"F{n}: 해당 더 볼 거리 항목이 없습니다.")
+    waiting = waiting or []
+    for n, x in res.get("FX", {}).items():
+        if not 1 <= n <= len(draft.get("more") or []):
+            raise ReviewError(f"F{n}: 해당 더 볼 거리 항목이 없습니다.")
+        if n in res["F"]:
+            raise ReviewError(f"F{n}: 빼기와 바꾸기를 함께 쓸 수 없습니다.")
+        if not 1 <= x <= len(waiting):
+            raise ReviewError(f"F{n}=X{x}: 대기 후보가 없습니다." + (f" X1~X{len(waiting)} 중에서 고르세요." if waiting else ""))
+    if len(set(res.get("FX", {}).values())) < len(res.get("FX", {})):
+        raise ReviewError("같은 대기 후보(X)를 두 번 쓸 수 없습니다.")
     for n, text in res["G"].items():
         if not 1 <= n <= len(new_terms(draft)):
             raise ReviewError(f"G{n}: 해당 새 용어가 없습니다.")
@@ -592,6 +638,18 @@ def validate_review2(res, draft, warnings, cfg, img=None):
     for e in res["E"]:
         if e not in ids:
             raise ReviewError(f"{e}: 해당 경고가 없습니다.")
+    by_id = {w["id"]: w for w in warnings}
+    for e, text in res.get("E_TXT", {}).items():
+        if e not in ids:
+            raise ReviewError(f"{e}: 해당 경고가 없습니다.")
+        if e in res["E"]:
+            raise ReviewError(f"{e}: '=수정/유지'와 직접 고친 문구를 함께 쓸 수 없습니다.")
+        w = by_id[e]
+        if not text.strip() or not w.get("quote"):
+            raise ReviewError(f"{e}: 바꿀 문구가 비었거나, 인용 구간이 없는 경고라 직접 고칠 수 없습니다.")
+        hits = quote_fields(draft, w)
+        if len(hits) != 1:
+            raise ReviewError(f"{e}: 원고에서 인용 구간 '{w['quote']}'을 한 곳으로 찾지 못했습니다({len(hits)}곳). D·B로 고치거나 '처음부터'로 다시 만드세요.")
 
 
 def apply_fix(draft, fix):
@@ -659,7 +717,15 @@ def apply_review2(draft, res, warnings, img=None):
     for n, text in res["G"].items():        # G: 고칠 풀이만. 나머지 모델 제안은 그대로 확정
         news[n - 1]["meaning"], news[n - 1]["source"] = text.strip(), "editor"
         st["g_edited"] += 1
+    st["e_text"], st["more_swaps"] = 0, dict(res.get("FX", {}))
     for w in warnings:
+        if w["id"] in res.get("E_TXT", {}):        # 편집자가 직접 고친 문구로 인용 구간을 바꾼다
+            node, key = quote_fields(draft, w)[0]
+            node[key] = node[key].replace(w["quote"], res["E_TXT"][w["id"]].strip(), 1)
+            w["decision"], w["resolved"] = "직접 수정", True
+            st["e_fix"] += 1
+            st["e_text"] += 1
+            continue
         choice = res["E"].get(w["id"], "수정")    # 생략하면 수정안 적용
         w["decision"] = choice
         if choice == "수정":

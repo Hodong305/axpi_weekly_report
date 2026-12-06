@@ -237,7 +237,7 @@ def test_review2_f_grammar_render_and_apply():
     lines = text.splitlines()
     assert any(l.startswith("[F 더 볼 거리]") for l in lines) and "  F1 칩메이커 · 요약 1" in lines and "  F3 제조 솔루션 · 요약 3" in lines
     assert lines.index("[F 더 볼 거리]   (분야별 한 줄 요약 · 빼려면 F3=빼기)") < lines.index("[G 새 용어 풀이]") < lines.index("[E 자동 검사 경고]")
-    assert " - F: 뺄 항목만. 예: F3=빼기, F7=빼기. 생략하면 모두 싣는다" in lines
+    assert " - F: 뺄 항목이나 바꿀 항목만. 예: F3=빼기, F4=X1(대기 후보로 교체). 생략하면 모두 싣는다" in lines
     with pytest.raises(rv.ReviewError, match="F9"):
         rv.validate_review2(rv.parse_review2("승인 F9=빼기"), d, [], CFG)
     res = rv.parse_review2("승인 F1=빼기, F3=빼기")
@@ -435,3 +435,26 @@ def strip_allowed_links(doc):
     import re as _re
     doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
+
+
+
+def test_review2_f_swap_and_e_text_grammar():
+    """F3=X2(대기 후보로 교체)·E5:"고친 문구"(수정안 없는 경고를 직접 고침, 2026-12-06)."""
+    res = rv.parse_review2('승인 F2=X1 E3:"26억 대만달러"')
+    assert res["FX"] == {2: 1} and res["E_TXT"] == {"E3": "26억 대만달러"} and res["E"] == {}
+    d = {"issue_title_candidates": ["t"], "summary_candidates": ["s"], "issue_title": "t", "summary": "s",
+         "articles": [{"slot": "core", "title": "UMC, 제목", "title_alternatives": ["a", "b"], "body": "잠재 효과는 260억 대만달러 이상이다.",
+                       "points": {"what": "w"}, "key_figures": []}],
+         "more": [{"ref": "r1", "topic": "T1_CHIPMAKER", "line": "한 줄1"}, {"ref": "r2", "topic": "T1_CHIPMAKER", "line": "한 줄2"}]}
+    warns = [{"id": "E3", "scope": "핵심1", "quote": "260억 대만달러", "kind": "숫자", "message": "m", "fix": None}]
+    waiting = [{"ref": "x1", "topic": "T1_CHIPMAKER", "title": "Kioxia 시각 AI", "company": "Kioxia"}]
+    rv.validate_review2(res, d, warns, {"article_title_max": 50, "summary_chars": [140, 240], "issue_title_max": 30}, None, waiting)
+    st = rv.apply_review2(d, res, warns)
+    assert d["articles"][0]["body"] == "잠재 효과는 26억 대만달러 이상이다." and st["e_text"] == 1 and warns[0]["resolved"]
+    assert st["more_swaps"] == {2: 1}                         # 실제 교체(한 줄 새로 쓰기)는 파이프라인이 모델로 한다
+    lines = rv.render_review2("2026-W50", d, warns, {}, None, None, waiting).splitlines()
+    assert "  X1 칩메이커 [Kioxia] · Kioxia 시각 AI" in lines
+    with pytest.raises(rv.ReviewError):
+        rv.validate_review2(rv.parse_review2("승인 F2=X2"), d, warns, {"article_title_max": 50, "summary_chars": [140, 240], "issue_title_max": 30}, None, waiting)   # 없는 대기 후보
+    with pytest.raises(rv.ReviewError):
+        rv.validate_review2(rv.parse_review2('승인 E3:"x"'), d, warns, {"article_title_max": 50, "summary_chars": [140, 240], "issue_title_max": 30}, None, waiting)  # 이미 바뀌어 인용 구간이 없음

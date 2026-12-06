@@ -821,9 +821,11 @@ def sample_draft():
 
 
 def test_parse_review2_valid():
-    assert rv.parse_review2("승인") == {"A": ("pick", 1), "B": ("pick", 1), "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {}}
+    assert rv.parse_review2("승인") == {"A": ("pick", 1), "B": ("pick", 1), "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {},
+                                       "E_TXT": {}, "FX": {}}
     r = rv.parse_review2("A2 B1 C1 D 핵심1=a E1=수정")
-    assert r == {"A": ("pick", 2), "B": ("pick", 1), "C": ("pick", 1), "D": {"핵심1": ("pick", "a")}, "E": {"E1": "수정"}, "F": [], "G": {}, "I": {}}
+    assert r == {"A": ("pick", 2), "B": ("pick", 1), "C": ("pick", 1), "D": {"핵심1": ("pick", "a")}, "E": {"E1": "수정"}, "F": [], "G": {}, "I": {},
+                 "E_TXT": {}, "FX": {}}
     r = rv.parse_review2('A:"직접 쓴 헤드라인" B:"직접 쓴 총론" C:없음 D 핵심1=b, 단신1:"새 제목" E1=유지 E2=수정 G2:"설비 이상 감지"')
     assert r["A"] == ("text", "직접 쓴 헤드라인") and r["B"] == ("text", "직접 쓴 총론") and r["C"] == ("none",)
     assert r["D"] == {"핵심1": ("pick", "b"), "단신1": ("text", "새 제목")} and r["E"] == {"E1": "유지", "E2": "수정"} and r["G"] == {2: "설비 이상 감지"}

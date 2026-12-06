@@ -732,6 +732,15 @@ class Pipeline:
         warns += checks.soft_warnings(d, by_id, self.records, self.cfg, self.state["issue_type"])
         return checks.number_ids(warns)
 
+    def swap_more(self, d, swaps, waiting):
+        """검토 요청 ②의 F3=X2: 더 볼 거리 항목을 대기 후보로 바꾸고 그 한 줄을 모델로 새로 쓴다(s6_more, 같은 규칙·검사).
+        자동 작성이 실패하면 대표 주장·제목을 줄여 넣고 알린다."""
+        for n, x in sorted(swaps.items()):
+            m, bad = draftmod.gen_more(self.judge, waiting[x - 1], self.records, self.cfg)
+            if bad:
+                self.io.write(f"오류: F{n}을 X{x}로 바꾸면서 한 줄 자동 작성에 실패해 제목을 줄여 넣었습니다. 발송 전에 확인하세요.")
+            d["more"][n - 1] = m
+
     def rewrite_summary(self, d, instruction):
         user = ("[현재 총론]\n" + d["summary"] + "\n[편집자 입력]\n" + instruction + "\n[글자 수 범위]\n"
                 + json.dumps(self.cfg["summary_chars"]) + "\n"
@@ -752,16 +761,20 @@ class Pipeline:
 
         # S7에서 만들지 못한 호(2026-12-06 이전 상태에서 이어 온 호)는 여기서 레이더 초안을 만든다(이미 있으면 그대로)
         radar = self.write_radar_template(d) if self.state["issue_type"] != "현황호" else None
+        # 더 볼 거리 대기 후보(F3=X2로 교체, 2026-12-06): S6과 같은 후보·묶음(저장된 응답)에서 실리지 않은 것
+        waiting = [] if self.state["issue_type"] == "현황호" else sel.more_waiting(
+            self.state["events"], self.state["fit"], self.records, self.cfg, self.judge,
+            [m["ref"] for m in d.get("more") or []], self.cfg.get("more_waiting_max", 12))
 
         def render_fn():
-            text = rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing)
+            text = rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing, waiting)
             if radar:   # 레이더 초안 요약(9.8): 검토 ②에서 머리부·제목과 함께 본다. 고칠 칸은 radar.yaml에서 고친다
                 text += "\n" + self.radar_summary(radar, closing="이상한 칸이 있으면 위 파일에서 고칩니다(고치지 않으면 AI 초안대로 실립니다).")
             return text
 
         def handle(text):
             res = rv.parse_review2(text)
-            rv.validate_review2(res, d, warns, self.cfg, self.image_map(d))
+            rv.validate_review2(res, d, warns, self.cfg, self.image_map(d), waiting)
             return res, text
 
         pend = self.state.get("pending_review")
@@ -771,6 +784,7 @@ class Pipeline:
             res, text = self.loop_review("R2", render_fn, handle)
             stats = rv.apply_review2(d, res, warns, self.image_map(d))
             self.fix_swapped_images(d, stats.pop("image_swaps"))
+            self.swap_more(d, stats.pop("more_swaps"), waiting)
             instruction, b_rev = stats["b_revise"], 0
             save_draft(self.s.draft_path(self.week), d)
         while instruction is not None:
