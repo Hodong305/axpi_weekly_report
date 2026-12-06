@@ -24,7 +24,7 @@ terms:
   Qual: 장비·공정의 양산 적용 인증
   hold: 설비·로트를 멈춰 세우는 조치
   인터락: 이상 시 설비를 자동으로 멈추는 안전 장치
-  서브팹: 팹 아래층의 펌프·배관·유틸리티 설비 공간
+  Sub Fab: 팹 아래층의 펌프·배관·유틸리티 설비 공간
   웨이퍼 맵: 웨이퍼 위 칩별 불량 분포 지도
   # 테스트·패키징
   ATE: 자동 테스트 장비
@@ -79,3 +79,51 @@ terms:
   LER: 패턴 선 가장자리의 들쭉날쭉함
   LWR: 패턴 선폭이 위치마다 달라지는 정도
   LCDU: 인접 패턴 간 치수 편차
+
+full_names:   # 약어의 원래 이름(영문). 용어 사전 풀이 칸 맨 앞에 붙는다(2026-12-07)
+  "ADC": "Automatic Defect Classification"
+  "AMHS": "Automated Material Handling System"
+  "OHT": "Overhead Hoist Transport"
+  "FDC": "Fault Detection and Classification"
+  "APC": "Advanced Process Control"
+  "SPC": "Statistical Process Control"
+  "MES": "Manufacturing Execution System"
+  "EES": "Equipment Engineering System"
+  "VM": "Virtual Metrology"
+  "CMP": "Chemical Mechanical Polishing"
+  "ALE": "Atomic Layer Etching"
+  "ALD": "Atomic Layer Deposition"
+  "EUV": "Extreme Ultraviolet"
+  "PPAP": "Production Part Approval Process"
+  "Qual": "Qualification"
+  "ATE": "Automatic Test Equipment"
+  "SLT": "System-Level Test"
+  "HBM": "High Bandwidth Memory"
+  "CXL": "Compute Express Link"
+  "EMIB": "Embedded Multi-die Interconnect Bridge"
+  "LLM": "Large Language Model"
+  "AAS": "Asset Administration Shell"
+  "PINN": "Physics-Informed Neural Network"
+  "SEMI": "Semiconductor Equipment and Materials International"
+  "OSAT": "Outsourced Semiconductor Assembly and Test"
+  "NEDO": "New Energy and Industrial Technology Development Organization"
+  "DS": "Device Solutions"
+  "OEE": "Overall Equipment Effectiveness"
+  "ML": "Machine Learning"
+  "DRAM": "Dynamic Random Access Memory"
+  "TAT": "Turnaround Time"
+  "AMR": "Autonomous Mobile Robot"
+  "TF": "Task Force"
+  "EAP": "Equipment Automation Program"
+  "EHS": "Environment, Health and Safety"
+  "PM": "Preventive Maintenance"
+  "AGV": "Automated Guided Vehicle"
+  "CT": "Computed Tomography"
+  "KS": "Korean Industrial Standards"
+  "FFT": "Fast Fourier Transform"
+  "ESG": "Environmental, Social and Governance"
+  "CD-SEM": "Critical Dimension Scanning Electron Microscope"
+  "SW": "Software"
+  "LER": "Line Edge Roughness"
+  "LWR": "Line Width Roughness"
+  "LCDU": "Local Critical Dimension Uniformity"

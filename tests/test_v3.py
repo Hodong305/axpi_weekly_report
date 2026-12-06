@@ -21,7 +21,7 @@ TERMS, COMMON = gl.load(ROOT / "glossary.yaml")
 # 용어 풀이 ----------------------------------------------------------------------
 
 def test_glossary_file_loads():
-    assert TERMS["AMHS"].startswith("웨이퍼") and "AI" in COMMON and "GF" in TERMS and "Physical AI" in TERMS and "서브팹" in TERMS
+    assert TERMS["AMHS"].startswith("웨이퍼") and "AI" in COMMON and "GF" in TERMS and "Physical AI" in TERMS and "Sub Fab" in TERMS
 
 
 def gdraft(*texts, more=()):
@@ -72,7 +72,7 @@ def test_append_terms_preserves_comments_and_is_idempotent(tmp_path):
     from datetime import date
     n = gl.append_terms(p, [("ZZZ", "새 용어 풀이"), ("AMHS", "이미 있음"), ("Q: R", "콜론: 있는 풀이"), ("빈", "")], "2026-W49", today=date(2026, 12, 1))
     text = p.read_text(encoding="utf-8")
-    assert n == 2 and text.startswith(before.rstrip("\n")) and "# 2026-12-01 2026-W49 검토 요청 ②에서 확정" in text
+    assert n == 2 and text.startswith(before.split("\n\nfull_names:")[0].rstrip("\n")) and "# 2026-12-01 2026-W49 검토 요청 ②에서 확정" in text
     assert "  ZZZ: 새 용어 풀이" in text and text.index("  # 제조·공정") < text.index("  ZZZ:")                       # 기존 주석·순서 보존
     terms, common = gl.load(p)
     assert terms["ZZZ"] == "새 용어 풀이" and terms["Q: R"] == "콜론: 있는 풀이" and terms["AMHS"] == TERMS["AMHS"] and common == COMMON
@@ -360,6 +360,30 @@ def test_step_prompts_carry_v3_rules():
     st = load_steps()
     for must in ("전후 대비", "금지", "끝판왕", "삼성 AI 에이전트, 수 시간 걸리던 결함 원인 찾기를 ‘수 분’으로", "회사 이름 맨 앞", "sub_topics", "key_figures", "figure"):
         assert must in st["s6_article"], must
-    for must in ("대구·대조", "결함은 에이전트가 쫓고, 서브팹은 로봇개가 돈다", "총론", "punch_candidates", "이번 주 가장 놀라운 숫자", "오해하기 쉬운 숫자"):
+    for must in ("대구·대조", "결함은 에이전트가 쫓고, Sub Fab은 로봇개가 돈다", "총론", "punch_candidates", "이번 주 가장 놀라운 숫자", "오해하기 쉬운 숫자"):
         assert must in st["s6_header"], must
     assert "25자 이내" in st["s6_glossary"] and "s6_summary" in st and "s6_abstract" not in st
+
+
+def test_glossary_full_names_and_term_style():
+    """약어 원래 이름을 용어 사전 풀이 맨 앞에, 업계 표기 통일(2026-12-07)."""
+    full = gl.load_full(ROOT / "glossary.yaml")
+    assert full["CMP"] == "Chemical Mechanical Polishing" and full["LER"] == "Line Edge Roughness"
+    assert gl.gloss_line("CMP", "화학적 기계 연마", full["CMP"]) == "Chemical Mechanical Polishing · 화학적 기계 연마"
+    assert gl.gloss_line("GF", "GlobalFoundries, 미국 파운드리 기업", "GlobalFoundries") == "GlobalFoundries, 미국 파운드리 기업"   # 이미 들어 있으면 그대로
+    d = {"summary": "서브팹 순찰과 팹 AI 확산", "articles": [{"slot": "brief", "title": "GF, 서브팹 점검", "body": "서브팹에서 9만 건",
+                                                         "credits": ["매체, 「서브팹 로봇」, 2026-11-23"]}],
+         "more": [{"line": "팹 AI 소개"}], "glossary": [{"term": "서브팹", "meaning": "설비층"}]}
+    n = gl.apply_term_style(d, {"서브팹": "Sub Fab", "팹 AI": "Fab AI"})
+    assert d["summary"] == "Sub Fab 순찰과 Fab AI 확산" and d["articles"][0]["title"] == "GF, Sub Fab 점검"
+    assert d["articles"][0]["credits"] == ["매체, 「서브팹 로봇」, 2026-11-23"]            # 출처 원제는 그대로
+    assert "deck" not in d["articles"][0] and d["glossary"][0]["term"] == "Sub Fab" and n == 6
+
+
+def test_append_full_names(tmp_path):
+    q = tmp_path / "g.yaml"
+    q.write_text("terms:\n  ZZ: 풀이\n", encoding="utf-8")
+    assert gl.append_full_names(q, [("ZZ", "Zeta Zone"), ("YY", "")]) == 1
+    assert gl.load_full(q) == {"ZZ": "Zeta Zone"} and gl.append_full_names(q, [("ZZ", "Other")]) == 0
+    gl.append_terms(q, [("NEW", "새 풀이")], "W1")
+    assert gl.load(q)[0] == {"ZZ": "풀이", "NEW": "새 풀이"} and gl.load_full(q) == {"ZZ": "Zeta Zone"}

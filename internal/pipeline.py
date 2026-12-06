@@ -717,6 +717,7 @@ class Pipeline:
             d, warns = run_s7(self.judge, d, self.state["events"], self.records, self.cfg, self.state["issue_type"],
                               self.header_counts(), self.state["failed_gen"], self.glossary_data())
             self.state["warnings"] = warns
+            glossmod.apply_term_style(d, self.cfg.get("term_style"))      # 업계 표기 통일(2026-12-07): 서브팹 → Sub Fab 등
             # 글투 다듬기(9.6 11번): S7의 재생성이 끝난 원고를 다듬고(재생성이 덮어쓰지 않게), 경고를 다듬은 문장 기준으로 다시 맞춘다
             if self.humanize(d):
                 self.state["warnings"] = self.rewarn(d, warns)
@@ -1070,6 +1071,8 @@ class Pipeline:
         ctx["own_row_shade"] = self.cfg.get("own_row_shade", "")     # 레이더: 이번 주 소식 없는 경쟁사
         d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
         from .radar import load_history, save_history
+        ctx["glossary_full"] = glossmod.load_full(self.s.ensure_glossary())
+        ctx["term_style"] = self.cfg.get("term_style") or {}
         ctx["radar_history"] = load_history(self.s.radar_ledger_path)                   # 누적 레이더(9.8, 2026-12-06): 지난 호까지의 칸
         ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}
@@ -1090,6 +1093,7 @@ class Pipeline:
         new_terms = [(g["term"], g["meaning"]) for g in d.get("glossary") or [] if g["source"] != "glossary" and g.get("meaning")]
         if new_terms:
             glossmod.append_terms(self.s.ensure_glossary(), new_terms, self.week)
+        glossmod.append_full_names(self.s.ensure_glossary(), [(g["term"], g["full"]) for g in d.get("glossary") or [] if g.get("full")])
         if render.load_themes().get(ctx["theme"], {}).get("radar_style") == "cumulative":
             save_history(self.s.radar_ledger_path, self.week, built.get("radar_entries") or [])   # 이번 호 레이더 칸을 누적 대장에
         entries = ev_mod.load_ledger(self.s.ledger_path)

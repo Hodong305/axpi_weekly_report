@@ -118,7 +118,7 @@ SUMMARY_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
 
 GLOSSARY_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["term", "meaning", "evidence_ids"],
                    "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "minLength": 1},
-                                  "kind": {"enum": ["term", "name"]},
+                                  "kind": {"enum": ["term", "name"]}, "full_name": {"type": "string"},
                                   "evidence_ids": {"type": "array", "items": {"type": "string"}}}}
 
 
@@ -580,7 +580,10 @@ def gen_glossary(judge, term, contexts, records):
         return None
     if r.get("kind") == "name":          # 회사·제품·모델·기관·행사 이름은 용어 사전에 싣지 않는다(9.8 용어 사전, 2026-12-03)
         return {"term": term, "meaning": "", "source": "name"}
-    return {"term": term, "meaning": r["meaning"].strip(), "source": "model"}
+    out = {"term": term, "meaning": r["meaning"].strip(), "source": "model"}
+    if (r.get("full_name") or "").strip():          # 약어의 원래 이름(2026-12-07): 용어 사전 풀이 맨 앞에 붙는다
+        out["full"] = r["full_name"].strip()
+    return out
 
 
 def gloss_tautology(term, meaning):

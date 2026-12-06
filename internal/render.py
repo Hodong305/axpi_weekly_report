@@ -243,7 +243,7 @@ def name_html(name, accent, theme=None):
 
 def glossed(draft, top=False):
     """첫 등장에 풀이를 붙인 조각들. 반환: {칸 키: [(조각, 풀이 또는 None)]}  (제목·헤드라인·총론에는 붙이지 않는다)"""
-    meanings = {g["term"]: g["meaning"] for g in draft.get("glossary") or [] if g.get("meaning")}
+    meanings = {g["term"]: g.get("short") or g["meaning"] for g in draft.get("glossary") or [] if g.get("meaning")}
     fields = [(k, _s(t)) for k, t in gloss_fields(draft, top)]
     segs, _ = annotate(fields, meanings)
     return segs
@@ -692,6 +692,13 @@ def build_all(draft, ctx):
     for m in draft.get("more") or []:
         if m.get("credit"):
             m["credit"] = fix_credit_publisher(m["credit"])
+    from .glossary import apply_term_style, gloss_line
+    apply_term_style(draft, ctx.get("term_style"))     # 업계 표기 통일(2026-12-07, 예전 원고 안전망): 서브팹 → Sub Fab, 팹 AI → Fab AI
+    full = ctx.get("glossary_full") or {}             # 약어의 원래 이름을 용어 사전 풀이 맨 앞에(2026-12-07)
+    for g in draft.get("glossary") or []:
+        if g.get("meaning"):
+            g["short"] = g["meaning"]                  # 본문 첫 등장 괄호 풀이는 짧은 뜻 그대로
+            g["meaning"] = gloss_line(g["term"], g["meaning"], g.get("full") or full.get(g["term"]))
     images, imgs = [], {}
     loader = ctx.get("image_loader")
     for i, a in enumerate(draft["articles"]):

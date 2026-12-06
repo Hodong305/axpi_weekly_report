@@ -455,7 +455,8 @@ def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None
         lines.append("  (없음)")
     for n, g in enumerate(news, 1):
         mean = g["meaning"] or "(제안 실패 — G%d:\"풀이\"로 직접 입력)" % n
-        lines.append(f"  G{n} {g['term']} = {mean} ({'모델 제안' if g['source'] == 'model' else '편집자 입력'})")
+        full = f" [원래 이름: {g['full']}]" if g.get("full") else ""
+        lines.append(f"  G{n} {g['term']} = {mean}{full} ({'모델 제안' if g['source'] == 'model' else '편집자 입력'})")
     lines.append("[E 자동 검사 경고]")
     if not warnings:
         lines.append("  (없음)")
