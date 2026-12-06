@@ -1317,8 +1317,8 @@ def test_event_key_numbering_by_representative_date_then_doc_id(tmp_path):
     assert [(k[1], k[2]) for k in keys] == sorted((k[1], k[2]) for k in keys)     # 보류·제외 사건도 같은 순서로 번호를 받는다
 
 
-def test_s6_radar_input_file_written_at_send_check_and_applied(tmp_path):
-    """S6(레이더 테마): 발송 확인 직전에 review/{week}-radar.yaml 틀을 만들고, 편집자가 채운 영역·단계가 발송본 레이더에 반영된다."""
+def test_s6_radar_input_file_written_in_s7_and_applied(tmp_path):
+    """S6(레이더 테마): 원고 단계(S7 끝)에서 review/{week}-radar.yaml 틀을 만들고(2026-12-06), 편집자가 채운 영역·단계가 발송본 레이더에 반영된다."""
     pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1", "승인"])
     assert pipe.start(pkg) in (2, 4)                                         # 발송 확인에서 멈춤(답 대기·중단)
     radar = tmp_path / "review" / f"{WEEK}-radar.yaml"

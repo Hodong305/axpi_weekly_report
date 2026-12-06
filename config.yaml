@@ -135,7 +135,7 @@ internal:
   rescore_out_margin: 10      # 경계 아래 미게재 사건도 재채점: 게재 하한 - 이 값 이상인 PASS 사건(음수면 끔). 다시 채점하면 게재되는 사건만 묻는다
   supplement_loop: false      # S2X 보강 수집 1회: 분야를 정하지 못한 자료의 본문 링크·1차 출처를 수집기로 더 모은다(사외 프로필 true, 사내망은 인터넷이 없어 false)
   supplement_max: 0           # 보강 대상 최대 건수. 0 = '분야 판정 불가' 자료 전부(2026-12-04). 경쟁사가 보이는 자료 먼저
-  radar_draft: true           # 경쟁사 레이더 초안: 발송 확인 직전 모델이 칩메이커 기사마다 영역·단계를 정해 radar.yaml에 미리 채운다(편집자는 특이사항만 고침, 설계서 9.8)
+  radar_draft: true           # 경쟁사 레이더 초안: 원고 단계(S7 끝) 모델이 칩메이커 기사마다 영역·단계를 정해 radar.yaml에 미리 채운다(편집자는 특이사항만 고침, 설계서 9.8)
   review1_ask_stage1_hold: true  # 1단계 '분야 판정 불가' 보류 자료도 검토 요청 ①을 부를지. 사외 프로필(config.external.yaml)은 false
   auto_fix_format: false      # S2·S4 모델 응답의 형식 자동 정정(입력 ID로 되돌리기, 없는 근거 ID 지우기, 숫자 표기). 사외 프로필은 true
   edit_log_dir: ""            # 편성 수정 이력 폴더(빈칸 = log/). 상대 경로는 data_root 기준

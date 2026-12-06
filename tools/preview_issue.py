@@ -2,7 +2,7 @@
 
   python tools/preview_issue.py --issue-week 2026-W48 --theme B7 [--overlay 덮어쓸.yaml] [--out out_internal/2026-W48-preview]
 
---overlay: 기사별로 덮어쓸 값. 예) {EVT-2026W48-32: {area: maintenance, stage: scaled}, EVT-2026W48-40: {company: Lam Research}}
+--overlay: 기사별로 덮어쓸 값(생략하면 review/{week}-radar.yaml 레이더 초안이 있으면 그것을 입힌다). 예) {EVT-2026W48-32: {area: maintenance, stage: scaled}, EVT-2026W48-40: {company: Lam Research}}
   area: process·metrology·defect·logistics·maintenance·test·fabwide / stage: plan·pilot·deployed·scaled (internal/render.py AREAS·STAGES)
 결과: {out}/MTC AX／PI팀 뉴스_W48.html(설정 newsletter_file_name, 기본이 아닌 테마는 이름 뒤에 _테마)과 같은 이름의 .txt, --eml이면 .eml(메일 프로그램으로 열 수 있는 초안, 이미지 cid 내장)
 발송본과 같은 마지막 검사(가상·견본 데이터 흔적)를 거친다.
@@ -35,8 +35,9 @@ def main():
     cfg = s.internal
     week = a.issue_week
     d = load_draft(Path(a.draft) if a.draft else s.draft_path(week))
-    if a.overlay:
-        over = yaml.safe_load(Path(a.overlay).read_text(encoding="utf-8")) or {}
+    overlay = Path(a.overlay) if a.overlay else s.review_path(week, "radar.yaml")      # 생략하면 레이더 초안(review/{week}-radar.yaml)을 입힌다
+    if overlay.exists():
+        over = yaml.safe_load(overlay.read_text(encoding="utf-8")) or {}
         for art in d["articles"]:
             art.update({k: v for k, v in (over.get(art["event_id"]) or {}).items() if v not in (None, "")})   # 빈 칸은 건너뛴다(레이더 입력 틀과 같은 규칙)
     state = json.loads(s.state_path(week).read_text(encoding="utf-8"))

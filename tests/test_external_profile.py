@@ -251,6 +251,22 @@ def test_radar_draft_prefills_template_and_ships_without_edits(tmp_path):
     assert "AI 초안" not in html and "결함 원인 분석을 생산 라인에서 운영 중" not in html     # 이유·근거 주석은 radar.yaml에만 있다
 
 
+def test_radar_draft_made_in_s7_and_shown_in_review2(tmp_path):
+    """레이더 초안은 원고 단계(S7 끝)에서 만들어져 검토 요청 ②에서 이미 보인다(2026-12-06). 발송 확인에서 다시 만들지 않는다."""
+    pkg = make_package(tmp_path, sample_records())
+    st = settings_mod.load(data_root=tmp_path, profile="internal")
+    client = chip_client()
+    io = FakeIO(["1"])                                                           # 검토 ①까지만 답하고 검토 ②에서 멈춘다
+    assert Pipeline(st, Judge(client), io).start(pkg) == 2
+    state = _yaml.safe_load((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    assert state["stage"] == "R2"
+    radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
+    assert radar.exists()
+    assert "검토 요청 ②" in io.text and "경쟁사 레이더 초안(AI)" in io.text and "표시 회사 · 결함·수율 분석 · 적용" in io.text
+    assert Pipeline(st, Judge(client), FakeIO(["승인", "1"])).resume(WEEK) == 0
+    assert sum(1 for n, _ in client.calls if n == "s6_radar") == 1
+
+
 def test_radar_editor_feedback_overrides_draft(tmp_path):
     pkg = make_package(tmp_path, sample_records())
     st = settings_mod.load(data_root=tmp_path, profile="internal")

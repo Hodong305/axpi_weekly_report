@@ -328,7 +328,10 @@ class Pipeline:
     def unhandled_supplement(self, targets):
         """처리 근거가 없는 보강 대상. 근거: 대상 doc_id를 가리키는 수집 기록(본문 링크·보강 후보) 또는 manifest의 searched 기록."""
         cov = ((self.pkg.manifest or {}).get("discovery") or {}).get("supplement") or {}
-        searched = {t for t, row in (cov.get("targets") or {}).items() if row.get("searched_by")}
+        # 수집기가 대상의 본문 링크·보강 후보를 실제로 수집한 기록(merged 기준, 부분 수집 포함)도 근거로 본다.
+        # intake에는 complete 레코드만 들어오므로 레코드만 보면 수집했지만 본문이 부족했던 대상을 미처리로 잘못 센다.
+        searched = {t for t, row in (cov.get("targets") or {}).items()
+                    if row.get("searched_by") or row.get("body_link_docs") or row.get("llm_docs")}
         hit = set()
         for r in self.records.values():
             for x in r.get("discovery") or []:
@@ -747,8 +750,14 @@ class Pipeline:
         missing = self.update_trace(d)          # 더 볼 거리까지 정해진 뒤의 누락 점검(사외 프로필에서도 보인다)
         self.save()
 
+        # S7에서 만들지 못한 호(2026-12-06 이전 상태에서 이어 온 호)는 여기서 레이더 초안을 만든다(이미 있으면 그대로)
+        radar = self.write_radar_template(d) if self.state["issue_type"] != "현황호" else None
+
         def render_fn():
-            return rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing)
+            text = rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing)
+            if radar:   # 레이더 초안 요약(9.8): 검토 ②에서 머리부·제목과 함께 본다. 고칠 칸은 radar.yaml에서 고친다
+                text += "\n" + self.radar_summary(radar, closing="이상한 칸이 있으면 위 파일에서 고칩니다(고치지 않으면 AI 초안대로 실립니다).")
+            return text
 
         def handle(text):
             res = rv.parse_review2(text)
@@ -819,7 +828,8 @@ class Pipeline:
         return bool(render.load_themes().get(self.cfg.get("newsletter_theme", "A"), {}).get("overview"))
 
     def write_radar_template(self, d):
-        """레이더를 쓰는 테마(S6 등)이고 입력 파일이 없으면 틀을 만든다(설계서 9.8, 2026-12-03 확정).
+        """레이더를 쓰는 테마(S6 등)이고 입력 파일이 없으면 틀을 만든다(설계서 9.8, 2026-12-03 확정, 2026-12-06 S7로 앞당김).
+        S7 끝에서 만들고, 발송 확인(R3)에서는 파일이 없을 때만(이전 상태에서 이어 온 경우) 만든다.
         칩메이커 기사는 모델이 쓴 초안(area·stage·company)을 미리 채우고 이유·근거를 주석으로 단다. 편집자는 특이사항만 고친다.
         모델 판정이 실패한 기사는 빈 칸으로 남긴다. 반환: 경로 또는 None."""
         path = self.radar_path()
@@ -861,8 +871,8 @@ class Pipeline:
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
 
-    def radar_summary(self, path):
-        """발송 확인 전에 보여 주는 레이더 초안 요약: 칩메이커 기사마다 회사 · 영역 · 단계 — 이유. 빈 칸(판정 실패)은 경고."""
+    def radar_summary(self, path, closing="이상한 칸이 있으면 위 파일에서 고친 뒤 아래에서 1을 고르세요. 그대로 두면 AI 초안대로 발송본에 실립니다."):
+        """검토 요청 ②와 발송 확인에서 보여 주는 레이더 초안 요약: 칩메이커 기사마다 회사 · 영역 · 단계 — 이유. 빈 칸(판정 실패)은 경고."""
         over = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         rows, missing = [], []
         arts = [x for x in load_draft(self.s.draft_path(self.week))["articles"] if x["slot"] in ("core", "brief")]
@@ -879,7 +889,7 @@ class Pipeline:
         out = [f"경쟁사 레이더 초안(AI): {path}"] + (rows or ["  (칩메이커 기사 없음)"])
         if missing:
             out.append(f"⚠ 레이더 칸이 비어 있는 칩메이커 기사: {', '.join(missing)} — 채우지 않으면 레이더에서 빠집니다")
-        out.append("이상한 칸이 있으면 위 파일에서 고친 뒤 아래에서 1을 고르세요. 그대로 두면 AI 초안대로 발송본에 실립니다.")
+        out.append(closing)
         return "\n".join(out)
 
     def apply_radar(self, d):
