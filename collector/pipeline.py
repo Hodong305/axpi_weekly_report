@@ -8,9 +8,10 @@ from datetime import datetime
 from pathlib import Path
 
 import yaml
+from urllib.parse import urlsplit
 
 from . import __version__
-from .build import build_record, doc_key, failed_record, sort_attempts, sorted_discovery
+from .build import build_record, doc_key, failed_record, official_type, sort_attempts, sorted_discovery
 from .candidates import SUPPLEMENT_FILE, load_candidate_files, load_manual_urls, load_supplement_links
 from . import discovery
 from .extract import normalize_record_links, plausible_date
@@ -178,9 +179,14 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         # pass1
         records, meta = {}, {}
         media_cands = {}      # doc_id → 이미지 후보(내려받기 전). 이번 실행에서 새로 받은 본문에서만 만든다
+        def _newly_official(pid):
+            # 이전 revision에서 other였지만 지금 공식 도메인(collection.official_domains)이면 다시 조회해 이미지 후보를 받는다(2026-12-06)
+            p = prev[pid]
+            return p.get("source_type") == "other" and official_type(settings, urlsplit(p["source_url"]).hostname) == "company_official"
+
         def _reuse(did):
             pid = did if did in prev else alias_to_prev.get(did)
-            recheck = bool(pid) and (bool(overrides.get(did) or overrides.get(pid))
+            recheck = bool(pid) and (bool(overrides.get(did) or overrides.get(pid)) or _newly_official(pid)
                                      or (prev[pid].get("published_date") and not plausible_date(prev[pid]["published_date"])))
             return bool(pid) and prev[pid]["status"] in ("complete", "drop") and not recheck
         todo = [groups[d]["url"] for d in sorted(groups) if not _reuse(d)]
@@ -191,7 +197,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             pid = did if did in prev else alias_to_prev.get(did)
             # 7.1-4 예외(v4.7): 담당자가 overrides.yaml로 값을 확인했거나, 이전 기록의 발행일이 말이 안 되는 값(1970-01-01 등)이면
             # 이전 complete·drop을 그대로 가져오지 않고 다시 조회해 판정한다(보정이 반영될 기회를 막지 않는다)
-            recheck = bool(pid) and (bool(overrides.get(did) or overrides.get(pid))
+            recheck = bool(pid) and (bool(overrides.get(did) or overrides.get(pid)) or _newly_official(pid)
                                      or (prev[pid].get("published_date") and not plausible_date(prev[pid]["published_date"])))
             if pid and prev[pid]["status"] in ("complete", "drop") and not recheck:
                 rec = copy.deepcopy(prev[pid])
@@ -318,6 +324,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                 continue
             pv = prev.get(did)
             if (pv and pv["status"] == "complete" and pv["body"]["sha256"] == r["body"]["sha256"]
+                    and pv.get("source_type") == r["source_type"]          # 공식 도메인으로 새로 분류된 자료는 새로 받는다
                     and not (overrides.get(did) or {}).get("media_pages")):
                 # 같은 본문이면 이전 revision의 이미지를 그대로 쓴다(파일은 out/{주차}/media/에 이미 있다)
                 r["media"] = [m for m in pv.get("media", []) if (out_dir / m["file"]).is_file()]

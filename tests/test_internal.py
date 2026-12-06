@@ -226,6 +226,10 @@ class FakeClient:
                 "summary_candidates": [fill("이번 주에는 제조 현장에서 적용 범위를 넓힌 사례가 이어졌다.", 180), fill("적용 범위 확대 사례를 정리했다.", 160)],
                 "punch_candidates": []}
 
+    def r_s6_humanize(self, user):          # 글투 다듬기(9.6 11번): 기본은 그대로 돌려준다
+        src = json.loads(user.split("[원고 칸]\n", 1)[1])
+        return {"fields": src}
+
     def r_s6_summary(self, user):
         return {"summary": fill("수정된 총론이다.", 180)}
 
@@ -1346,3 +1350,26 @@ def strip_allowed_links(doc):
     import re as _re
     doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing)"[^>]*>|<a name="(?:art-\d{2}|briefing)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
+
+
+def test_humanize_pass_rewrites_style_and_reverts_fields_that_change_facts(tmp_path):
+    """S6 끝 글투 다듬기(2026-12-06): 숫자·영문 표기를 바꾼 칸은 원래 문장으로 되돌리고, 나머지는 받아들인다."""
+    def hum(user):
+        src = json.loads(user.split("[원고 칸]\n", 1)[1])
+        out = dict(src)
+        for k, v in src.items():
+            if k.endswith(".watch"):
+                out[k] = "다음 분기 지표가 나오면 우리 라인과 비교한다."          # 맺음말 '~확인할 필요가 있다' 걷어 내기
+            elif k.endswith(".body") and "30%" in v:
+                out[k] = v.replace("30%", "40%")                                 # 숫자를 바꾼 칸은 거절
+        return {"fields": out}
+    pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1"])
+    client.overrides["s6_humanize"] = hum
+    pipe.start(pkg)
+    d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
+    cores = [a for a in d["articles"] if a["slot"] == "core"]
+    assert all(a["watch"] == "다음 분기 지표가 나오면 우리 라인과 비교한다." for a in cores)
+    assert any("30%" in a["body"] for a in d["articles"]) and not any("40%" in a["body"] for a in d["articles"])
+    st = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    assert st["humanize"]["changed"] >= 1 and any("숫자가 바뀜" in r for r in st["humanize"]["rejected"])
+    assert "글투 다듬기:" in io.text

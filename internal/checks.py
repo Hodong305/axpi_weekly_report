@@ -72,7 +72,7 @@ _QUAL = {  # 그룹: (근거 앞, 근거 뒤, 원고 앞, 원고 뒤, 수정안 
     "min": (["at least", "최소"], ["이상"], *_OVER_OK, "최소"),
     "over": (["over", "more than", "greater than", "초과"], ["초과"], *_OVER_OK, None),
     "approx": (["about", "approximately", "around", "nearly", "roughly", "약", "대략"], ["가량", "정도", "안팎"],
-               ["about", "approximately", "around", "nearly", "roughly", "약", "대략", "거의"], ["가량", "정도", "안팎", "거의", "가까이"], "약"),
+               ["about", "approximately", "around", "nearly", "roughly", "약", "대략", "거의"], ["가량", "정도", "안팎", "거의", "가까이", "남짓"], "약"),
     "under": (["less than", "under"], ["미만"], ["less than", "under", "미만"], ["미만", "이하"], None),
 }
 _AFTER_YEO = re.compile(r"\s*[%％]?\s*여(?![가-힣])")     # "30여 건"의 '여'(한 글자라 따로 검사)
@@ -150,7 +150,14 @@ def number_warnings(field_text, pairs, target, scope, figure=False):
             continue
         q = _qual_in_source(src_tok, joined)
         if q and not _qual_in_draft(q[0], field_text, m.start(), m.end()):
-            new = _fix_text(q[0], old, figure)
+            # 범위의 끝 수('50~100개'의 100)는 범위 표기가 이미 한정한다: 경고하지 않는다(2026-12-06, '50~약 100개' 방지)
+            if re.search(r"[~∼〜\-–]\s*$", field_text[max(0, m.start() - 2):m.start()]):
+                continue
+            # 다른 한정어가 이미 붙어 있으면('약 80%') 겹쳐 넣지 않는다('약 최대 80%' 방지): 경고만 남긴다
+            other = any(_qual_in_draft(g, field_text, m.start(), m.end()) for g in _QUAL if g != q[0])
+            if figure:      # 수치 카드는 값 전체에 한정어를 붙인다('25 seconds' → '25 seconds 미만', '25 미만 seconds' 방지)
+                old = field_text
+            new = None if other else _fix_text(q[0], old, figure)
             fix = {"target": target, "old": old, "new": new} if new and field_text.count(old) == 1 else None
             eid = next((e for e, t in pairs if _num_re(src_tok).search(t.replace(",", ""))), first_id)
             out.append({"scope": scope, "quote": old, "kind": "숫자",
@@ -501,6 +508,17 @@ def hard_violations(draft, events_by_id, records, cfg, issue_type):
     return v
 
 
+def fix_broken_number(v):
+    """수치 표기 깨짐을 고친 값(깨짐이 없으면 그대로): '50~약 100개' → '약 50~100개', '25 미만 seconds' → '25초 미만',
+    '약 최대 80%' → '최대 80%'."""
+    v2 = re.sub(r"(\d[\d.,]*)\s*([~∼〜])\s*(약|최대|최소)\s*(\d)", lambda m: f"{m.group(3)} {m.group(1)}{m.group(2)}{m.group(4)}", v)
+    v2 = re.sub(r"\b(약|대략)\s+(최대|최소)\s+", r"\2 ", v2)
+    unit = {"seconds": "초", "second": "초", "sec": "초", "minutes": "분", "minute": "분", "hours": "시간", "hour": "시간", "days": "일"}
+    v2 = re.sub(r"(\d[\d.,]*)\s*(미만|이상|이하|초과)\s+(seconds?|sec|minutes?|hours?|days)\b",
+                lambda m: f"{m.group(1)}{unit[m.group(3)]} {m.group(2)}", v2)
+    return v2
+
+
 def soft_warnings(draft, events_by_id, records, cfg, issue_type):
     """경고만 내는 검사: 숫자, 기업명, 게재 상한, 본문 합계."""
     warns = []
@@ -511,6 +529,16 @@ def soft_warnings(draft, events_by_id, records, cfg, issue_type):
             if credit_blank_publisher(c):
                 warns.append({"scope": labels[i], "quote": c[:40], "kind": "출처 발행처",
                               "message": "출처 줄의 발행처가 비어 보입니다(도메인 표기만 있음). 발행처 이름을 확인하세요", "fix": None})
+    for i, a in enumerate(draft["articles"]):        # 숫자 표기 깨짐(2026-12-06): 범위 안 한정어('50~약 100개'), 한정어가 영문 단위 앞('25 미만 seconds')
+        figs = [(["articles", i, "key_figures", j, "value"], f) for j, f in enumerate(a.get("key_figures") or [])]
+        if a.get("figure"):
+            figs.append((["articles", i, "figure", "value"], a["figure"]))
+        for target, f in figs:
+            v = f.get("value") or ""
+            new = fix_broken_number(v)
+            if new != v:
+                warns.append({"scope": labels[i], "quote": v, "kind": "숫자 표기",
+                              "message": "수치 표기가 깨져 있음(한정어 위치·단위)", "fix": {"target": target, "old": v, "new": new}})
     for j, m_ in enumerate(draft.get("more") or []):
         if credit_blank_publisher(m_.get("credit") or ""):
             warns.append({"scope": f"F{j + 1}", "quote": (m_.get("credit") or "")[:40], "kind": "출처 발행처",

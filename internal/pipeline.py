@@ -692,6 +692,9 @@ class Pipeline:
             d, warns = run_s7(self.judge, d, self.state["events"], self.records, self.cfg, self.state["issue_type"],
                               self.header_counts(), self.state["failed_gen"], self.glossary_data())
             self.state["warnings"] = warns
+            # 글투 다듬기(9.6 11번): S7의 재생성이 끝난 원고를 다듬고(재생성이 덮어쓰지 않게), 경고를 다듬은 문장 기준으로 다시 맞춘다
+            if self.humanize(d):
+                self.state["warnings"] = self.rewarn(d, warns)
             save_draft(self.s.draft_path(self.week), d)
             # 경쟁사 레이더 초안(9.8, 2026-12-06): 원고를 만드는 단계에서 함께 만든다. 검토 요청 ②와 미리보기에서 레이더가 채워진 채로 보인다
             # (파일 백엔드면 여기서 모델 응답 대기. resume하면 S7을 저장된 응답으로 다시 돌고 레이더 초안만 새로 받는다)
@@ -732,6 +735,33 @@ class Pipeline:
         warns += checks.soft_warnings(d, by_id, self.records, self.cfg, self.state["issue_type"])
         return checks.number_ids(warns)
 
+    def humanize(self, d):
+        """원고 글투 다듬기(9.6 작성 기준 11번, humanizer 단계): 원고 전체를 모델이 한 번에 다듬는다. 숫자·영문 표기·꼬리표·글자 수를
+        어긴 칸은 원래 문장을 둔다. 설정 humanize_pass(기본 true)로 끈다. 결과는 진행 상태 humanize에 남는다."""
+        if not self.cfg.get("humanize_pass", True):
+            return False
+        from .humanize import humanize_draft
+        st = humanize_draft(self.judge, d, self.cfg)
+        self.state["humanize"] = {"asked": st["asked"], "changed": st["changed"], "failed": st["failed"],
+                                  "rejected": [f"{k}: {why}" for k, why in st["rejected"]]}
+        msg = f"글투 다듬기: {st['asked']}칸 중 {st['changed']}칸 고침"
+        if st["rejected"]:
+            msg += f", 검사에 걸려 원래 문장을 둔 칸 {len(st['rejected'])}개(" + ", ".join(f"{k} {w}" for k, w in st["rejected"][:5]) + ")"
+        if st["failed"]:
+            msg = "오류: 글투 다듬기 자동 작성에 실패해 원고를 그대로 둡니다."
+        self.io.write(msg)
+        return st["changed"] > 0
+
+    def rewarn(self, d, old):
+        """다듬은 원고 기준 경고: 인용 구간이 아직 원고에 있는 기존 경고(재생성 알림 등) + 다시 검사한 경고(같은 범위·인용은 하나만)."""
+        text = json.dumps(d, ensure_ascii=False)
+        again = {"숫자", "기업명", "숫자 표기", "출처 발행처", "검색어"}       # final_warnings가 다시 검사하는 종류는 새 결과만 쓴다
+        keep = [w for w in old if w.get("kind") not in again
+                and (not w.get("quote") or json.dumps(w["quote"], ensure_ascii=False)[1:-1] in text)]
+        seen = {(w["scope"], w.get("quote")) for w in keep}
+        new = [w for w in self.final_warnings(d) if (w["scope"], w.get("quote")) not in seen]
+        return checks.number_ids([{k: v for k, v in w.items() if k != "id"} for w in keep + new])
+
     def swap_more(self, d, swaps, waiting):
         """검토 요청 ②의 F3=X2: 더 볼 거리 항목을 대기 후보로 바꾸고 그 한 줄을 모델로 새로 쓴다(s6_more, 같은 규칙·검사).
         자동 작성이 실패하면 대표 주장·제목을 줄여 넣고 알린다."""
@@ -759,6 +789,18 @@ class Pipeline:
         missing = self.update_trace(d)          # 더 볼 거리까지 정해진 뒤의 누락 점검(사외 프로필에서도 보인다)
         self.save()
 
+        if self.state["issue_type"] != "현황호" and "humanize" not in self.state and self.cfg.get("humanize_pass", True):
+            # 글투 다듬기 단계(9.6 11번) 이전에 만든 호: 여기서 한 번 다듬고 경고를 다시 계산한다(모델 호출은 다듬기 한 번뿐)
+            if self.humanize(d):
+                warns = self.state["warnings"] = self.rewarn(d, warns)
+            else:
+                self.state.setdefault("humanize", {"asked": 0, "changed": 0, "failed": False, "rejected": []})
+            save_draft(self.s.draft_path(self.week), d)
+            self.save()
+        elif self.state["issue_type"] != "현황호":
+            # 경고를 지금 원고 기준으로 다시 맞춘다(모델 호출 없음): 이미 고쳐진 인용 구간은 빠지고, 새 검사(숫자 표기 깨짐 등)가 더해진다
+            warns = self.state["warnings"] = self.rewarn(d, warns)
+            self.save()
         # S7에서 만들지 못한 호(2026-12-06 이전 상태에서 이어 온 호)는 여기서 레이더 초안을 만든다(이미 있으면 그대로)
         radar = self.write_radar_template(d) if self.state["issue_type"] != "현황호" else None
         # 더 볼 거리 대기 후보(F3=X2로 교체, 2026-12-06): S6과 같은 후보·묶음(저장된 응답)에서 실리지 않은 것

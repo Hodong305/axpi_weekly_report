@@ -536,3 +536,14 @@ def test_manufacturing_filter_uses_title_and_summary():
     src["keyword_filter"] = True
     kept, _ = crawl_source(src, F(), start, end, 1, 200, kw)
     assert sorted(k["url"].rsplit("/", 1)[1] for k in kept) == ["d", "w"]          # 넓은 필터는 제목만, robot·chip이면 통과
+
+
+def test_official_domains_make_unlisted_newsroom_company_official():
+    """sources.yaml에 없는 회사 공식 도메인도 collection.official_domains에 있으면 company_official(이미지 정책 대상, 2026-12-06)."""
+    from collector.build import official_type
+    from collector.settings import load_settings
+    s = load_settings()
+    s.c["collection"]["official_domains"] = ["umc.com", "agibot.com.cn"]
+    assert official_type(s, "www.umc.com") == "company_official"
+    assert official_type(s, "news.agibot.com.cn") == "company_official"
+    assert official_type(s, "money.udn.com") == "other"

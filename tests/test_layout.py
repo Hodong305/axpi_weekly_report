@@ -458,3 +458,21 @@ def test_review2_f_swap_and_e_text_grammar():
         rv.validate_review2(rv.parse_review2("승인 F2=X2"), d, warns, {"article_title_max": 50, "summary_chars": [140, 240], "issue_title_max": 30}, None, waiting)   # 없는 대기 후보
     with pytest.raises(rv.ReviewError):
         rv.validate_review2(rv.parse_review2('승인 E3:"x"'), d, warns, {"article_title_max": 50, "summary_chars": [140, 240], "issue_title_max": 30}, None, waiting)  # 이미 바뀌어 인용 구간이 없음
+
+
+def test_number_qualifier_fix_does_not_break_ranges_or_stack():
+    """자동 수정안이 범위·기존 한정어·수치 카드 단위를 깨지 않는다(W50: '50~약 100개', '약 최대 80%', '25 미만 seconds')."""
+    w = checks.number_warnings("한 대가 매달 챔버 50~100개를 맡는다.", [("x/P1", "about 50 to approximately 100 chambers")], ["a"], "핵심3")
+    assert all("50~약" not in (x["fix"] or {}).get("new", "") for x in w)
+    w = checks.number_warnings("후공정은 약 80%가 이미 자동화됐다.", [("x/P1", "후공정은 80% 까지 자동화")], ["a"], "핵심4")
+    assert w and w[0]["fix"] is None
+    w = checks.number_warnings("25 seconds", [("x/P1", "cycle under 25 seconds")], ["a"], "핵심2", figure=True)
+    assert w[0]["fix"]["new"] == "25 seconds 미만"
+
+
+def test_fix_broken_number_values():
+    """수치 카드 값의 깨진 표기를 고치는 수정안(2026-12-06)."""
+    assert checks.fix_broken_number("50~약 100개") == "약 50~100개"
+    assert checks.fix_broken_number("25 미만 seconds") == "25초 미만"
+    assert checks.fix_broken_number("약 최대 80%") == "최대 80%"
+    assert checks.fix_broken_number("33%→7.9%") == "33%→7.9%"

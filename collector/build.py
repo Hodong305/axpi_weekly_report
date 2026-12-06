@@ -51,6 +51,18 @@ def empty_body(scope="unknown", note=None):
             "lead_ids": [], "utf8_bytes": 0, "sha256": None}
 
 
+def official_type(settings, host):
+    """발행처 목록(sources.yaml)에 없는 URL의 종류. 설정 collection.official_domains(회사 공식 뉴스룸·보도자료 도메인)에 있으면
+    company_official(이미지 정책 4.4의 대상), 아니면 other. 2026-12-06: W50 UMC·AgiBot 공식 발표가 'other'로 분류돼 대표 이미지 후보에서 빠진 문제."""
+    host = (host or "").lower()
+    host = host[4:] if host.startswith("www.") else host
+    for d in settings.c["collection"].get("official_domains") or []:
+        d = d.lower()
+        if host == d or host.endswith("." + d):
+            return "company_official"
+    return "other"
+
+
 def build_record(group, fetched, pass_no, settings, window, override=None, manual_file=None):
     """group: 같은 doc_id 후보 묶음 {url, discovery[], topic_hints, track, date_hint, at_hint}.
     fetched: Fetched. 반환: (record, 귀속 결과)."""
@@ -202,7 +214,7 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
     rec = {
         "doc_id": did, "source_url": source_url, "normalized_url": normalized,
         "title": title, "publisher": publisher, "author": meta.get("author") or None, "language": language,
-        "source_type": (src or {}).get("source_type", "other"),
+        "source_type": (src or {}).get("source_type") or official_type(settings, host),
         "published_date": published_date, "published_at": published_at,
         "change_at": meta.get("modified_at") if meta.get("modified_at") and meta.get("modified_at") != published_at else None,
         "change_note": None,
