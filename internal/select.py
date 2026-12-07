@@ -289,7 +289,7 @@ def write_csv(path, events, records, cfg=None):
                         "sources": len(e.get("doc_ids") or []), "latest_published": latest_published(e, records)[:10]})
 
 
-RANK_TOPIC = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "설비사", "T3_SOLUTION": "제조 솔루션", "T4_PHYSICAL_AI": "Physical AI", "B": "기반기술"}
+RANK_TOPIC = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "설비사", "T3_SOLUTION": "제조 AI 솔루션", "T4_PHYSICAL_AI": "Physical AI", "B": "기반기술"}
 RANK_SLOT = {"core": "핵심", "brief": "단신", "hold": "보류", "out": "제외"}
 
 

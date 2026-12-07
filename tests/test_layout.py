@@ -235,7 +235,7 @@ def test_review2_f_grammar_render_and_apply():
     d = draft_with_more()
     text = rv.render_review2(WEEK, d, [], CFG)
     lines = text.splitlines()
-    assert any(l.startswith("[F 더 볼 거리]") for l in lines) and "  F1 칩메이커 · 요약 1" in lines and "  F3 제조 솔루션 · 요약 3" in lines
+    assert any(l.startswith("[F 더 볼 거리]") for l in lines) and "  F1 칩메이커 · 요약 1" in lines and "  F3 제조 AI 솔루션 · 요약 3" in lines
     assert lines.index("[F 더 볼 거리]   (분야별 한 줄 요약 · 빼려면 F3=빼기)") < lines.index("[G 새 용어 풀이]") < lines.index("[E 자동 검사 경고]")
     assert " - F: 뺄 항목이나 바꿀 항목만. 예: F3=빼기, F4=X1(대기 후보로 교체). 생략하면 모두 싣는다" in lines
     with pytest.raises(rv.ReviewError, match="F9"):
@@ -255,7 +255,7 @@ def full_draft():
                             key_figures=[{"value": "99%", "label": "임무 성공률 ≠ 검출률"}, {"value": "875건", "label": "2주 재배치"}],
                             credits=["발행처, 「원제」, 2026-11-24 (영문)"])
     d["articles"][1].update(tags=["Physical AI", "현장 실증·적용", "언론 보도"], watch="확인할 것", key_figures=[], credits=["B 발행처, 「제목」, 2026-11-25"])
-    d["articles"][2].update(tags=["제조 솔루션"], credits=["C 발행처, 「단신」, 2026-11-26"])
+    d["articles"][2].update(tags=["제조 AI 솔루션"], credits=["C 발행처, 「단신」, 2026-11-26"])
     d["more"] = [{"ref": "r1", "topic": "T1_CHIPMAKER", "line": "칩메이커 항목 요약 (보도)", "credit": "출처 1", "evidence_ids": []},
                  {"ref": "r2", "topic": "T3_SOLUTION", "line": "솔루션 항목 요약 (논문)", "credit": "출처 2", "evidence_ids": []}]
     d["excluded_count"] = 10
@@ -321,7 +321,7 @@ def test_plain_text_mirrors_sections_and_glossary():
     d = full_draft()
     d["articles"][0]["event_id"], d["articles"][1]["event_id"] = "e1", "e2"
     html_doc, text = render.build(d, render_ctx())
-    for must in ("이번 주 헤드라인", "[한 줄 요약]", "[이번 주 가장 놀라운 숫자]", "99% —", "[이번 주 핵심]", "[단신]", "[더 볼 거리]", "<칩메이커>", "<제조 솔루션>",
+    for must in ("이번 주 헤드라인", "[한 줄 요약]", "[이번 주 가장 놀라운 숫자]", "99% —", "[이번 주 핵심]", "[단신]", "[더 볼 거리]", "<칩메이커>", "<제조 AI 솔루션>",
                  "수치: 99% 임무 성공률 ≠ 검출률", "MTC AX Insight · 유효 경보로 이어진 비율", "출처 · 발행처, 「원제」", "[이번 호 용어 사전]", "- AMHS: 웨이퍼를 자동으로",
                  "이 밖에 검토했으나 싣지 않은 자료는 10건", "FAB4 위클리"):
         assert must in text, must

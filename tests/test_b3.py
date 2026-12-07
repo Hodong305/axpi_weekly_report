@@ -63,14 +63,14 @@ def test_b3_layout_elements_without_image():
     # 머리띠: 민트 블록 + 흰 글씨 + 이름 강조 + 꼭지 번호
     assert f'background:{th["hero"]};border-radius:18px 18px 0 0' in h and "linear-gradient" not in h
     assert 'MTC AX <span style="color:#0b2b3c;">Tech Brief</span>' in h and "메모리 제조기술센터 AX/PI팀이 매주 정리하는 팹 AI 브리프" in h
-    assert "01 칩메이커 &nbsp;·&nbsp; 02 설비사 &nbsp;·&nbsp; 03 제조 솔루션 &nbsp;·&nbsp; 04 Physical AI" in h and "제3호 · 2026-W49" in h and "11.15 ~ 11.21" in h
+    assert "01 칩메이커 &nbsp;·&nbsp; 02 설비사 &nbsp;·&nbsp; 03 제조 AI 솔루션 &nbsp;·&nbsp; 04 Physical AI" in h and "제3호 · 2026-W49" in h and "11.15 ~ 11.21" in h
     # 헤드라인 · 총론(왼쪽 강조선) · 어두운 한 방 상자
     assert "이번 주 헤드라인" in h and f"border-left:3px solid {th['accent']};padding-left:12px" in h
     assert f'background:{th["punch_bg"]};border-radius:14px' in h and "이번 주 가장 놀라운 숫자" in h and f"color:{th['punch_big']}" in h
     # 핵심 카드: 이미지가 없으면 회색 자리 없이 위쪽 여백 16px로 시작한다
     assert h.count("padding:16px 18px;") >= 2 and "padding:10px 18px 16px 18px" not in h and "border-radius:15px 15px 0 0" not in h
     # 꼭지 번호 배지: 핵심·단신·더 볼 거리 모두, 기반기술은 +
-    for n, name in (("01", "칩메이커"), ("04", "Physical AI"), ("03", "제조 솔루션"), ("+", "기반기술")):
+    for n, name in (("01", "칩메이커"), ("04", "Physical AI"), ("03", "제조 AI 솔루션"), ("+", "기반기술")):
         assert re.search(rf">{re.escape(n)}</span>&nbsp;<span[^>]*>{name}</span>", h), (n, name)
     fg, bg = th["topic"]["T1"]
     assert f"background:{fg};color:#ffffff;font-size:11px;font-weight:bold;padding:2px 6px;border-radius:4px" in h

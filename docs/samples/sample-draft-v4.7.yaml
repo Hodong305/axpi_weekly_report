@@ -156,7 +156,7 @@ articles:
     chipmaker: false
     title: 솔루션 기업 B, 웨이퍼 자동 운반 시스템(AMHS) 배차에 강화학습 적용
     title_alternatives: []
-    tags: [제조 솔루션]
+    tags: [제조 AI 솔루션]
     body: 솔루션 기업 B가 웨이퍼를 실어 나르는 AMHS 차량의 배차를 강화학습으로 정해 운반 대기 시간을 줄였다고 밝혔다. 팹 물류 지연은 장비가 웨이퍼를 기다리며 노는 시간으로 이어지기 때문에 생산량과 직결되지만, 적용 팹과 개선 폭은 공개하지 않았다.
     credits: ["솔루션 기업 B, 「(견본) AMHS 배차 최적화」, 2026-11-19 (영문)"]
     search_terms: [AMHS, 강화학습]
