@@ -505,9 +505,11 @@ def radar_cumulate(history, items, week):
 
 
 RADAR_COL = 12                # 단계 기둥 한 칸의 폭(px). 모든 칸·합계 줄이 같은 폭이라 가운데 정렬 위치가 같다
+RADAR_GAP = 4                 # 기둥(단계) 사이 틈(px). x축도 이 틈에서 끊겨 단계마다 따로 그어진다(2026-12-07)
+RADAR_BARS_W = 4 * RADAR_COL + 3 * RADAR_GAP      # 기둥 묶음 폭(54px → 60px)
 
 
-RADAR_CELL_W = 4 * RADAR_COL + 6 + 4 + 2         # 기둥 묶음 폭 + 칸 안쪽 여백(좌우 2px씩) + 칸 테두리(1px씩) = 칸이 줄어들 수 있는 가장 좁은 폭
+RADAR_CELL_W = RADAR_BARS_W + 4 + 2         # 기둥 묶음 폭 + 칸 안쪽 여백(좌우 2px씩) + 칸 테두리(1px씩) = 칸이 줄어들 수 있는 가장 좁은 폭
 RADAR_FIRST_W = 112                                # 회사 칸 폭
 RADAR_TABLE_MIN = RADAR_FIRST_W + 7 * RADAR_CELL_W   # 표가 줄어들 수 있는 가장 좁은 폭(px)
 
@@ -546,12 +548,15 @@ def radar_bars(counts, hits=None, small=False):
         cols += (f'<td width="{RADAR_COL}" valign="bottom" align="center" style="width:{RADAR_COL}px;padding:0;vertical-align:bottom;">'
                  f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="border-collapse:collapse;margin:0 auto;">{stack}</table></td>')
         if j < 3:
-            cols += '<td width="2" style="width:2px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td>'
-    base = (f'<tr><td colspan="7" height="2" style="height:2px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td></tr>'
-            f'<tr><td colspan="7" height="1" bgcolor="#111111" style="height:1px;background:#111111;padding:0;font-size:1px;line-height:1px;'
-            f'mso-line-height-rule:exactly;">&nbsp;</td></tr>')
-    return (f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" width="{4 * RADAR_COL + 6}" '
-            f'style="border-collapse:collapse;margin:0 auto;width:{4 * RADAR_COL + 6}px;table-layout:fixed;"><tr>{cols}</tr>{base}</table>')
+            cols += f'<td width="{RADAR_GAP}" style="width:{RADAR_GAP}px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td>'
+    # x축(2026-12-07): 이어진 한 줄이 아니라 단계(기둥)마다 따로 긋는다. 기둥 칸 아래만 1px 선, 틈 칸은 비워 둔다.
+    axis = "".join((f'<td width="{RADAR_COL}" height="1" bgcolor="#111111" style="width:{RADAR_COL}px;height:1px;background:#111111;padding:0;'
+                    f'font-size:1px;line-height:1px;mso-line-height-rule:exactly;">&nbsp;</td>') if k % 2 == 0 else
+                   f'<td width="{RADAR_GAP}" height="1" style="width:{RADAR_GAP}px;height:1px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td>'
+                   for k in range(7))
+    base = (f'<tr><td colspan="7" height="2" style="height:2px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr>{axis}</tr>')
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" width="{RADAR_BARS_W}" '
+            f'style="border-collapse:collapse;margin:0 auto;width:{RADAR_BARS_W}px;table-layout:fixed;"><tr>{cols}</tr>{base}</table>')
 
 
 def _legend_box(bg, border):
