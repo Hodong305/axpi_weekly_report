@@ -7,6 +7,9 @@ import os
 import pytest
 
 from collector import cli as ccli
+from collector import discovery
+from collector.candidates import load_candidate_files
+from collector.ref import weekly_window
 from runner import core, providers
 from tests.test_collector import WEEK, make_settings, site  # noqa: F401
 
@@ -66,6 +69,45 @@ def runner(tmp, base, internal, local=None, monkeypatch=None):
         monkeypatch.setattr(providers, "build", lambda agent, conf, run=None: FakeProvider(agent, base))
     loc = {"mode": "external_full", "profile": "external", "max_attempts": 2, **(local or {})}
     return core.Runner(tmp, WEEK, local=loc, out=lambda *a: None, call=make_call(internal), force=True, data_root=tmp)
+
+
+def test_search_attempts_preserve_candidates_and_isolate_scope(tmp_path):
+    r = runner(tmp_path, "https://example.com", FakeInternal([]))
+    prompt = r.work / "prompts" / "T2.txt"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text("first scope", encoding="utf-8")
+    dest = r.st.candidates_dir(r.week) / "gpt-T2.json"
+
+    def answer(*names):
+        return json.dumps({"candidates": [{"url": f"https://example.com/{name}"} for name in names]})
+
+    for response in (answer("a", "b"), answer("b", "c"), '{"candidates": ['):
+        r.save_search_attempt(dest, prompt, response)
+    candidates, logs = load_candidate_files(dest.parent)
+    assert [item["url"].rsplit("/", 1)[1] for item in candidates] == ["a", "b", "c"]
+    assert len(logs) == 1
+    assert discovery.task_status(logs[0])[0] == "failed"
+    originals = sorted((dest.parent / "attempts").rglob("*.txt"))
+    assert [file.read_text(encoding="utf-8") for file in originals] == [
+        answer("a", "b"), answer("b", "c"), '{"candidates": [',
+    ]
+
+    prompt.write_text("new scope", encoding="utf-8")
+    scopes = discovery.candidate_scopes(r.st, r.week, *weekly_window(r.week))
+    candidates, logs = load_candidate_files(dest.parent, scopes)
+    assert candidates == []
+    assert discovery.task_status(logs[0])[0] == "stale"
+    r.save_search_attempt(dest, prompt, answer("d"))
+    candidates, logs = load_candidate_files(dest.parent)
+    assert [item["url"] for item in candidates] == ["https://example.com/d"]
+    assert discovery.task_status(logs[0])[0] == "complete"
+    assert len(list((dest.parent / "attempts").rglob("*.txt"))) == 4
+
+    other = core.Runner(tmp_path, "2026-W52", local=r.local)
+    other_dest = other.st.candidates_dir(other.week) / dest.name
+    other.save_search_attempt(other_dest, prompt, answer("e"))
+    candidates, _ = load_candidate_files(other_dest.parent)
+    assert [item["url"] for item in candidates] == ["https://example.com/e"]
 
 
 def test_all_manual_waits_for_search_and_releases_lock(site):

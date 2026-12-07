@@ -181,7 +181,8 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             stats["search"] = slogs
             cands += items
         # D2 LLM 후보, 수동 URL
-        llm, stats["llm_files"] = load_candidate_files(work / "candidates")
+        scopes = discovery.candidate_scopes(settings, issue_week, start, end)
+        llm, stats["llm_files"] = load_candidate_files(work / "candidates", scopes)
         sup = load_supplement_links(work / "manual" / SUPPLEMENT_FILE)       # 보강 수집(9.12): 보강 대상 자료의 본문 속 링크
         cands += llm + load_manual_urls(work / "manual" / "urls.txt") + sup
         log(f"  후보 {len(cands)}건 (레지스트리 {len(cands) - len(llm) - len(sup)}, LLM {len(llm)}, 보강 링크 {len(sup)})")

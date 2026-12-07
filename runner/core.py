@@ -18,8 +18,8 @@ from pathlib import Path
 import yaml
 
 from collector import discovery
-from collector.candidates import load_candidate_files
-from collector.ref import KST
+from collector.candidates import candidate_scope, load_candidate_files, save_candidate_attempt
+from collector.ref import KST, weekly_window
 from collector.settings import PROMPT_TOPICS, file_name, load_settings
 
 from . import providers
@@ -138,8 +138,18 @@ class Runner:
         return providers.build(agent, conf)
 
     def task_rows(self, resurvey=False, topics=None):
-        _, logs = load_candidate_files(self.st.candidates_dir(self.week))
+        start, end = weekly_window(self.week, self.weeks)
+        scopes = discovery.candidate_scopes(self.st, self.week, start, end)
+        _, logs = load_candidate_files(self.st.candidates_dir(self.week), scopes)
         return discovery.evaluate_tasks(self.st, self.week, logs, self.st.candidates_dir(self.week), resurvey, topics)
+
+    def save_search_attempt(self, path, prompt, text):
+        entry = discovery.load_manifest(self.st, self.week).get(prompt.name, {})
+        generated_at = entry.get("generated_at")
+        start, end = weekly_window(self.week, self.weeks)
+        scope = candidate_scope(prompt, self.week, start, end, generated_at)
+        timestamp = datetime.fromisoformat(generated_at).timestamp() if generated_at else prompt.stat().st_mtime
+        save_candidate_attempt(path, text, scope, timestamp)
 
     def search(self, resurvey=False, topics=None):
         """완료되지 않은 탐색 작업만 제공자로 돌린다. 수동 제공자 작업이 남으면 대기(Stop)."""
@@ -154,6 +164,8 @@ class Runner:
             for r in rows:
                 key = f"{r['agent']}-{'resurvey-' if resurvey else ''}{r['topic']}"
                 t = self.state["tasks"].setdefault(key, {"attempts": 0, "status": None})
+                if t.get("prompt_sha256") != r["prompt_sha256"]:
+                    t["attempts"] = 0
                 t.update(status=r["status"], reason=r["reason"], prompt_sha256=r["prompt_sha256"])
                 prov = self.provider(r["agent"])
                 if prov.kind == "manual":
@@ -171,8 +183,7 @@ class Runner:
                     self.save()
                     continue
                 dest = self.st.candidates_dir(self.week) / f"{key}.json"
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(text, encoding="utf-8")
+                self.save_search_attempt(dest, pf, text)
                 t["saved_at"] = now()
                 progressed = True
                 self.save()
@@ -299,17 +310,22 @@ class Runner:
         if rc != 0:
             raise Stop("stopped", f"collector prompt --supplement 실패\n{log[-800:]}")
         pf = self.work / "prompts" / "supplement.txt"
+        start, end = weekly_window(self.week, self.weeks)
+        scopes = discovery.candidate_scopes(self.st, self.week, start, end)
+        _, logs = load_candidate_files(self.st.candidates_dir(self.week), scopes)
+        answered = {row["file"] for row in logs if row.get("topic") == "보강"
+                    and not row.get("error") and not row.get("stale_attempt")}
         waiting = []
         for agent in discovery.required_agents(self.st):
             prov = self.provider(agent)
             dest = self.st.candidates_dir(self.week) / f"{agent}-supplement.json"
-            if dest.exists() and dest.stat().st_mtime >= pf.stat().st_mtime:
+            if dest.name in answered and dest.stat().st_mtime >= pf.stat().st_mtime:
                 continue
             if prov.kind == "manual":
                 waiting.append(agent)
                 continue
             try:
-                dest.write_text(prov.search(pf.read_text(encoding="utf-8"), pf), encoding="utf-8")
+                self.save_search_attempt(dest, pf, prov.search(pf.read_text(encoding="utf-8"), pf))
             except providers.ProviderError as e:
                 self.out(f"보강 탐색 실패: {e}")
         if waiting:

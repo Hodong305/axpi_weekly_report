@@ -44,6 +44,20 @@ def load_manifest(settings, issue_week):
         return {}
 
 
+def candidate_scopes(settings, issue_week, start, end):
+    from .candidates import candidate_scope
+
+    directory = manifest_path(settings, issue_week).parent
+    manifest = load_manifest(settings, issue_week)
+    names = [_prompt_name(topic, resurvey) for topic in PROMPT_TOPICS for resurvey in (False, True)]
+    scopes = {}
+    for name in [*names, "supplement.txt"]:
+        prompt = directory / name
+        if prompt.is_file():
+            scopes[name] = candidate_scope(prompt, issue_week, start, end, manifest.get(name, {}).get("generated_at"))
+    return scopes
+
+
 def record_prompt(settings, issue_week, name, text, kind, topic, start, end, weeks, now=None):
     """prompt 명령이 프롬프트 파일을 쓸 때 매니페스트에 sha256·기간을 남긴다. 같은 내용이면 생성 시각을 바꾸지 않는다."""
     m = load_manifest(settings, issue_week)
@@ -72,6 +86,8 @@ def task_status(log, prompt_entry=None, file_mtime=None):
     """후보 파일 로그(load_candidate_files) 하나 → (상태, 사유)."""
     if log is None:
         return "not_run", "결과 파일 없음"
+    if log.get("stale_attempt"):
+        return "stale", "자동 탐색 결과의 발행 기간 또는 프롬프트 범위가 바뀜"
     if log.get("error"):
         return "failed", log["error"]
     if prompt_entry and file_mtime is not None:
@@ -81,7 +97,7 @@ def task_status(log, prompt_entry=None, file_mtime=None):
             gen = None
         if gen is not None and file_mtime < gen:
             return "stale", "결과 파일이 지금 프롬프트보다 먼저 저장됨(프롬프트를 다시 만든 뒤의 답이 아님)"
-    if log.get("valid", 0) > 0:
+    if log.get("attempt_valid", log.get("valid", 0)) > 0:
         return "complete", f"유효 후보 {log['valid']}건"
     if log.get("invalid", 0) > 0:
         return "failed", f"후보 {log['invalid']}건이 모두 형식 오류"
@@ -208,7 +224,8 @@ def supplement_coverage(settings, issue_week, merged, logs):
     targets = [t["doc_id"] for t in load_supplement(Path(settings.work_dir(issue_week)) / "manual" / SUPPLEMENT_FILE) if t.get("doc_id")]
     if not targets:
         return None
-    answered = sorted({lg["agent"] for lg in logs if lg.get("topic") == "보강" and not lg.get("error")})
+    answered = sorted({lg["agent"] for lg in logs if lg.get("topic") == "보강"
+                       and not lg.get("error") and not lg.get("stale_attempt")})
     rows, handled = {}, []
     for t in targets:
         tag = f"[보강] {t}"
