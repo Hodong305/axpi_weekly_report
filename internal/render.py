@@ -504,7 +504,12 @@ def radar_cumulate(history, items, week):
     return {"rows": [rows[k] for k in order], "total": len(seen), "weeks": weeks, "areas": areas}
 
 
-RADAR_COL = 14                # 단계 기둥 한 칸의 폭(px). 모든 칸·합계 줄이 같은 폭이라 가운데 정렬 위치가 같다
+RADAR_COL = 12                # 단계 기둥 한 칸의 폭(px). 모든 칸·합계 줄이 같은 폭이라 가운데 정렬 위치가 같다
+
+
+RADAR_CELL_W = 4 * RADAR_COL + 6 + 4 + 2         # 기둥 묶음 폭 + 칸 안쪽 여백(좌우 2px씩) + 칸 테두리(1px씩) = 칸이 줄어들 수 있는 가장 좁은 폭
+RADAR_FIRST_W = 112                                # 회사 칸 폭
+RADAR_TABLE_MIN = RADAR_FIRST_W + 7 * RADAR_CELL_W   # 표가 줄어들 수 있는 가장 좁은 폭(px)
 
 
 def _px(w, h, bg, border, inner="&nbsp;"):
@@ -606,9 +611,13 @@ def radar_table_html(cum, th, rows, own_shade=""):
             f'<span style="font-weight:600;color:{th.get("muted", "#777777")};font-size:10px;">{scope}</span></td>'
             + "".join(f'<td align="center" valign="bottom" style="{cell}padding:4px 2px 6px 2px;background:{th["soft"]};vertical-align:bottom;">'
                       + (radar_bars(t, small=True) if sum(t) else "") + "</td>" for t in tot) + "</tr>")
-    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;">'
-            f'<tr><td width="112" align="left" style="{cell}text-align:left;padding:4px 10px;font-size:11.5px;font-weight:bold;'
-            f'color:{th.get("muted", "#777777")};background:{th["soft"]};">회사</td>{head}</tr>{body}{foot}</table>')
+    # 창이 좁아져 본문이 줄어도 기둥이 칸 밖으로 삐져나오지 않도록(2026-12-07, 맨 오른쪽 열 가로 축이 칸을 벗어나던 문제):
+    # 표는 본문 폭을 따라 줄어들되 기둥 묶음이 들어가는 가장 좁은 폭(RADAR_TABLE_MIN) 밑으로는 줄지 않고, 그보다 좁은 창에서는 감싼 상자가 스크롤한다.
+    return (f'<div style="overflow-x:auto;max-width:100%;">'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            f'style="border-collapse:collapse;table-layout:fixed;min-width:{RADAR_TABLE_MIN}px;">'
+            f'<tr><td width="{RADAR_FIRST_W}" align="left" style="{cell}text-align:left;padding:4px 10px;font-size:11.5px;font-weight:bold;'
+            f'color:{th.get("muted", "#777777")};background:{th["soft"]};">회사</td>{head}</tr>{body}{foot}</table></div>')
 
 
 def radar_link_button(text, href):

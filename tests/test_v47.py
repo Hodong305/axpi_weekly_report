@@ -680,3 +680,30 @@ def test_tooltip_shows_full_name_and_meaning_while_body_parenthesis_stays_short(
     h = render.build_all(d, c)["html_preview"]
     assert 'title="Automated Material Handling System · ' in h
     assert render.TIPS == {}
+
+
+def test_cumulative_radar_bars_stay_inside_cells_at_any_window_width(tmp_path):
+    """창이 좁아져도 레이더 기둥(가로 축 포함)이 칸 밖으로 나가지 않는다(2026-12-07, 맨 오른쪽 열이 칸을 벗어나던 문제).
+    표는 본문 폭을 따라 줄지만 RADAR_TABLE_MIN 밑으로는 줄지 않고, 감싼 상자가 스크롤한다."""
+    pw = pytest.importorskip("playwright.sync_api")
+    d, c = _cum_ctx(HIST)
+    h = render.build_all(d, c)["html_preview"]
+    assert f"min-width:{render.RADAR_TABLE_MIN}px" in h and "overflow-x:auto" in h
+    assert render.RADAR_CELL_W >= 4 * render.RADAR_COL + 6 + 4 + 2
+    f = tmp_path / "radar.html"
+    f.write_text(h, encoding="utf-8")
+    js = """()=>{const out=[];document.querySelectorAll('table[width="%d"]').forEach(t=>{const td=t.parentElement; const a=t.getBoundingClientRect(), b=td.getBoundingClientRect();
+           out.push(Math.min(a.left-b.left, b.right-a.right))}); return [out.length, Math.min(...out)]}""" % (4 * render.RADAR_COL + 6)
+    try:
+        with pw.sync_playwright() as p:
+            br = p.chromium.launch()
+            for w in (1000, 680, 600, 500, 400):
+                pg = br.new_page(viewport={"width": w, "height": 800})
+                pg.goto(f.as_uri())
+                n, margin = pg.evaluate(js)
+                assert n > 0 and margin >= -0.5, (w, n, margin)
+            br.close()
+    except Exception as e:      # 브라우저가 없는 환경은 건너뛴다
+        if "Executable doesn't exist" in str(e) or "playwright" in str(e).lower() and "install" in str(e).lower():
+            pytest.skip("chromium 없음")
+        raise
