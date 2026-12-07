@@ -315,8 +315,11 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     out = tmp_path / "out_internal" / WEEK
     eml = email.message_from_bytes((out / "newsletter.eml").read_bytes(), policy=email.policy.default)
     assert eml["Subject"].startswith("Global FAB 제조 AX Weekly News ") and eml["To"] is None and eml["From"] is None and eml["X-Unsent"] == "1"
-    assert eml.get_content_type() == "multipart/alternative"
-    parts = list(eml.iter_parts())
+    assert eml.get_content_type() == "multipart/mixed"                         # 본문 + 첨부 소식지 HTML(2026-12-07)
+    body, att = list(eml.iter_parts())
+    assert body.get_content_type() == "multipart/alternative" and att.get_filename() == render.html_file_name(WEEK)
+    assert "data:image" in att.get_content()                                   # 첨부 HTML은 이미지를 내장
+    parts = list(body.iter_parts())
     assert parts[0].get_content_type() == "text/plain" and parts[1].get_content_type() == "multipart/related"
     html_part = next(parts[1].iter_parts())
     html_doc = html_part.get_content()

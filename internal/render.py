@@ -853,6 +853,18 @@ def _build(draft, ctx, imgs, mode, sink=None):
     else:
         radar = radar_html(ov_items, th, competitors, ctx.get("own_row_shade") or "") if th.get("overview") else ""     # 레이더 테마는 소식이 없는 주에도 섹션을 싣는다
     fabmap = fabmap_html(ov_items, th) if th.get("overview") in (True, "all") else ""     # overview: radar면 레이더만
+    punch_num, punch_topic = "", ""
+    if punch:       # 가장 놀라운 숫자의 기사 번호·분류(2026-12-07): 근거 ID가 든 기사, 없으면 같은 값의 숫자 타일 기사
+        pe = punch.get("evidence_id") or ""
+        hit = next((c for c, (i, a) in zip(core_ctx + brief_ctx, core + brief) if pe and pe in (a.get("evidence_ids") or [])), None)
+        if hit is None and pe:
+            hit = next((c for c, (i, a) in zip(core_ctx + brief_ctx, core + brief)
+                        if any(e.split("/")[0] == pe.split("/")[0] for e in a.get("evidence_ids") or [])), None)
+        if hit is None:
+            x = next((x for x in numbers if same_number(x["value"], punch["big"])), None)
+            hit = next((c for c in core_ctx + brief_ctx if x and c["num"] == x["num"]), None)
+        if hit:
+            punch_num, punch_topic = hit["num"], hit["topic_name"]
     if th.get("punch_in_numbers") and punch:        # S6: 가장 놀라운 숫자가 숫자 섹션 맨 앞에 오므로 같은 값의 타일은 한 번만
         numbers = [x for x in numbers if not same_number(x["value"], punch["big"])]
     summary_html = to_html(segs[("summary",)], gmode) if ("summary",) in segs else html.escape(_s(draft["summary"]))
@@ -906,7 +918,7 @@ def _build(draft, ctx, imgs, mode, sink=None):
          "issue_title": draft["issue_title"], "summary": draft["summary"],
          "punch": bool(punch), "punch_alone": bool(punch) and not (numbers and th.get("numbers_panel", False)), "punch_big_text": big, "punch_big_size": 40 if len(big) <= 6 else 26 if len(big) <= 12 else 20,
          "punch_label_text": punch["label"] if punch else "", "punch_text_body": punch["text"] if punch else "",
-         "punch_twist_body": punch["twist"] if punch else "",
+         "punch_twist_body": punch["twist"] if punch else "", "punch_num": punch_num, "punch_topic": punch_topic,
          "has_status": bool(status), "status_rows": status, "status_note": ctx["note"] if status else "",
          "has_core": bool(core), "core": core_ctx, "has_brief": bool(brief), "brief": brief_ctx,
          "has_more": bool(groups), "more": groups, "has_gloss": bool(gl), "glossary": [{"term": g["term"], "meaning": g["meaning"]} for g in gl],
@@ -1027,6 +1039,10 @@ def build_eml(draft, ctx, built):
     for cid, data, mime in built["images"]:
         maintype, subtype = mime.split("/")
         html_part.add_related(data, maintype, subtype, cid=f"<{cid}>")
+    # 첨부(2026-12-07): 본문과 같은 소식지 HTML(이미지 내장)을 파일로도 붙인다. 메일 본문이 깨지거나 전달할 때 그대로 열 수 있게
+    fname = ctx.get("attachment_name") or html_file_name(ctx["issue_week"], ctx.get("newsletter_file_name"))
+    msg.make_mixed()
+    msg.add_attachment(built["html_preview"].encode("utf-8"), maintype="text", subtype="html", filename=fname)
     return msg
 
 
@@ -1111,6 +1127,12 @@ def layout_check(draft, ctx, html_doc):
     for m in re.findall(r'href="#art-(\d{2})"', h):
         if m not in nums:
             bad("번호 일치", f"없는 기사 번호 {m}로 가는 링크")
+    if draft.get("punch") and "숫자로 보는 이번 주" in h:
+        sec = h[h.find("숫자로 보는 이번 주"):]
+        sec = sec[:sec.find("<!--LOOP number_rows-->") if "<!--LOOP number_rows-->" in sec else 3000]
+        box = sec[:sec.find("</table>", sec.find(html.escape(draft["punch"].get("twist") or "") or "</table>"))]
+        if not re.search(r"기사 \d{2} · ", box):
+            bad("번호 일치", "가장 놀라운 숫자 상자에 기사 번호·분류가 없음")
     for m in re.findall(r"기사 (\d{2}) · ", h):
         if m not in nums:
             bad("번호 일치", f"숫자 캡션의 기사 번호 {m}가 없음")
