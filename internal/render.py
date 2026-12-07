@@ -504,9 +504,9 @@ def radar_cumulate(history, items, week):
     return {"rows": [rows[k] for k in order], "total": len(seen), "weeks": weeks, "areas": areas}
 
 
-RADAR_COL = 12                # 단계 기둥 한 칸의 폭(px). 모든 칸·합계 줄이 같은 폭이라 가운데 정렬 위치가 같다
-RADAR_GAP = 4                 # 기둥(단계) 사이 틈(px). x축도 이 틈에서 끊겨 단계마다 따로 그어진다(2026-12-07)
-RADAR_BARS_W = 4 * RADAR_COL + 3 * RADAR_GAP      # 기둥 묶음 폭(54px → 60px)
+RADAR_COL = 14                # 단계 기둥 한 칸의 폭(px). 모든 칸·합계 줄이 같은 폭이라 가운데 정렬 위치가 같다. 기사 번호 배지(두 자리, 약 13px)보다 넓어야 한다
+RADAR_GAP = 3                 # 기둥(단계) 사이 틈(px). x축도 이 틈에서 끊겨 단계마다 따로 그어진다(2026-12-07)
+RADAR_BARS_W = 4 * RADAR_COL + 3 * RADAR_GAP      # 기둥 묶음 폭(65px). 본문 폭 620px에서 칸 하나가 72px라 칸 안에 들어간다
 
 
 RADAR_CELL_W = RADAR_BARS_W + 4 + 2         # 기둥 묶음 폭 + 칸 안쪽 여백(좌우 2px씩) + 칸 테두리(1px씩) = 칸이 줄어들 수 있는 가장 좁은 폭
@@ -525,7 +525,7 @@ def radar_badge(num, link=True):
     """누적 레이더의 이번 주 기사 번호: 브리핑 번호와 같은 모양(검정 바탕·노랑 숫자) + 붉은 테, 누르면 기사로. 표 칸이라 메일에서도 상자가 유지된다."""
     n = html.escape(num)
     return (f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="border-collapse:collapse;margin:0 auto;"><tr>'
-            f'<td bgcolor="#111111" style="background:#111111;border:2px solid {RADAR_HIT};padding:0;font-size:9px;line-height:11px;'
+            f'<td bgcolor="#111111" align="center" style="background:#111111;border:2px solid {RADAR_HIT};padding:0;font-size:9px;line-height:11px;'
             f'font-weight:900;letter-spacing:-0.3px;white-space:nowrap;color:#ffd60a;">'
             + (f'<a href="#art-{n}" style="color:#ffd60a;text-decoration:none;">{n}</a>' if link else n) + '</td></tr></table>')
 
