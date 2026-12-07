@@ -641,3 +641,25 @@ def test_s6_punch_box_has_article_number_and_topic():
     sec = h[h.index("숫자로 보는 이번 주"):]
     box = sec[:sec.index(d["punch"]["twist"]) + 400]
     assert re.search(r"기사 \d{2} · ", box)
+
+
+def test_cumulative_radar_total_matches_shown_rows_and_is_email_safe():
+    """합계 줄은 그 표에 보이는 경쟁사 행의 합(본문은 위 행만, 전체 보기는 모두). 기둥·배지·범례 상자는 표 칸(td)이라
+    Outlook처럼 span·div 상자를 무시하는 메일에서도 보인다(2026-12-07, W50 발행본 범례가 글씨만 보이던 문제)."""
+    import re as _re
+    d, c = _cum_ctx(HIST)
+    h = render.build_all(d, c)["html_eml"]
+    main = h[h.index('name="radar"'):h.index("전체 보기 ▼")]
+    full = h[h.index('name="radar-all"'):]
+    assert "당사 제외 · 위 경쟁사" in main and "당사 제외 · 전체 경쟁사" in full
+    th = render.load_themes()["S6"]
+    cum = render.radar_cumulate(HIST, [], "2026-W48")
+    tsmc = next(r for r in cum["rows"] if r["row"] == "TSMC")
+    only_tsmc = render.radar_table_html(cum, th, [tsmc])
+    assert render.radar_bars(tsmc["cells"]["process"]["counts"], small=True) in only_tsmc      # 합계 = 보이는 TSMC 행 그대로
+    legend = render.radar_legend_html()
+    assert 'display:inline-block' not in legend and legend.count('bgcolor=') >= 6               # 색 상자는 표 칸
+    bars = render.radar_bars([1, 2, 0, 1], {"pilot": ["03"]})
+    assert "<div" not in bars and "<span" not in bars and bars.count('bgcolor="#111111" style="height:1px') == 1   # 밑줄은 1px 한 줄
+    assert f'width="{render.RADAR_COL}"' in bars and 'href="#art-03"' in bars
+    assert render.radar_bars([3, 0, 0, 0], small=True).startswith(render.radar_bars([1, 0, 0, 0])[:150])   # 합계 줄도 같은 폭·정렬

@@ -503,45 +503,67 @@ def radar_cumulate(history, items, week):
     return {"rows": [rows[k] for k in order], "total": len(seen), "weeks": weeks, "areas": areas}
 
 
-def radar_badge(num):
-    """누적 레이더의 이번 주 기사 번호: 브리핑 번호와 같은 모양(검정 바탕·노랑 숫자) + 붉은 테, 누르면 기사로."""
-    return (f'<a href="#art-{html.escape(num)}" style="display:inline-block;background:#111111;color:#ffd60a;font-size:10px;font-weight:900;'
-            f'line-height:12px;padding:0 2px;border:2px solid {RADAR_HIT};text-decoration:none;letter-spacing:-0.3px;">{html.escape(num)}</a>')
+RADAR_COL = 14                # 단계 기둥 한 칸의 폭(px). 모든 칸·합계 줄이 같은 폭이라 가운데 정렬 위치가 같다
+
+
+def _px(w, h, bg, border, inner="&nbsp;"):
+    """메일(Outlook 포함)에서도 크기가 지켜지는 작은 칸: 표 칸(td)에 폭·높이·바탕·테두리를 준다(span·div 상자는 Outlook이 무시한다)."""
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="border-collapse:collapse;margin:0 auto;"><tr>'
+            f'<td width="{w}" height="{h}" bgcolor="{bg}" style="width:{w}px;height:{h}px;background:{bg};border:{border};'
+            f'padding:0;font-size:1px;line-height:1px;mso-line-height-rule:exactly;">{inner}</td></tr></table>')
+
+
+def radar_badge(num, link=True):
+    """누적 레이더의 이번 주 기사 번호: 브리핑 번호와 같은 모양(검정 바탕·노랑 숫자) + 붉은 테, 누르면 기사로. 표 칸이라 메일에서도 상자가 유지된다."""
+    n = html.escape(num)
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="border-collapse:collapse;margin:0 auto;"><tr>'
+            f'<td bgcolor="#111111" style="background:#111111;border:2px solid {RADAR_HIT};padding:0;font-size:9px;line-height:11px;'
+            f'font-weight:900;letter-spacing:-0.3px;white-space:nowrap;color:#ffd60a;">'
+            + (f'<a href="#art-{n}" style="color:#ffd60a;text-decoration:none;">{n}</a>' if link else n) + '</td></tr></table>')
 
 
 def radar_bars(counts, hits=None, small=False):
-    """단계 기둥: 계획·실증·적용·확대 네 기둥에 소식 하나당 사각형 하나. hits(단계 → 이번 주 번호): 그 기둥 맨 위 사각형에 붉은 테, 위에 번호."""
+    """단계 기둥: 계획·실증·적용·확대 네 기둥에 소식 하나당 사각형 하나. hits(단계 → 이번 주 번호): 그 기둥 맨 위 사각형에 붉은 테, 위에 번호.
+    전부 표 칸으로 그린다(메일 안전). 기둥 폭은 모든 칸에서 같고(RADAR_COL), 밑줄은 1px 하나로 통일한다."""
     hits = hits or {}
     sz = 7 if small else RADAR_SQ
-    tops = {s: len(v) for s, v in hits.items()}
-    h = max(c + (2 * tops.get(s, 0)) for c, s in zip(counts, STAGES))
     cols = ""
     for j, s in enumerate(STAGES):
         bg, bd = RADAR_FILL[s]
+        bd = "#111111" if s == "plan" else bd
         c, hit = counts[j], hits.get(s) or []
-        top = f'<div style="width:{sz}px;height:{sz}px;margin-top:1px;"></div>' * (h - c - 2 * len(hit))
-        badges = "".join(f'<div style="width:{sz}px;height:{2 * sz + 2}px;margin-top:1px;white-space:nowrap;">'
-                         f'<div style="margin-left:-8px;width:{sz + 16}px;text-align:center;">{radar_badge(n)}</div></div>' for n in hit)
-        squares = ""
-        for k in range(c - 1, -1, -1):                     # 위에서 아래로: 맨 위 len(hit)개가 이번 주
-            red = (c - 1 - k) < len(hit)
-            b = f"2px solid {RADAR_HIT}" if red else f"1px solid {bd}"
-            squares += f'<div style="width:{sz}px;height:{sz}px;background:{bg};border:{b};box-sizing:border-box;margin-top:1px;"></div>'
-        cols += f'<td valign="bottom" style="padding:0 1px;">{top}{badges}{squares}</td>'
-    base = "".join(f'<td style="padding:0 1px;"><div style="width:{sz}px;height:2px;background:#111111;"></div></td>' for _ in STAGES)
-    return f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr>{cols}</tr><tr>{base}</tr></table>'
+        stack = "".join(f'<tr><td align="center" style="padding:0 0 1px 0;">{radar_badge(n)}</td></tr>' for n in hit)
+        for k in range(c):                                 # 위에서 아래로: 맨 위 len(hit)개가 이번 주
+            border = f"2px solid {RADAR_HIT}" if k < len(hit) else f"1px solid {bd}"
+            w = sz - 2 if k < len(hit) else sz                # 붉은 테(2px)도 바깥 크기는 같게
+            stack += f'<tr><td align="center" style="padding:1px 0 0 0;">{_px(w, w, bg, border)}</td></tr>'
+        cols += (f'<td width="{RADAR_COL}" valign="bottom" align="center" style="width:{RADAR_COL}px;padding:0;vertical-align:bottom;">'
+                 f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="border-collapse:collapse;margin:0 auto;">{stack}</table></td>')
+        if j < 3:
+            cols += '<td width="2" style="width:2px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td>'
+    base = (f'<tr><td colspan="7" height="2" style="height:2px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td></tr>'
+            f'<tr><td colspan="7" height="1" bgcolor="#111111" style="height:1px;background:#111111;padding:0;font-size:1px;line-height:1px;'
+            f'mso-line-height-rule:exactly;">&nbsp;</td></tr>')
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" align="center" width="{4 * RADAR_COL + 6}" '
+            f'style="border-collapse:collapse;margin:0 auto;width:{4 * RADAR_COL + 6}px;table-layout:fixed;"><tr>{cols}</tr>{base}</table>')
+
+
+def _legend_box(bg, border):
+    return (f'<td width="10" height="10" bgcolor="{bg}" style="width:10px;height:10px;background:{bg};border:{border};padding:0;'
+            f'font-size:1px;line-height:1px;">&nbsp;</td>')
 
 
 def radar_legend_html():
-    """누적 레이더 범례: 표 위 오른쪽 정렬 두 줄(단계 색 / 이번 주 표시)."""
-    sw = "".join(f'<span style="display:inline-block;width:10px;height:10px;background:{RADAR_FILL[s][0]};'
-                 f'border:1px solid {RADAR_FILL[s][1] if s != "plan" else "#111111"};vertical-align:-1px;margin:0 3px 0 9px;"></span>{STAGES[s][0]}'
-                 for s in STAGES)
-    return (f'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 6px 0;"><tr>'
-            f'<td align="right" style="font-size:11px;color:#777777;line-height:1.75;">{sw}<br>'
-            f'<span style="display:inline-block;width:9px;height:9px;border:2px solid {RADAR_HIT};vertical-align:-1px;"></span> 이번 주 더해진 소식 · '
-            f'<span style="display:inline-block;background:#111111;color:#ffd60a;font-size:10px;font-weight:900;line-height:12px;padding:0 2px;'
-            f'border:2px solid {RADAR_HIT};">04</span> 기사 번호(클릭 시 이동)</td></tr></table>')
+    """누적 레이더 범례: 표 위 오른쪽 정렬 두 줄(단계 색 / 이번 주 표시). 색 상자는 표 칸이라 Outlook에서도 보인다(span 상자는 글씨만 남는다)."""
+    txt = 'style="font-size:11px;color:#777777;padding:0 9px 0 3px;white-space:nowrap;"'
+    row1 = "".join(_legend_box(RADAR_FILL[s][0], f"1px solid {'#111111' if s == 'plan' else RADAR_FILL[s][1]}") + f'<td {txt}>{STAGES[s][0]}</td>'
+                   for s in STAGES)
+    row2 = (_legend_box("#ffffff", f"2px solid {RADAR_HIT}") + f'<td {txt}>이번 주 더해진 소식 ·</td>'
+            f'<td style="padding:0;">{radar_badge("04", link=False)}</td>'
+            f'<td style="font-size:11px;color:#777777;padding:0 0 0 3px;white-space:nowrap;">기사 번호(클릭 시 이동)</td>')
+    tbl = lambda r: f'<table role="presentation" cellpadding="0" cellspacing="0" align="right" style="border-collapse:separate;"><tr>{r}</tr></table>'
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 6px 0;">'
+            f'<tr><td align="right" style="padding:0 0 4px 0;">{tbl(row1)}</td></tr><tr><td align="right">{tbl(row2)}</td></tr></table>')
 
 
 def radar_sub_text(cum):
@@ -549,7 +571,8 @@ def radar_sub_text(cum):
 
 
 def radar_table_html(cum, th, rows, own_shade=""):
-    """누적 레이더 표: 회사 × 영역 칸마다 단계 기둥. 맨 아래 '경쟁사 합계(당사 제외)'는 이력이 있는 모든 경쟁사의 합."""
+    """누적 레이더 표: 회사 × 영역 칸마다 단계 기둥. 맨 아래 '경쟁사 합계(당사 제외)'는 그 표에 보이는 경쟁사 행의 합
+    (본문: 이번 주 소식이 있는 경쟁사, 전체 보기: 모든 경쟁사)."""
     b = th.get("ov_grid", th["card_border"])
     cell = f"border:1px solid {b};vertical-align:middle;word-break:keep-all;"
     cols = cum["areas"]
@@ -569,15 +592,17 @@ def radar_table_html(cum, th, rows, own_shade=""):
     if seps:
         body += (f'<tr><td colspan="{len(cols) + 1}" style="{cell}padding:4px 10px;font-size:11px;font-weight:bold;color:{th.get("muted", "#777777")};'
                  f'background:#fafafa;">이번 주 소식 없는 경쟁사</td></tr>' + "".join(tr(r) for r in seps[0]["_sep"]))
+    shown = [r for r in rows if r.get("_sep") is None] + [r for sep in seps for r in sep["_sep"]]
     tot = []
-    for k, _ in cols:
+    for k, _ in cols:                                    # 합계 = 이 표에 보이는 경쟁사 행의 합(본문은 위 행만, 전체 보기는 모든 경쟁사)
         t = [0, 0, 0, 0]
-        for r in cum["rows"]:
+        for r in shown:
             if not r["own"] and k in r["cells"]:
                 t = [x + y for x, y in zip(t, r["cells"][k]["counts"])]
         tot.append(t)
+    scope = "당사 제외 · 전체 경쟁사" if seps else "당사 제외 · 위 경쟁사"
     foot = (f'<tr><td style="{cell}padding:4px 10px;font-size:11px;font-weight:900;background:{th["soft"]};line-height:1.35;">경쟁사 합계<br>'
-            f'<span style="font-weight:600;color:{th.get("muted", "#777777")};font-size:10px;">당사 제외</span></td>'
+            f'<span style="font-weight:600;color:{th.get("muted", "#777777")};font-size:10px;">{scope}</span></td>'
             + "".join(f'<td align="center" valign="bottom" style="{cell}padding:4px 2px 6px 2px;background:{th["soft"]};vertical-align:bottom;">'
                       + (radar_bars(t, small=True) if sum(t) else "") + "</td>" for t in tot) + "</tr>")
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;">'
