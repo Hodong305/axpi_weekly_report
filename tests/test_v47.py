@@ -620,6 +620,9 @@ def test_s6_layout_rules_pass_and_catch_violations():
         for e in m.get("evidence_ids") or []:
             c["doc_urls"].setdefault(e.split("/")[0], "https://example.org/more")
     c["source_links"] = True
+    from internal import glossary as _gl
+    c["glossary_full"] = _gl.load_full(ROOT / "glossary.yaml")
+    c["glossary_full"].update({"RCA": "Root Cause Analysis", "서브팹": "Sub Fab", "가상 계측": "Virtual Metrology"})      # 시험 원고의 용어
     out = render.build_all(d, c)
     assert out["layout"] == [], out["layout"]
     h = out["html_preview"]
@@ -641,3 +644,17 @@ def test_s6_punch_box_has_article_number_and_topic():
     sec = h[h.index("숫자로 보는 이번 주"):]
     box = sec[:sec.index(d["punch"]["twist"]) + 400]
     assert re.search(r"기사 \d{2} · ", box)
+
+
+def test_tooltip_shows_full_name_and_meaning_while_body_parenthesis_stays_short():
+    """툴팁(title)에는 '원래 이름 · 풀이'가 뜨고, 본문 첫 등장 괄호·텍스트본 풀이는 짧은 뜻 그대로다(2026-12-07)."""
+    d = sample()
+    for a in d["articles"]:
+        if a["slot"] == "core":
+            a["body"] = a["body"] + " AMHS 연계도 있다."
+            break
+    c = ctx("S6")
+    c["glossary_full"] = {"AMHS": "Automated Material Handling System", "RCA": "Root Cause Analysis", "서브팹": "Sub Fab", "가상 계측": "Virtual Metrology"}
+    h = render.build_all(d, c)["html_preview"]
+    assert 'title="Automated Material Handling System · ' in h
+    assert render.TIPS == {}
