@@ -663,7 +663,8 @@ def test_cumulative_radar_total_matches_shown_rows_and_is_email_safe():
     legend = render.radar_legend_html()
     assert 'display:inline-block' not in legend and legend.count('bgcolor=') >= 6               # 색 상자는 표 칸
     bars = render.radar_bars([1, 2, 0, 1], {"pilot": ["03"]})
-    assert "<div" not in bars and "<span" not in bars and bars.count('bgcolor="#111111" style="height:1px') == 1   # 밑줄은 1px 한 줄
+    assert "<div" not in bars and "<span" not in bars and bars.count('height="1" bgcolor="#111111"') == 4   # x축은 단계마다 1px 선 4개(이어진 한 줄이 아님, 2026-12-07)
+    assert bars.count(f'<td width="{render.RADAR_GAP}" height="1"') == 3               # 단계 사이 틈은 비어 있다
     assert f'width="{render.RADAR_COL}"' in bars and 'href="#art-03"' in bars
     assert render.radar_bars([3, 0, 0, 0], small=True).startswith(render.radar_bars([1, 0, 0, 0])[:150])   # 합계 줄도 같은 폭·정렬
 
@@ -689,11 +690,11 @@ def test_cumulative_radar_bars_stay_inside_cells_at_any_window_width(tmp_path):
     d, c = _cum_ctx(HIST)
     h = render.build_all(d, c)["html_preview"]
     assert f"min-width:{render.RADAR_TABLE_MIN}px" in h and "overflow-x:auto" in h
-    assert render.RADAR_CELL_W >= 4 * render.RADAR_COL + 6 + 4 + 2
+    assert render.RADAR_CELL_W >= render.RADAR_BARS_W + 4 + 2
     f = tmp_path / "radar.html"
     f.write_text(h, encoding="utf-8")
     js = """()=>{const out=[];document.querySelectorAll('table[width="%d"]').forEach(t=>{const td=t.parentElement; const a=t.getBoundingClientRect(), b=td.getBoundingClientRect();
-           out.push(Math.min(a.left-b.left, b.right-a.right))}); return [out.length, Math.min(...out)]}""" % (4 * render.RADAR_COL + 6)
+           out.push(Math.min(a.left-b.left, b.right-a.right))}); return [out.length, Math.min(...out)]}""" % render.RADAR_BARS_W
     try:
         with pw.sync_playwright() as p:
             br = p.chromium.launch()
