@@ -708,3 +708,29 @@ def test_cumulative_radar_bars_stay_inside_cells_at_any_window_width(tmp_path):
         if "Executable doesn't exist" in str(e) or "playwright" in str(e).lower() and "install" in str(e).lower():
             pytest.skip("chromium 없음")
         raise
+
+
+def test_radar_article_badges_stay_inside_their_stage_column_for_every_number(tmp_path):
+    """기사 번호 배지(01~20)가 자기 단계 기둥 칸 안에 들어간다. 맨 오른쪽(확대) 기둥의 배지가 옆 칸으로 넘어가던 문제(2026-12-07, W50 06번):
+    두 자리 배지(약 13px)가 기둥 칸(12px)보다 넓어 오른쪽으로 삐져나왔다. 기둥 칸을 14px로 넓혔다."""
+    pw = pytest.importorskip("playwright.sync_api")
+    assert render.RADAR_COL >= 14
+    rows = "".join(f'<tr><td style="width:{render.RADAR_CELL_W}px;border:1px solid #ccc;padding:3px 2px;">'
+                   + render.radar_bars([1, 1, 1, 1], {st: [f"{n:02d}"]}) + "</td></tr>"
+                   for n in range(1, 21) for st in ("plan", "scaled"))
+    f = tmp_path / "badges.html"
+    f.write_text(f'<!doctype html><meta charset="utf-8"><table style="border-collapse:collapse">{rows}</table>', encoding="utf-8")
+    js = """()=>[...document.querySelectorAll('a[href^="#art-"]')].map(l=>{const b=l.closest('td').getBoundingClientRect(); const t=l.closest('table[width="%d"]').getBoundingClientRect();
+            return Math.min(b.left-t.left, t.right-b.right)})""" % render.RADAR_BARS_W
+    try:
+        with pw.sync_playwright() as p:
+            br = p.chromium.launch()
+            pg = br.new_page(viewport={"width": 600, "height": 800})
+            pg.goto(f.as_uri())
+            margins = pg.evaluate(js)
+            br.close()
+    except Exception as e:
+        if "Executable doesn't exist" in str(e):
+            pytest.skip("chromium 없음")
+        raise
+    assert len(margins) == 40 and min(margins) >= -0.5, min(margins)
