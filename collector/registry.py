@@ -182,6 +182,7 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
         return [], log
     items, broken = _parse(src, f, fetcher)
     if broken:
+        log["parse_failed"] = True
         log["note"] = "형식 오류"
     pages, last = 1, items
     if src.get("page_url"):
@@ -190,8 +191,14 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
                 break
             g = fetcher.get(src["page_url"].replace("{page}", str(n)))
             if not g or not g.ok:
+                log["page_failed"] = n
+                log["note"] = f"{n}쪽 조회 실패"
                 break
-            more, _ = _parse(src, g, fetcher)
+            more, broken = _parse(src, g, fetcher)
+            if broken:
+                log["parse_failed"] = True
+                log["note"] = f"{n}쪽 형식 오류"
+                break
             known = {it["url"] for it in items}
             more = [it for it in more if it["url"] not in known]
             if not more:          # 쪽 번호를 무시하고 같은 쪽을 돌려주는 사이트
@@ -217,7 +224,11 @@ def crawl_source(src, fetcher, start, end, margin_days, max_items, keywords=None
         text = it.get("title_hint") or ""
         if src.get("keyword_filter") == "manufacturing" and it.get("summary_hint"):
             text = f"{text} {it['summary_hint']}"
-        if not title_passes(text, kw):
+        official = src.get("source_type") == "company_official" and bool(
+            set(src.get("topics", [])) & {"T1_CHIPMAKER", "T2_EQUIPMENT"})
+        if not official and not title_passes(text, kw):
+            log.setdefault("rejected", []).append({"url": it["url"], "title": text,
+                                                   "source": src["id"], "reason": "title_filter"})
             filtered += 1
             seen.add(it["url"])
             continue

@@ -11,7 +11,9 @@ internal:
   supplement_loop: true            # S2X 보강 수집 1회(본문 속 링크 자동 + 보강 탐색 프롬프트)
   core_media_loop: true            # S6M 핵심 기사 원문에서 대표 이미지 후보 수집 1회(언론·기타 원문 포함, 9.8)
   review1_ask: never               # 검토 요청 ①은 묻지 않고 자동 편성안대로(확인할 점은 화면·수정 이력에 남김)
-  rescore_ask: false               # 재채점이 핵심↔단신 경계를 넘어도 묻지 않고 1차 편성 유지
+  rescore_ask: false
+  independent_rescore: true       # 사외 전용 독립 3차 평가
+  rescore_delta: 15
   edit_log_dir: ""                 # 개인 기록 저장소를 쓰면 예: ../axpi-editor-log/edits
   llm:
     backend: file                  # 사외에는 사내 모델 서버가 없다. 에이전트가 모델 역할(AGENTS.md 11번) 또는 OpenAI 호환 사외 주소로 바꾼다

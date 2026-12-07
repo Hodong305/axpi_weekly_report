@@ -177,7 +177,14 @@ class Runner:
                 pf = prompts / f"{'resurvey-' if resurvey else ''}{r['topic']}.txt"
                 t["attempts"] += 1
                 try:
-                    text = prov.search(pf.read_text(encoding="utf-8"), pf)
+                    request = pf
+                    if r["status"] == "partial":
+                        request = prompts / f"retry-{key}.txt"
+                        detail = {"오류 항목 번호": r["invalid_positions"], "빠진 기업": r["missing_companies"],
+                                  "빠진 검색": r["missing_searches"]}
+                        request.write_text(pf.read_text(encoding="utf-8") + "\n재탐색은 아래 누락 범위만 수행하세요.\n"
+                                           + json.dumps(detail, ensure_ascii=False), encoding="utf-8")
+                    text = prov.search(request.read_text(encoding="utf-8"), request)
                 except providers.ProviderError as e:
                     t.update(status="failed", reason=str(e)[:300])
                     self.save()
@@ -345,11 +352,50 @@ class Runner:
 
     # 진입점 ----------------------------------------------------------------------------
 
+    def request(self):
+        start, end = weekly_window(self.week, self.weeks)
+        self.out(f"{self.week} · {start.isoformat()} 이상 {end.isoformat()} 미만")
+        try:
+            with Lock(self.work / "runner.lock"):
+                self.state = self._load_state()
+                self.state.update(window_start=start.isoformat(), window_end=end.isoformat())
+                if datetime.now(KST) < start:
+                    raise Stop("stopped", "수집 기간 시작 전입니다")
+                if datetime.now(KST) < end:
+                    if not self.state.get("precollected"):
+                        for command in ("registry", "prompt"):
+                            rc, output = self.collector(command)
+                            if rc:
+                                raise Stop("stopped", output[-500:])
+                        self.search()
+                        rc, output = self.collector("run", "--preliminary")
+                        if rc not in (0, 1):
+                            raise Stop("stopped", output[-500:])
+                        self.state["precollected"] = True
+                    self.note("preliminary", "done", "기간 종료 후 같은 호로 최종 수집")
+                    return 0
+                self.save()
+        except Stop as exc:
+            self.out(exc.message)
+            return EXIT[exc.status]
+        return self.weekly()
+
     def weekly(self, approve_reason=None, repin=False):
         try:
             with Lock(self.work / "runner.lock"):
                 if repin and self.state.get("package"):
                     self.pin_package(self.latest_revision())
+                if self.state.get("precollected") and not self.state.get("final_started"):
+                    if datetime.now(KST) < weekly_window(self.week, self.weeks)[1]:
+                        raise Stop("stopped", "기간 종료 전입니다")
+                    rc, output = self.collector("registry")
+                    if rc:
+                        raise Stop("stopped", output[-500:])
+                    manifest = discovery.manifest_path(self.st, self.week)
+                    if manifest.exists():
+                        manifest.replace(manifest.with_name("preliminary-manifest.json"))
+                    self.state.update(tasks={}, package=None, final_started=True)
+                    self.save()
                 if not self.state.get("package"):
                     self.part1(approve_reason)
                 if self.local.get("mode", "external_full") != "collect_only":

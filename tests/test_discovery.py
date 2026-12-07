@@ -35,7 +35,7 @@ def test_task_status_cases(tmp_path):
     assert _status(tmp_path, "gpt-T4.json", {"candidates": [], "searched": ["fab AI 2026-11"]}) == "searched_zero"
     assert _status(tmp_path, "gpt-B.json", {"candidates": [], "searched": []}) == "failed"
     assert _status(tmp_path, "claude-T1.json", {"candidates": [], "coverage": [{"company": "TSMC", "checked": ["newsroom"]}]}) \
-        == "searched_zero"
+        == "failed"
     assert _status(tmp_path, "gemini-T1.json", {"candidates": [{"url": "not a url"}]}) == "failed"           # 전부 형식 오류
     assert _status(tmp_path, "gemini-T2.json", {"candidates": {"url": "https://a.example"}}) == "failed"     # 배열 아님
 
@@ -58,8 +58,8 @@ def test_only_t2_from_three_models_leaves_twelve_tasks_missing(site, tmp_path):
     docs, _ = run(st, WEEK, force=True, log=lambda *a: None, skip_registry=True)
     rev = docs["merged"]["revision"]
     res = discovery.load(st, WEEK, rev)
-    assert res["ok"] is False and len(res["missing"]) == 12
-    assert "gpt-T1" in res["missing"] and "claude-T2" not in res["missing"]
+    assert res["ok"] is False and len(res["missing"]) == 15
+    assert "gpt-T1" in res["missing"] and "claude-T2" in res["missing"]
     report = (st.out_dir(WEEK) / file_name(WEEK, "report", rev, "md")).read_text(encoding="utf-8")
     assert "탐색 완료 검사" in report and "미실행" in report
 
@@ -71,7 +71,7 @@ def test_only_t2_from_three_models_leaves_twelve_tasks_missing(site, tmp_path):
 
     files, _ = package(st, WEEK, "시험: 나머지 모델 답 없음", "op")
     ap = json.loads(discovery.approval_path(st, WEEK, rev).read_text(encoding="utf-8"))
-    assert ap["reason"] == "시험: 나머지 모델 답 없음" and ap["approved_by"] == "op" and len(ap["missing"]) == 12
+    assert ap["reason"] == "시험: 나머지 모델 답 없음" and ap["approved_by"] == "op" and len(ap["missing"]) == 15
     mf = json.loads(files[3].read_text(encoding="utf-8"))
     assert mf["discovery"]["revision"] == rev and mf["discovery"]["ok"] is False
     assert mf["discovery"]["approval"]["reason"] == ap["reason"]
@@ -84,7 +84,11 @@ def _fill_all(st, base, resurvey_topics=()):
             _write(d, f"{a}-{t}.json", {"candidates": [], "searched": [f"{t} 검색어"]})
         for t in resurvey_topics:
             _write(d, f"{a}-resurvey-{t}.json", {"candidates": [], "searched": [f"{t} 재조사 검색어"]})
-    llm_files(st, base, "claude")         # claude-T2는 실제 후보로 덮어쓴다
+    _write(d, "claude-T2.json", {"candidates": [{"url": f"{base}/news/a1"}]})
+    for agent in ("claude", "gpt", "gemini"):
+        for prefix in (["", "resurvey-"] if "T1" in resurvey_topics else [""]):
+            _write(d, f"{agent}-{prefix}T1.json", {"candidates": [], "searched": ["newsroom"],
+                "coverage": [{"company": c["name"], "checked": ["newsroom"]} for c in st.queries["competitors"]]})
 
 
 def test_all_tasks_done_but_resurvey_required(site):
@@ -218,3 +222,14 @@ def test_resurvey_includes_b(site):
     assert discovery.RESURVEY_TOPICS == ["T1", "T2", "T3", "T4", "B"]
     assert cli.main(["--root", str(tmp), "prompt", "--issue-week", WEEK, "--resurvey", "--no-registry"]) == 0
     assert (tmp / "work" / WEEK / "prompts" / "resurvey-B.txt").exists()
+
+
+def test_partial_keeps_valid_and_reports_invalid_positions(tmp_path):
+    items = [{"url": "https://example.org/a"}] + [{"url": "https://"}] * 19
+    _write(tmp_path, "gpt-T2.json", {"candidates": items})
+    from collector.candidates import load_candidate_files
+    candidates, logs = load_candidate_files(tmp_path)
+    assert len(candidates) == 1
+    assert logs[0]["invalid_positions"] == list(range(2, 21))
+    assert discovery.task_status(logs[0])[0] == "partial"
+    assert "partial" not in discovery.DONE

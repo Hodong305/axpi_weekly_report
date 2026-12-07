@@ -239,7 +239,26 @@ def near_boundary_out(events, cfg):
         return []
     floor = cfg["brief_min_score"] - margin
     return [e for e in events if e["slot"] == "out" and e["kind"] == "event" and e["status"] == "PASS"
-            and e.get("score") and e["score"].get("total") is not None and e["score"]["total"] >= floor]
+            and e.get("score") and e["score"].get("total") is not None and (e["score"]["total"] >= floor or
+                (cfg.get("independent_rescore") and e.get("competitor")))]
+
+
+def arbitrate(judge, event, alt, records, fit, cfg):
+    """동일 루브릭의 독립 평가 세 건에서 중앙값에 해당하는 평가 전체를 채택한다."""
+    if alt is None:
+        return None, None
+    user = "독립 검증 평가입니다. 원문 근거만 사용하세요.\n" + _user(judge, event, fit, records)
+    try:
+        result = judge.ask("s4_score", user, SCORE_SCHEMA, _validator(event, records))
+    except AutoJudgeFailed:
+        return None, None
+    third = copy.deepcopy(event)
+    third["note"] = ""
+    apply_result(third, result, records, fit, cfg)
+    choices = [event, alt, third]
+    if any(not isinstance((e.get("score") or {}).get("total"), (int, float)) for e in choices):
+        return None, None
+    return sorted(choices, key=lambda e: e["score"]["total"])[1], third["score"]["total"]
 
 
 def rescore_events(judge, events, records, fit, cfg=None):

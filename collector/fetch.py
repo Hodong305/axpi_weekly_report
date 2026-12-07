@@ -2,7 +2,7 @@
 import os
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
 import requests
@@ -63,6 +63,7 @@ class Fetcher:
         })
         self.browser_enabled = bool(c.get("browser_fallback", True))
         self._last = {}
+        self.retry_until = {}
         self._browser = None
         self._pw = None
         self.browser_error = None
@@ -85,11 +86,15 @@ class Fetcher:
         """재시도 포함 HTTP GET. 4xx는 재시도하지 않는다."""
         last = None
         host = urlsplit(url).hostname or ""
+        until = self.retry_until.get(host)
+        if until and datetime.now(KST) < until:
+            return Fetched(url, url, 429, "", b"", f"Retry-After {until.isoformat()}", now_kst())
         if self._fails.get(host, 0) >= self.host_fail_limit:
             self.skipped[host] = self.skipped.get(host, 0) + 1
             return Fetched(url, url, None, "", b"", f"HostSkipped: {host}가 연속 {self.host_fail_limit}번 응답하지 않아 이번 실행에서 건너뜀",
                            now_kst())
         for i in range(self.retries):
+            retry_after = 0
             self._wait_host(url)
             at = now_kst()
             try:
@@ -102,6 +107,18 @@ class Fetcher:
                 hist = [h.url for h in r.history]
                 last = Fetched(url, r.url, r.status_code, r.headers.get("Content-Type", ""), body, None, at, history=hist)
                 self._fails[host] = 0
+                if r.status_code == 429 or r.status_code >= 500:
+                    from urllib3.util.retry import Retry
+                    from urllib3.exceptions import InvalidHeader
+                    try:
+                        retry_after = Retry().get_retry_after(r) or 0
+                    except InvalidHeader:
+                        retry_after = 0
+                    if retry_after and (retry_after > self.timeout or i + 1 == self.retries):
+                        resume_at = datetime.now(KST) + timedelta(seconds=retry_after)
+                        self.retry_until[host] = resume_at
+                        last.error = f"HTTP {r.status_code} Retry-After {resume_at.isoformat(timespec='seconds')}"
+                        return last
                 if r.status_code < 500 and r.status_code != 429:
                     return last
             except requests.RequestException as e:
@@ -110,7 +127,7 @@ class Fetcher:
                 if self._fails[host] >= self.host_fail_limit:
                     break
             if i < self.retries - 1:
-                time.sleep(self.backoff * (2 ** i))
+                time.sleep(max(retry_after, self.backoff * (2 ** i)))
         return last
 
     def prefetch(self, urls, workers=6, log=None):

@@ -32,9 +32,14 @@ class FakeProvider:
         if name == "T2.txt" and self.agent == "claude":
             return json.dumps({"candidates": [{"url": f"{self.base}/news/a1", "topic_hints": ["T2"], "found_via": "fleet AI"}],
                                "searched": ["fleet AI"]})
+        searches = [line.strip()[2:] for line in prompt_text.splitlines() if line.strip().startswith("- ")]
+        if name.endswith("T1.txt"):
+            candidates = [{"url": f"{self.base}/news/ko"}] if name.startswith("resurvey-") else []
+            return json.dumps({"candidates": candidates, "searched": ["TestChip newsroom", *searches],
+                               "coverage": [{"company": "TestChip", "checked": ["newsroom"]}]})
         if name == "supplement.txt":
             return json.dumps({"candidates": [], "searched": [{"for_doc": "x", "checked": ["newsroom"]}]})
-        return json.dumps({"candidates": [], "searched": [f"{name} 검색어"]})
+        return json.dumps({"candidates": [], "searched": [f"{name} 검색어", *searches]})
 
 
 class FakeInternal:
@@ -64,7 +69,16 @@ def make_call(internal):
 
 
 def runner(tmp, base, internal, local=None, monkeypatch=None):
+    import yaml
     make_settings(tmp, base)
+    config = tmp / "config.yaml"
+    cfg = yaml.safe_load(config.read_text())
+    cfg["thresholds"]["intake_min"] = 2
+    config.write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    queries = tmp / "queries.yaml"
+    q = yaml.safe_load(queries.read_text())
+    q["competitors"] = [{"name": "TestChip"}]
+    queries.write_text(yaml.safe_dump(q, allow_unicode=True))
     if monkeypatch is not None:
         monkeypatch.setattr(providers, "build", lambda agent, conf, run=None: FakeProvider(agent, base))
     loc = {"mode": "external_full", "profile": "external", "max_attempts": 2, **(local or {})}

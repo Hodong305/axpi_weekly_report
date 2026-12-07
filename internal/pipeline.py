@@ -448,6 +448,48 @@ class Pipeline:
 
     # 재채점 확인(9.5, 2026-12-01) -------------------------------------------------------
 
+    def resolve_external_scores(self, items, alts):
+        events = self.state["events"]
+        by_id = {e["event_id"]: e for e in events}
+        decisions = {}
+        for item in items:
+            eid = item["event_id"]
+            event = by_id[eid]
+            delta = abs(item["total"] - item["alt_total"]) if item["alt_total"] is not None else None
+            if (delta is not None and delta < self.cfg.get("rescore_delta", 15)
+                    and item["slot"] == item["alt_slot"]
+                    and not (event.get("competitor") and event["slot"] == "out")):
+                continue
+            chosen, third = sc_mod.arbitrate(self.judge, event, alts[eid], self.records,
+                                             self.state["fit"], self.cfg)
+            item["third_total"] = third
+            decisions[eid] = chosen
+        for eid, chosen in decisions.items():
+            event = by_id[eid]
+            if chosen is None:
+                event.update(status="HOLD", note="재채점 근거 부족 · 재검토 필요")
+                add_flag(event, "재채점 재검토")
+            else:
+                event.update(chosen)
+        sel.select(events, self.cfg, self.records)
+        answers = {}
+        for item in items:
+            eid = item["event_id"]
+            event = by_id[eid]
+            reason = "재검토 필요" if decisions.get(eid, True) is None else (
+                "독립 3차 평가 중앙값" if eid in decisions else "기존 평가 유지")
+            event["rescore_history"] = (f"{item['total']} / {item['alt_total']} / {item.get('third_total')} · "
+                                        f"{item['slot']} → {event['slot']} · {reason}")
+            answers[eid] = {"slot": event["slot"], "reason": reason, "auto": True}
+            self.edit_log({"review": "S5R", "action": "rescore_decision", "auto": True,
+                           **item, "chosen": event["slot"], "reason": reason})
+        self.state["metrics"]["rescore"] = {"checked": len(items), "crossed": len(decisions)}
+        self.state["rescore"] = {"items": items, "answers": answers}
+        self.state["counts"] = self.counts()
+        sel.write_csv(self.s.selection_path(self.week), events, self.records, self.cfg)
+        self.update_trace()
+        self.goto("R1")
+
     def step_S5R(self):
         """편성된 사건을 한 번 더 채점한다(확인 채점). 그 결과로 핵심↔단신 경계를 넘는 사건만 편집자에게 핵심·단신을 묻는다.
         경계를 넘지 않으면 1차 점수와 편성을 그대로 쓴다. 확인 채점 결과와 답은 state['rescore']에 남아 이어서 할 수 있다."""
@@ -464,6 +506,9 @@ class Pipeline:
             self.step_header("S5R")
             alts = sc_mod.rescore_events(self.judge, evs, self.records, self.state["fit"], self.cfg)
             items = sel.rescore_crossings(evs, alts, self.cfg, self.records)
+            if self.s.profile == "external" and self.cfg.get("independent_rescore") and not self.cfg.get("rescore_ask", True):
+                self.resolve_external_scores(items, alts)
+                return
             self.state["rescore"] = rs = {"items": items, "answers": {}}
             crossed = [i for i in items if i["crossed"]]
             self.state["metrics"]["rescore"] = {"checked": sum(1 for i in items if i["alt_status"] != "FAILED"),
