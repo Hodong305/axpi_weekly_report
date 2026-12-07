@@ -42,7 +42,7 @@ def test_stage1_hold_not_asked_in_external_profile(tmp_path, capsys):
     assert pipe(tmp_path, FakeClient(), profile="external").resume() == 5            # 새 패키지 없이 이어 가면 다시 멈춘다(건너뛰지 않음)
     assert "보강 수집이 아직 반영되지 않았습니다" in capsys.readouterr().out
     p = Pipeline(settings_mod.load(data_root=tmp_path, profile="external"), Judge(FakeClient()),
-                 ConsoleIO([], interactive=False), skip_supplement="네트워크 차단")
+                 ConsoleIO([], interactive=False), skip_supplement="네트워크 차단", skip_media="네트워크 차단")
     assert p.resume() == 4                                                            # 사유를 밝혀야만 보강 없이 진행
     out = capsys.readouterr().out
     assert "보강 없이 진행(사유: 네트워크 차단)" in out and "— 자동 승인" in out and "1단계 판정 보류 1건은 묻지 않았습니다" in out
@@ -200,7 +200,7 @@ def test_run_asks_then_resume_follows_started_environment(tmp_path, monkeypatch)
     assert cli.resume_where(_args(tmp_path)) == "external"
     io2 = FakeIO(["승인"])
     assert cli.main(root + ["resume"], judge=Judge(FakeClient()), io=io2) == 5        # 보강 없이 넘어가지 않는다
-    assert cli.main(root + ["resume", "--skip-supplement", "시험"], judge=Judge(FakeClient()), io=FakeIO(["승인"])) == 2
+    assert cli.main(root + ["resume", "--skip-supplement", "시험", "--skip-media", "시험"], judge=Judge(FakeClient()), io=FakeIO(["승인"])) == 2
     assert not any("시작했습니다" in t for t in io2.out)
     assert cli.main(root + ["resume", "--profile", "internal"], judge=Judge(FakeClient()), io=FakeIO([])) == 1
 
@@ -310,3 +310,22 @@ def test_radar_draft_validator_accepts_codes_and_short_korean_area():
     ok = {"event_id": "E1", "area": "logistics", "stage": "plan", "company": "", "reason": "r", "evidence_ids": [f"{d}/P1"]}
     assert v(ok) == [] and v(dict(ok, area="환경·안전")) == []
     assert v(dict(ok, area="unknown_code")) and v(dict(ok, area="아주 긴 새 영역 이름 열두 글자 넘음")) and v(dict(ok, evidence_ids=[]))
+
+
+def test_core_media_stage_waits_writes_targets_and_skips(tmp_path, capsys):
+    """S6M(9.8, 2026-12-07): 핵심 기사 자료 중 이미지가 없는 자료를 manual/media-docs.json에 적고 멈춘다(종료 코드 5). 사유를 밝히면 건너뛴다."""
+    pkg = make_package(tmp_path, sample_records())
+    skip_sup = dict(skip_supplement="네트워크 차단")
+    p = Pipeline(settings_mod.load(data_root=tmp_path, profile="external"), Judge(FakeClient()), ConsoleIO([], interactive=False), **skip_sup)
+    assert p.start(pkg) == 5          # 먼저 S2X 대기
+    p = Pipeline(settings_mod.load(data_root=tmp_path, profile="external"), Judge(FakeClient()), ConsoleIO([], interactive=False), **skip_sup)
+    assert p.resume() == 5            # S6M 대기
+    f = tmp_path / "work" / WEEK / "manual" / "media-docs.json"
+    assert f.is_file() and json.loads(f.read_text(encoding="utf-8"))["doc_ids"]
+    assert "대표 이미지 후보를 받습니다" in capsys.readouterr().out
+    p = Pipeline(settings_mod.load(data_root=tmp_path, profile="external"), Judge(FakeClient()), ConsoleIO([], interactive=False), **skip_sup)
+    assert p.resume() == 5            # 새 패키지 없이는 다시 멈춘다
+    p = Pipeline(settings_mod.load(data_root=tmp_path, profile="external"), Judge(FakeClient()), ConsoleIO([], interactive=False),
+                 skip_media="네트워크 차단", **skip_sup)
+    assert p.resume() == 4
+    assert "이미지 수집 없이 진행(사유: 네트워크 차단)" in capsys.readouterr().out
