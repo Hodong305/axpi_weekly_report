@@ -71,18 +71,22 @@ EVIDENCE_LABEL = {30: "독립 검증·기관 확정", 22: "운영사 발표", 15
 
 
 def image_candidates(ev, records, cfg):
-    """대표 이미지 후보(9.8): 사건 자료 중 이미지 정책 대상(source_type이 media_source_types)의 media[]를 doc_id 순·자료 안 순서로 펼친다.
-    라벨은 펼친 순서의 M1, M2…(한 자료뿐이면 자료의 이미지 ID와 같다). 이미지 파일 내용은 모델에 주지 않는다."""
-    policy = set(cfg.get("media_source_types") or DEFAULT_MEDIA_TYPES)
-    out = []
+    """대표 이미지 후보(9.8): 사건 자료 중 media[]가 있는 자료(공식 발표는 항상, 언론·기타는 핵심 기사 대상으로 수집기가 받아 둔 것)를
+    doc_id 순·자료 안 순서로 펼친다. 같은 그림(sha256)은 한 번만 낸다. 라벨은 펼친 순서의 M1, M2…(한 자료뿐이면 자료의 이미지 ID와 같다).
+    이미지 파일 내용은 모델에 주지 않는다. 기사와 맞는지는 모델이 캡션·대체 텍스트·발행처로 판단한다."""
+    out, seen = [], set()
     for d in sorted(ev["doc_ids"]):
         rec = records.get(d)
-        if rec is None or rec["source_type"] not in policy:
+        if rec is None:
             continue
         for m in rec.get("media") or []:
+            if m.get("sha256") and m["sha256"] in seen:
+                continue
+            seen.add(m.get("sha256"))
             out.append({"label": f"M{len(out) + 1}", "media_ref": f"{d}#{m['id']}", "doc_id": d, "kind": m["kind"], "caption": m["caption"],
-                        "alt": m["alt"], "width": m["width"], "height": m["height"], "file": m["file"], "mime": m["mime"]})
-    return out
+                        "alt": m["alt"], "width": m["width"], "height": m["height"], "file": m["file"], "mime": m["mime"],
+                        "source": rec.get("source_type"), "publisher": rec.get("publisher_name") or rec.get("publisher") or ""})
+    return out[: int(cfg.get("image_candidates_max", 12))]
 
 
 def find_candidate(cands, media_ref):
@@ -210,7 +214,8 @@ def _article_user(judge, ev, slot, records, cfg, feedback):
     cands = image_candidates(ev, records, cfg) if slot == "core" else []
     if cands:        # 이미지 후보 목록(파일 내용은 주지 않는다): 원문 캡션·대체 텍스트와 크기만
         parts.append("[이미지 후보]\n" + json.dumps([{"media_ref": c["media_ref"], "kind": c["kind"], "caption": c["caption"],
-                                                      "alt": c["alt"], "size": f"{c['width']}x{c['height']}"} for c in cands], ensure_ascii=False))
+                                                      "alt": c["alt"], "size": f"{c['width']}x{c['height']}",
+                                                      "source": c.get("source"), "publisher": c.get("publisher")} for c in cands], ensure_ascii=False))
     if feedback:
         parts.append(judge.phrase("x_regen") + "\n" + feedback)
     return "\n".join(parts)

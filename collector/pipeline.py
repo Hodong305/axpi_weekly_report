@@ -106,11 +106,31 @@ def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _media_cands(media_cands, rec, f, cfg, override=None):
+MEDIA_DOCS_FILE = "media-docs.json"
+
+
+def load_media_docs(path):
+    """work/{주차}/manual/media-docs.json: 사내 편성 뒤 핵심 기사 자료의 doc_id 목록(9.8, 2026-12-07). 정책 대상이 아닌 발행처(언론 등)라도
+    이 목록의 자료에서는 대표 이미지 후보를 받는다(핵심 기사 제목·요약과 맞는 것만 사내에서 고른다)."""
+    p = Path(path)
+    if not p.is_file():
+        return set()
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return set()
+    return set(d.get("doc_ids") if isinstance(d, dict) else d or [])
+
+
+def _media_ok(rec, cfg, targets):
+    return rec["status"] == "complete" and (rec["source_type"] in cfg["collection"]["media_source_types"] or rec["doc_id"] in targets)
+
+
+def _media_cands(media_cands, rec, f, cfg, override=None, targets=()):
     """complete이고 이미지 정책 대상인 새 본문에서 이미지 후보를 뽑아 둔다.
     HTML은 og:image·본문 <img>, PDF는 원본 PDF 쪽에서 그림 영역을 잘라 낸다(MarkItDown 본문 변환은 그림을 버리므로).
     overrides.yaml의 media_pages: [쪽, …]가 있으면 그 쪽 전체를 먼저 후보로 넣는다."""
-    if rec["status"] != "complete" or rec["source_type"] not in cfg["collection"]["media_source_types"]:
+    if not _media_ok(rec, cfg, targets):
         return
     if f.is_pdf:
         try:
@@ -167,6 +187,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         log(f"  후보 {len(cands)}건 (레지스트리 {len(cands) - len(llm) - len(sup)}, LLM {len(llm)}, 보강 링크 {len(sup)})")
         groups = group_candidates(cands, stats["bad_urls"])
         overrides = load_overrides(work / "manual" / "overrides.yaml")
+        media_targets = load_media_docs(work / "manual" / MEDIA_DOCS_FILE)
         window = (start, end)
         alias_to_prev = {}
         for r in prev.values():
@@ -179,9 +200,14 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         # pass1
         records, meta = {}, {}
         media_cands = {}      # doc_id → 이미지 후보(내려받기 전). 이번 실행에서 새로 받은 본문에서만 만든다
+        def did_in_targets(pid):
+            return pid in media_targets
+
         def _newly_official(pid):
             # 이전 revision에서 other였지만 지금 공식 도메인(collection.official_domains)이면 다시 조회해 이미지 후보를 받는다(2026-12-06)
             p = prev[pid]
+            if (pid in media_targets or did_in_targets(pid)) and not p.get("media"):
+                return True        # 핵심 기사 대상 자료인데 이미지를 받은 적이 없으면 다시 조회한다(2026-12-07)
             return p.get("source_type") == "other" and official_type(settings, urlsplit(p["source_url"]).hostname) == "company_official"
 
         def _reuse(did):
@@ -216,7 +242,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             if rec["doc_id"] in overrides and rec["doc_id"] != did:
                 rec, where = build_record(g, f, 1, settings, window, overrides.get(rec["doc_id"]))
             _put(records, rec, meta, g)
-            _media_cands(media_cands, rec, f, cfg, overrides.get(rec["doc_id"]))
+            _media_cands(media_cands, rec, f, cfg, overrides.get(rec["doc_id"]), media_targets)
         pass1 = copy.deepcopy(records)
         log(f"  pass1: {summarize(list(pass1.values()))}")
 
@@ -247,7 +273,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             if where == "FUTURE":
                 continue
             new["attempts"] = sort_attempts(rec["attempts"] + new["attempts"])
-            _media_cands(media_cands, new, f, cfg, overrides.get(new["doc_id"]))
+            _media_cands(media_cands, new, f, cfg, overrides.get(new["doc_id"]), media_targets)
             replace = new["status"] in ("complete", "drop") or new["body"]["utf8_bytes"] > rec["body"]["utf8_bytes"]
             if replace:
                 if new["doc_id"] != did:
@@ -319,11 +345,12 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         n_media = 0
         for did, r in records.items():
             r.setdefault("media", [])
-            if r["status"] != "complete" or r["source_type"] not in cfg["collection"]["media_source_types"]:
+            if not _media_ok(r, cfg, media_targets):
                 r["media"] = []
                 continue
             pv = prev.get(did)
             if (pv and pv["status"] == "complete" and pv["body"]["sha256"] == r["body"]["sha256"]
+                    and (pv.get("media") or did not in media_targets)       # 대상인데 이미지가 없었으면 새로 받는다
                     and pv.get("source_type") == r["source_type"]          # 공식 도메인으로 새로 분류된 자료는 새로 받는다
                     and not (overrides.get(did) or {}).get("media_pages")):
                 # 같은 본문이면 이전 revision의 이미지를 그대로 쓴다(파일은 out/{주차}/media/에 이미 있다)

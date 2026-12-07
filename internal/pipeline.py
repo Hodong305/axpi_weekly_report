@@ -21,9 +21,9 @@ from .reviewlog import ReviewLog, append_jsonl, now_iso
 from .s7 import run_s7
 from .settings import TOPICS
 
-STAGES = ["S1", "S2", "S2X", "S3", "S4", "S5", "S5R", "R1", "S6", "S7", "R2", "R3", "S8", "DONE"]
+STAGES = ["S1", "S2", "S2X", "S3", "S4", "S5", "S5R", "R1", "S6M", "S6", "S7", "R2", "R3", "S8", "DONE"]
 STEP_NAME = {"S1": "S1 반입 검증", "S2": "S2 1단계 적합도", "S2X": "S2X 보강 수집", "S3": "S3 사건 묶음·대장 대조", "S4": "S4 2단계 중요도",
-             "S5": "S5 자동 편성", "S5R": "S5R 재채점 확인", "S6": "S6 원고·머리부 초안", "S7": "S7 원고 자동 검사", "S8": "S8 발송·대장 갱신"}
+             "S5": "S5 자동 편성", "S5R": "S5R 재채점 확인", "S6M": "S6M 핵심 기사 이미지 수집", "S6": "S6 원고·머리부 초안", "S7": "S7 원고 자동 검사", "S8": "S8 발송·대장 갱신"}
 TOPIC_NAME = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "반도체 설비사", "T3_SOLUTION": "설비사 외 제조 솔루션 공급사",
               "T4_PHYSICAL_AI": "Physical AI"}
 
@@ -66,8 +66,9 @@ class ConsoleIO:
 
 
 class Pipeline:
-    def __init__(self, settings, judge, io=None, clock=None, fresh=False, skip_supplement=None):
+    def __init__(self, settings, judge, io=None, clock=None, fresh=False, skip_supplement=None, skip_media=None):
         self.fresh = fresh
+        self.skip_media = (skip_media or "").strip() or None    # 이미지를 받을 수 없을 때만(사유 필수, 2026-12-07)
         self.skip_supplement = (skip_supplement or "").strip() or None    # 보강을 할 수 없을 때만(사유 필수, 2026-12-04)
         self.s = settings
         self.cfg = {**settings.internal, "media_source_types": settings.config["collection"]["media_source_types"]}
@@ -219,7 +220,7 @@ class Pipeline:
             except Restart:
                 self.log.write(kind="restart", review="-")
                 self.state.update(stage="S1", fit={}, events=[], warnings=[], metrics={}, review_log=[], failed_gen=[],
-                                  issue_type=None, pending_review=None, supplement=None, rescore=None)
+                                  issue_type=None, pending_review=None, supplement=None, rescore=None, media=None)
                 self.save()
 
     def step_header(self, stage, note=""):
@@ -679,13 +680,67 @@ class Pipeline:
             sel.write_csv(self.s.selection_path(self.week), self.state["events"], self.records, self.cfg)
         self.state["counts"] = self.counts()
         self.state["issue_type"] = "현황호" if not self.records else sel.issue_type(self.state["events"], self.cfg)
-        self.goto("S6")
+        self.goto("S6M")
 
     # S6·S7 ----------------------------------------------------------------------------
 
     def header_counts(self):
         c = self.state["counts"]
         return {"통과_문서": c["pass_docs"], "게재_사건": len([e for e in self.state["events"] if e["slot"] in ("core", "brief")])}
+
+    # 핵심 기사 이미지 수집(9.8, 2026-12-07) ---------------------------------------------------
+
+    def media_path(self):
+        return self.s.data_root / "work" / self.week / "manual" / "media-docs.json"
+
+    def step_S6M(self):
+        """편성된 핵심 기사의 자료 중 이미지가 없는 자료를 media-docs.json에 적고 멈춘다(종료 코드 5). 수집기가 그 자료에서 대표 이미지 후보를
+        받아 새 패키지를 만들면 resume한다. 기사와 맞는 그림만 S6 모델이 고른다. 한 번뿐이다."""
+        m = self.state.get("media")
+        if not self.cfg.get("core_media_loop") or not self.records or self.state["issue_type"] == "현황호":
+            self.goto("S6")
+            return
+        if m is None:
+            docs = sorted({d for e in self.state["events"] if e["slot"] == "core" for d in e["doc_ids"]
+                           if d in self.records and self.records[d]["status"] == "complete" and not self.records[d].get("media")})
+            if not docs:
+                self.state["media"] = {"status": "none", "docs": []}
+                self.goto("S6")
+                return
+            if self.skip_media:
+                self.state["media"] = {"status": "skipped", "docs": docs, "reason": self.skip_media}
+                self.step_header("S6M", f"이미지 수집 없이 진행(사유: {self.skip_media})")
+                self.goto("S6")
+                return
+            p = self.media_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"week": self.week, "doc_ids": docs}, ensure_ascii=False, indent=1), encoding="utf-8")
+            self.state["media"] = {"status": "waiting", "docs": docs, "revision": self.pkg.doc["revision"]}
+            self.step_header("S6M", f"핵심 기사 자료 {len(docs)}건에서 대표 이미지 후보를 받습니다 → {p}")
+            self.media_howto()
+            raise SupplementWait()
+        if m["status"] == "waiting":
+            rev = self.pkg.doc["revision"]
+            if rev <= m["revision"] and not self.skip_media:
+                self.step_header("S6M", f"이미지 수집이 아직 반영되지 않았습니다(패키지 r{rev} 그대로)")
+                self.media_howto()
+                raise SupplementWait()
+            if self.skip_media:
+                m.update(status="skipped", reason=self.skip_media)
+                self.step_header("S6M", f"이미지 수집 없이 진행(사유: {self.skip_media})")
+            else:
+                m.update(status="done")
+                self.step_header("S6M", f"새 패키지 r{rev} 반영")
+        self.goto("S6")
+
+    def media_howto(self):
+        weeks = " --weeks 2" if self.pkg.doc.get("window_weeks") == 2 else ""
+        self.io.write("\n".join([
+            "핵심 기사의 원문에서 대표 이미지 후보를 받습니다. 차례로 실행하세요:",
+            f"  1) python -m collector run --issue-week {self.week}{weeks}   (manual/media-docs.json의 자료에서 이미지를 받는다)",
+            f"  2) python -m collector package --issue-week {self.week}{weeks}",
+            "  3) python -m internal resume",
+            "수집을 할 수 없을 때만(네트워크 차단 등) `python -m internal resume --skip-media \"사유\"`로 이미지 없이 진행합니다."]))
 
     def step_S6(self):
         it = self.state["issue_type"]

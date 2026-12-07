@@ -304,13 +304,14 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     core = [a for a in d["articles"] if a["slot"] == "core"]
     lam = lam_doc(recs)
     imgs = [a["image"] for a in core if a.get("image")]
-    assert imgs == [{"media_ref": f"{lam['doc_id']}#M1", "caption": "기사의 핵심 장면을 보여 주는 도식"}]
-    assert all("image" not in a for a in d["articles"] if a["slot"] == "brief") and all("image" in a for a in core)
-    # 후보 목록은 캡션·alt·크기만 담고 이미지 내용은 없다. 언론 자료의 이미지는 후보가 아니다
     user = next(u for n, u in client.calls if n == "s6_article" and "[이미지 후보]" in u)
     cands = json.loads(re.search(r"\[이미지 후보\]\n(\[.*\])", user).group(1))
-    assert [c["media_ref"] for c in cands] == [f"{lam['doc_id']}#M1", f"{lam['doc_id']}#M2"] and cands[1]["size"] == "900x500"
-    assert set(cands[0]) == {"media_ref", "kind", "caption", "alt", "size"} and "base64" not in user
+    assert imgs == [{"media_ref": cands[0]["media_ref"], "caption": "기사의 핵심 장면을 보여 주는 도식"}]
+    assert all("image" not in a for a in d["articles"] if a["slot"] == "brief") and all("image" in a for a in core)
+    # 후보 목록은 캡션·alt·크기·발행처만 담고 이미지 내용은 없다. 언론 자료의 이미지도 후보다(2026-12-07, 맞는지는 모델이 판단)
+    assert {c["media_ref"] for c in cands} >= {f"{lam['doc_id']}#M1", f"{lam['doc_id']}#M2"} and len(cands) == 3
+    assert next(c for c in cands if c["media_ref"].endswith("#M2") and lam["doc_id"] in c["media_ref"])["size"] == "900x500"
+    assert set(cands[0]) == {"media_ref", "kind", "caption", "alt", "size", "source", "publisher"} and "base64" not in user
     # 산출물: eml(cid) + 미리 보기 html(data URI) + txt
     out = tmp_path / "out_internal" / WEEK
     eml = email.message_from_bytes((out / "newsletter.eml").read_bytes(), policy=email.policy.default)
@@ -329,15 +330,15 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     assert len(related[0].get_content()) <= 300 * 1024
     bare = strip_allowed_links(html_doc).lower()
     assert "http" not in bare and "<a " not in bare and "<script" not in html_doc.lower()
-    assert re.search(r'width="6[12]\d"', html_doc) and "max-width:100%" in html_doc and "이미지 · Lam Research" in html_doc
+    assert re.search(r'width="6[12]\d"', html_doc) and "max-width:100%" in html_doc and "이미지 · " in html_doc
     assert html_doc.index("<img") > html_doc.index("핵심") and "기사의 핵심 장면을 보여 주는 도식" in html_doc
     preview = (out / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert re.search(r'<img src="data:image/jpeg;base64,[A-Za-z0-9+/=]+"', preview) and "cid:" not in preview
     assert "<a " not in strip_allowed_links(preview).lower() and "http" not in re.sub(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]+", "", strip_allowed_links(preview)).lower()
     text = (out / "newsletter.txt").read_text(encoding="utf-8")
-    assert "[이미지] 기사의 핵심 장면을 보여 주는 도식 · 이미지 · Lam Research" in text
+    assert "[이미지] 기사의 핵심 장면을 보여 주는 도식 · 이미지 · " in text
     assert "[이미지]" in parts[0].get_content()
-    assert "[I 대표 이미지]   I1 핵심1 · M1 기사의 핵심 장면을 보여 주는 도식 (후보 M1~M2)" in io_.text
+    assert "[I 대표 이미지]   I1 핵심1 · M1 기사의 핵심 장면을 보여 주는 도식 (후보 M1~M3)" in io_.text
 
 
 def test_no_images_without_zip_or_for_non_policy_sources(tmp_path):
@@ -353,7 +354,7 @@ def test_no_images_without_zip_or_for_non_policy_sources(tmp_path):
 def test_image_not_in_candidates_is_rejected_and_dropped(tmp_path):
     recs, _ = media_records()
     press = next(r for r in recs if r["source_type"] == "press" and r["media"])
-    bad = {"media_ref": f"{press['doc_id']}#M1", "caption": "언론 자료의 이미지"}       # 정책 대상이 아닌 자료의 이미지
+    bad = {"media_ref": f"{press['doc_id']}#M99", "caption": "없는 이미지"}       # 후보 목록에 없는 이미지
     base = FakeClient()
 
     class C(FakeClient):
@@ -429,7 +430,10 @@ def test_review2_I_grammar_render_and_apply():
 
 
 def test_pipeline_review_swaps_and_removes_images(tmp_path):
-    code, client, io_, recs, files = run_internal(tmp_path, ["1", "승인 I1=M2", "1"])
+    recs0, _ = media_records()
+    labels = [f"{r['doc_id']}#{m['id']}" for r in sorted(recs0, key=lambda r: r["doc_id"]) if r.get("media") for m in r["media"]]
+    lam0 = lam_doc(recs0)
+    code, client, io_, recs, files = run_internal(tmp_path, ["1", f"승인 I1=M{labels.index(lam0['doc_id'] + '#M2') + 1}", "1"])
     assert code == 0
     lam = lam_doc(recs)
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
@@ -467,3 +471,16 @@ def strip_allowed_links(doc):
     import re as _re
     doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)
+
+
+def test_collector_media_targets_widen_eligibility(tmp_path):
+    from collector.pipeline import MEDIA_DOCS_FILE, _media_ok, load_media_docs
+    f = tmp_path / MEDIA_DOCS_FILE
+    assert load_media_docs(f) == set()
+    f.write_text(json.dumps({"doc_ids": ["a", "b"]}), encoding="utf-8")
+    assert load_media_docs(f) == {"a", "b"}
+    cfg = {"collection": {"media_source_types": ["company_official"]}}
+    press = {"doc_id": "a", "status": "complete", "source_type": "press"}
+    assert _media_ok(press, cfg, {"a"}) and not _media_ok(press, cfg, set())
+    assert not _media_ok({**press, "status": "partial"}, cfg, {"a"})
+    assert _media_ok({"doc_id": "z", "status": "complete", "source_type": "company_official"}, cfg, set())

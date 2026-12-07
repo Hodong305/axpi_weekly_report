@@ -114,6 +114,8 @@ python -m internal status                          # 진행 상태
 
 **보강 수집(사외, 종료 코드 5)**: AI가 분야를 정하지 못한 기사가 있으면 `work/{주차}/manual/supplement.json`을 남기고 멈춥니다. `python -m collector prompt --issue-week {주차} --supplement`(보강 탐색 프롬프트, 답은 `candidates/{claude|gpt|gemini}-supplement.json`) → `python -m collector run` → `python -m collector package` → `python -m internal resume` 순서로 한 번 진행합니다. 기사 본문 속 링크는 수집기가 자동으로 따라갑니다. 대상은 본문으로도 분야를 정하지 못한 기사 전부이고(본문을 읽고 '관련은 있으나 약함'으로 판정된 기사와 반도체 밖 전이 사례는 보강하지 않습니다. 그중 경쟁사·당사·세미콘 기사는 채점으로 보내 점수로 지면을 정합니다), 보강은 건너뛸 수 없습니다(새 패키지 없이 `resume`하면 다시 멈춤). 네트워크 차단처럼 수집을 할 수 없을 때만 `python -m internal resume --skip-supplement "사유"`로 넘어갑니다.
 
+**핵심 기사 이미지 수집(사외, 종료 코드 5)**: 편성 뒤 핵심 기사 자료 중 이미지가 없는 자료를 `work/{주차}/manual/media-docs.json`에 적고 멈춥니다. `python -m collector run` → `python -m collector package` → `python -m internal resume` 순서로 한 번 진행하면 언론·기타 원문에서도 대표 이미지 후보를 받고, 원고 단계에서 모델이 기사 제목·요약과 직접 관련된 그림만 고릅니다(없으면 싣지 않음). 받을 수 없을 때만 `--skip-media "사유"`.
+
 **원문 링크**: 수집 레코드는 원문 주소(`source_url`, 필수)와 본문 속 링크(`links[]`, 최대 30개)를 함께 남깁니다.
 
 사내 모델 없이 사람·에이전트가 모델 역할을 하려면 `--llm-backend file`을 씁니다. 요청은 `review/{주차}-llm/NNNN-단계.request.json`에 쓰이고, 같은 번호의 `.response.json`을 쓰면 `resume --llm-backend file`로 이어 갑니다(종료 코드 3).
