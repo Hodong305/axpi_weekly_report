@@ -18,8 +18,8 @@ from pathlib import Path
 import yaml
 
 from collector import discovery
-from collector.candidates import load_candidate_files
-from collector.ref import KST
+from collector.candidates import candidate_scope, load_candidate_files, save_candidate_attempt
+from collector.ref import KST, weekly_window
 from collector.settings import PROMPT_TOPICS, file_name, load_settings
 
 from . import providers
@@ -138,8 +138,18 @@ class Runner:
         return providers.build(agent, conf)
 
     def task_rows(self, resurvey=False, topics=None):
-        _, logs = load_candidate_files(self.st.candidates_dir(self.week))
+        start, end = weekly_window(self.week, self.weeks)
+        scopes = discovery.candidate_scopes(self.st, self.week, start, end)
+        _, logs = load_candidate_files(self.st.candidates_dir(self.week), scopes)
         return discovery.evaluate_tasks(self.st, self.week, logs, self.st.candidates_dir(self.week), resurvey, topics)
+
+    def save_search_attempt(self, path, prompt, text):
+        entry = discovery.load_manifest(self.st, self.week).get(prompt.name, {})
+        generated_at = entry.get("generated_at")
+        start, end = weekly_window(self.week, self.weeks)
+        scope = candidate_scope(prompt, self.week, start, end, generated_at)
+        timestamp = datetime.fromisoformat(generated_at).timestamp() if generated_at else prompt.stat().st_mtime
+        save_candidate_attempt(path, text, scope, timestamp)
 
     def search(self, resurvey=False, topics=None):
         """완료되지 않은 탐색 작업만 제공자로 돌린다. 수동 제공자 작업이 남으면 대기(Stop)."""
@@ -154,6 +164,8 @@ class Runner:
             for r in rows:
                 key = f"{r['agent']}-{'resurvey-' if resurvey else ''}{r['topic']}"
                 t = self.state["tasks"].setdefault(key, {"attempts": 0, "status": None})
+                if t.get("prompt_sha256") != r["prompt_sha256"]:
+                    t["attempts"] = 0
                 t.update(status=r["status"], reason=r["reason"], prompt_sha256=r["prompt_sha256"])
                 prov = self.provider(r["agent"])
                 if prov.kind == "manual":
@@ -165,14 +177,20 @@ class Runner:
                 pf = prompts / f"{'resurvey-' if resurvey else ''}{r['topic']}.txt"
                 t["attempts"] += 1
                 try:
-                    text = prov.search(pf.read_text(encoding="utf-8"), pf)
+                    request = pf
+                    if r["status"] == "partial":
+                        request = prompts / f"retry-{key}.txt"
+                        detail = {"오류 항목 번호": r["invalid_positions"], "빠진 기업": r["missing_companies"],
+                                  "빠진 검색": r["missing_searches"]}
+                        request.write_text(pf.read_text(encoding="utf-8") + "\n재탐색은 아래 누락 범위만 수행하세요.\n"
+                                           + json.dumps(detail, ensure_ascii=False), encoding="utf-8")
+                    text = prov.search(request.read_text(encoding="utf-8"), request)
                 except providers.ProviderError as e:
                     t.update(status="failed", reason=str(e)[:300])
                     self.save()
                     continue
                 dest = self.st.candidates_dir(self.week) / f"{key}.json"
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(text, encoding="utf-8")
+                self.save_search_attempt(dest, pf, text)
                 t["saved_at"] = now()
                 progressed = True
                 self.save()
@@ -299,17 +317,22 @@ class Runner:
         if rc != 0:
             raise Stop("stopped", f"collector prompt --supplement 실패\n{log[-800:]}")
         pf = self.work / "prompts" / "supplement.txt"
+        start, end = weekly_window(self.week, self.weeks)
+        scopes = discovery.candidate_scopes(self.st, self.week, start, end)
+        _, logs = load_candidate_files(self.st.candidates_dir(self.week), scopes)
+        answered = {row["file"] for row in logs if row.get("topic") == "보강"
+                    and not row.get("error") and not row.get("stale_attempt")}
         waiting = []
         for agent in discovery.required_agents(self.st):
             prov = self.provider(agent)
             dest = self.st.candidates_dir(self.week) / f"{agent}-supplement.json"
-            if dest.exists() and dest.stat().st_mtime >= pf.stat().st_mtime:
+            if dest.name in answered and dest.stat().st_mtime >= pf.stat().st_mtime:
                 continue
             if prov.kind == "manual":
                 waiting.append(agent)
                 continue
             try:
-                dest.write_text(prov.search(pf.read_text(encoding="utf-8"), pf), encoding="utf-8")
+                self.save_search_attempt(dest, pf, prov.search(pf.read_text(encoding="utf-8"), pf))
             except providers.ProviderError as e:
                 self.out(f"보강 탐색 실패: {e}")
         if waiting:
@@ -329,11 +352,50 @@ class Runner:
 
     # 진입점 ----------------------------------------------------------------------------
 
+    def request(self):
+        start, end = weekly_window(self.week, self.weeks)
+        self.out(f"{self.week} · {start.isoformat()} 이상 {end.isoformat()} 미만")
+        try:
+            with Lock(self.work / "runner.lock"):
+                self.state = self._load_state()
+                self.state.update(window_start=start.isoformat(), window_end=end.isoformat())
+                if datetime.now(KST) < start:
+                    raise Stop("stopped", "수집 기간 시작 전입니다")
+                if datetime.now(KST) < end:
+                    if not self.state.get("precollected"):
+                        for command in ("registry", "prompt"):
+                            rc, output = self.collector(command)
+                            if rc:
+                                raise Stop("stopped", output[-500:])
+                        self.search()
+                        rc, output = self.collector("run", "--preliminary")
+                        if rc not in (0, 1):
+                            raise Stop("stopped", output[-500:])
+                        self.state["precollected"] = True
+                    self.note("preliminary", "done", "기간 종료 후 같은 호로 최종 수집")
+                    return 0
+                self.save()
+        except Stop as exc:
+            self.out(exc.message)
+            return EXIT[exc.status]
+        return self.weekly()
+
     def weekly(self, approve_reason=None, repin=False):
         try:
             with Lock(self.work / "runner.lock"):
                 if repin and self.state.get("package"):
                     self.pin_package(self.latest_revision())
+                if self.state.get("precollected") and not self.state.get("final_started"):
+                    if datetime.now(KST) < weekly_window(self.week, self.weeks)[1]:
+                        raise Stop("stopped", "기간 종료 전입니다")
+                    rc, output = self.collector("registry")
+                    if rc:
+                        raise Stop("stopped", output[-500:])
+                    manifest = discovery.manifest_path(self.st, self.week)
+                    if manifest.exists():
+                        manifest.replace(manifest.with_name("preliminary-manifest.json"))
+                    self.state.update(tasks={}, package=None, final_started=True)
+                    self.save()
                 if not self.state.get("package"):
                     self.part1(approve_reason)
                 if self.local.get("mode", "external_full") != "collect_only":

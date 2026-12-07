@@ -100,7 +100,7 @@ def network_block_lines(hosts, issue_week):
             "- " + ", ".join(hosts), ""]
 
 
-STATUS_KO = {"complete": "완료", "searched_zero": "검색 완료·0건", "not_run": "미실행", "failed": "실패", "stale": "이전 프롬프트의 답"}
+STATUS_KO = {"partial": "부분 완료", "complete": "완료", "searched_zero": "검색 완료·0건", "not_run": "미실행", "failed": "실패", "stale": "이전 프롬프트의 답"}
 
 
 def discovery_lines(dsc):

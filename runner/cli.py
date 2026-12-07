@@ -1,12 +1,28 @@
 """python -m runner weekly|publish|status (설계서 9.13)"""
 import argparse
 import json
+import re
+from datetime import datetime, timedelta
+
+from collector.ref import KST, weekly_window
 
 from collector.cli import _week, default_issue_week
 from collector.mailer import MailError
 from collector.settings import ROOT
 
 from .core import EXIT, Runner, Stop
+
+
+def resolve_issue_week(token, now=None):
+    now = (now or datetime.now(KST)).astimezone(KST)
+    if re.fullmatch(r"W[0-9]{2}", token or "") and now.isoweekday() == 7:
+        year, week, _ = (now.date() + timedelta(days=1)).isocalendar()
+        if token == f"W{week:02d}":
+            return f"{year}-{token}"
+    if not re.fullmatch(r"[0-9]{4}-W[0-9]{2}", token or ""):
+        raise ValueError("발행 주차 하나를 YYYY-Www로 입력하세요")
+    weekly_window(token)
+    return token
 
 
 def main(argv=None):
@@ -29,7 +45,15 @@ def main(argv=None):
     p.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("status", help="실행기 상태 보기")
     common(s)
+    request = sub.add_parser("request", help="한 발행호의 검토본 제작 요청")
+    request.add_argument("issue_week")
     a = ap.parse_args(argv)
+    if a.cmd == "request":
+        try:
+            week = resolve_issue_week(a.issue_week)
+        except ValueError as exc:
+            ap.error(str(exc))
+        return Runner(a.root, week).request()
     week = a.issue_week or default_issue_week()
     try:
         r = Runner(a.root, week, a.weeks, force=getattr(a, "force", False))

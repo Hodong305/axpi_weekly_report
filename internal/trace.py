@@ -13,7 +13,7 @@
 import csv
 
 COLUMNS = ["doc_id", "title", "publisher", "url", "routes", "fit", "fit_note", "event_id", "event_kind", "ledger",
-           "score", "cap", "slot", "rank", "more", "outcome", "drop_stage", "drop_reason", "important"]
+           "score", "cap", "slot", "rank", "more", "outcome", "drop_stage", "drop_reason", "important", "rescore_history"]
 
 
 def _routes(rec):
@@ -40,6 +40,7 @@ def build(records, fit, events, more_doc_ids=(), dropouts=(), cfg=None):
                "ledger": ((e or {}).get("ledger") or {}).get("verdict", ""), "score": sc.get("total") if sc.get("total") is not None else "",
                "cap": (e or {}).get("cap") or "", "slot": slot or "", "rank": (e or {}).get("rank") or "",
                "more": "Y" if d in more else "", "outcome": "", "drop_stage": "", "drop_reason": "", "important": ""}
+        row["rescore_history"] = (e or {}).get("rescore_history", "")
         if slot in ("core", "brief"):
             row["outcome"] = {"core": "핵심", "brief": "단신"}[slot]
         elif d in more:

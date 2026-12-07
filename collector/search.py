@@ -8,7 +8,7 @@ LLM 탐색(D2)은 모델·사람 손에 따라 주마다 양이 크게 흔들리
 """
 import re
 from datetime import timedelta
-from urllib.parse import parse_qs, quote_plus, urlsplit
+from urllib.parse import parse_qs, quote_plus, urlsplit, urljoin
 
 from .registry import _parse_rss, _in_scan_range, filter_keywords, title_passes
 
@@ -48,7 +48,7 @@ def build_queries(queries_cfg):
     return uniq
 
 
-def search_news(queries_cfg, fetcher, start, end, margin_days, keywords=None, log=print):
+def search_news(queries_cfg, fetcher, start, end, margin_days, keywords=None, log=print, settings=None):
     """반환: (후보 목록, 로그 목록). 로그는 검색어마다 {query, lang, status, items, kept, note}."""
     ns = (queries_cfg or {}).get("news_search") or {}
     if not ns.get("enabled", False):
@@ -65,9 +65,52 @@ def search_news(queries_cfg, fetcher, start, end, margin_days, keywords=None, lo
         if not f or not f.ok:
             lg["note"] = f.error if f and f.error else f"HTTP {f.status if f else '-'}"
             continue
-        items, _ = _parse_rss(f.content)
+        items, failed = _parse_rss(f.content)
+        lg.update(parse_failed=failed, remaining="unknown" if failed else 0,
+                  next_page=None, filtered=0, rejected=[], batches=0)
+        if failed:
+            lg["note"] = "RSS 파싱 실패"
+        import feedparser
+        visited = {url}
+        while not failed:
+            links = feedparser.parse(f.content).feed.get("links", [])
+            href = next((link.get("href") for link in links if link.get("rel") == "next"), None)
+            if not href:
+                break
+            page = urljoin(url, href)
+            lg["next_page"] = page
+            if (urlsplit(page)[:2] != urlsplit(url)[:2] or page in visited
+                    or len(visited) >= int(ns.get("max_pages", 5))):
+                lg.update(remaining="unknown", note="다음 페이지 미확인")
+                break
+            visited.add(page)
+            f = fetcher.get(page)
+            if not f or not f.ok:
+                lg.update(remaining="unknown", note="다음 페이지 조회 실패")
+                break
+            more, failed = _parse_rss(f.content)
+            if failed:
+                lg.update(parse_failed=True, remaining="unknown", note="다음 페이지 파싱 실패")
+                break
+            items.extend(more)
+            lg["next_page"] = None
+            url = page
+        if len(items) >= 50 and len(visited) == 1 and not lg["next_page"]:
+            # RSS가 다음 쪽을 주지 않는 경우 동일 기업·언어의 기간을 나누어 보완한다.
+            # 공급자가 검색 연산자를 보장하지 않으므로 잔여 범위는 보수적으로 남긴다.
+            lg.update(remaining="unknown", note="검색 공급자 응답 상한", partitions=[])
+            mid = start + (end - start) / 2
+            for left, right in ((start, mid), (mid, end)):
+                query = f"{q} after:{(left - timedelta(days=1)).date()} before:{(right + timedelta(days=1)).date()}"
+                endpoint = ns.get("endpoint") or BING_NEWS
+                part = fetcher.get(endpoint.format(q=quote_plus(query), mkt=MARKETS.get(lang, "en-US")))
+                more, broken = _parse_rss(part.content) if part and part.ok else ([], True)
+                lg["partitions"].append({"query": query, "lang": lang, "items": len(more), "failed": broken})
+                items.extend(more)
+        lg["pages"] = len(visited)
         lg["items"] = len(items)
-        for it in items:
+        for index, it in enumerate(items):
+            lg["batches"] = index // max(1, cap) + 1
             src = unwrap(it["url"])
             if not re.match(r"^https?://", src) or src in seen:
                 continue
@@ -76,14 +119,21 @@ def search_news(queries_cfg, fetcher, start, end, margin_days, keywords=None, lo
                 continue
             if not _in_scan_range(it["date_hint"], start, end, margin_days):
                 continue
-            if not title_passes(it.get("title_hint"), filter_keywords(keywords, True)):
+            source = settings.source_for_url(src) if settings else None
+            official = source and source.get("source_type") == "company_official"
+            if settings and not official:
+                from .build import official_type
+                official = official_type(settings, host) == "company_official"
+            if not official and not title_passes(it.get("title_hint"), filter_keywords(keywords, True)):
+                lg["rejected"].append({"url": src, "title": it.get("title_hint"),
+                                       "query": q, "reason": "title_filter"})
                 continue
             seen.add(src)
             cands.append({"url": src, "date_hint": it["date_hint"], "at_hint": it["at_hint"],
                           "discovery": {"route": "registry", "agent": "script", "source_id": "news_search", "query": q},   # 수집 계약(스키마) 그대로: 스크립트 경로
                           "topic_hints": topics, "track": "A"})
             lg["kept"] += 1
-            if lg["kept"] >= cap:
-                break
+        lg["filtered"] = len(items) - lg["kept"]
+
     log(f"  D1 검색어 순회: 검색어 {len(logs)}개, 후보 {len(cands)}건")
     return cands, logs

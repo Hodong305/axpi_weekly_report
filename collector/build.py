@@ -136,7 +136,8 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
     if fail is None:
         if not blocks:
             codes.append("BODY_MISSING")
-        if _has_marker(meta.get("page_title"), cfg["block_page_markers"]):
+        if (_has_marker(meta.get("page_title"), cfg["block_page_markers"])
+                or _has_marker((meta.get("page_text") or "")[:300], cfg["block_page_markers"])):
             codes.append("ACCESS_BLOCKED")
         short = blocks and body_chars < cfg["min_body_chars"] and not override.get("accept_short")
         if short:
@@ -188,7 +189,7 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
     # 시도 이력
     obs = []
     if fetched:
-        obs.append(f"HTTP {fetched.status}" if fetched.status else f"조회 실패: {fetched.error}")
+        obs.append(fetched.error or f"HTTP {fetched.status}")
         if fetched.final_url and fetched.final_url != fetched.requested:
             obs.append(f"최종 URL {fetched.final_url}")
     if manual_file:

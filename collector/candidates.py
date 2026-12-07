@@ -3,11 +3,15 @@
 Claude·GPT·Gemini 모두 같은 프롬프트를 받고 같은 형식으로 답한다.
 스크립트는 URL·분야 힌트·트랙·탐색 경로만 쓰고 나머지 값은 원문에서 다시 추출하므로,
 어느 모델이 찾았는지는 레코드의 discovery 목록에만 남는다."""
+import hashlib
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 
 from .competitors import complete_counts
+from .ref import document_key, to_ascii_uri
 from .settings import LLM_AGENTS, PROMPT_TOPICS, TOPIC_CODES, TOPIC_SHORT
 
 FILE_RE = re.compile(r"^(?P<agent>claude|gpt|gemini)-(?:(?P<supplement>supplement)|(?P<resurvey>resurvey-)?(?P<topic>T1|T2|T3|T4|B))"
@@ -25,6 +29,101 @@ def _extract_json(text):
     dec = json.JSONDecoder()
     obj, _ = dec.raw_decode(text[start:])
     return obj
+
+
+def _response(text):
+    obj = _extract_json(text)
+    if not isinstance(obj, dict) or not isinstance(obj.get("candidates", []), list):
+        raise ValueError("candidates 배열 없음")
+    return obj
+
+
+def _candidate_key(item):
+    url = item.get("url") if isinstance(item, dict) else None
+    if not isinstance(url, str) or not re.match(r"^https?://", url.strip()):
+        return None
+    try:
+        _, key = document_key(to_ascii_uri(url))
+    except ValueError:
+        return None
+    # 같은 URL이라도 보강 대상이 다르면 대상별 연결을 보존한다.
+    target = item.get("for_doc")
+    return key, target.strip() if isinstance(target, str) else None
+
+
+def _atomic_text(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=".", delete=False)
+    tmp = Path(out.name)
+    try:
+        with out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def candidate_scope(prompt, issue_week, start, end, generated_at):
+    prompt_hash = hashlib.sha256(prompt.read_bytes()).hexdigest()
+    signature = json.dumps([issue_week, start.isoformat(), end.isoformat(), prompt_hash, generated_at])
+    return hashlib.sha256(signature.encode("utf-8")).hexdigest()
+
+
+def save_candidate_attempt(path, text, scope, generated_at=None):
+    """원본을 먼저 보존하고 같은 작업 범위의 후보만 호환 파일로 합친다."""
+    path = Path(path)
+    attempts = path.parent / "attempts" / path.stem / scope
+    if not attempts.exists() and path.exists():
+        previous = path.read_text(encoding="utf-8")
+        try:
+            metadata = _response(previous).get("_runner_attempt")
+        except ValueError:
+            metadata = None
+        # 새 프롬프트보다 최신인 기존 수동 답만 최초 병합에 포함한다.
+        if metadata is None and (generated_at is None or path.stat().st_mtime >= generated_at):
+            _atomic_text(attempts / "00000000000000000000.txt", previous)
+    originals = sorted(attempts.glob("*.txt"))
+    sequence = int(originals[-1].stem) + 1 if originals else 1
+    saved = attempts / f"{sequence:020d}.txt"
+    _atomic_text(saved, text)
+
+    candidates = {}
+    coverage = {}
+    searches = []
+    for original in [*originals, saved]:
+        try:
+            response = _response(original.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if isinstance(response.get("searched"), list):
+            for search in response["searched"]:
+                if search not in searches:
+                    searches.append(search)
+        for row in _norm_coverage(response.get("coverage")):
+            if row["checked"]:
+                coverage[row["company"]] = row
+        for item in response.get("candidates", []):
+            key = _candidate_key(item)
+            if key is not None:
+                candidates[key] = item
+
+    try:
+        latest = _response(text)
+        error = None
+    except ValueError as exc:
+        latest = {}
+        error = f"JSON 파싱 실패: {exc}"[:200]
+    items = latest.get("candidates", [])
+    invalid = [item for item in items if _candidate_key(item) is None]
+    if latest.get("searched") and searches:
+        latest["searched"] = searches
+    if coverage:
+        latest["coverage"] = list(coverage.values())
+    latest["candidates"] = [*candidates.values(), *invalid]
+    latest["_runner_attempt"] = {"scope": scope, "error": error, "valid": len(items) - len(invalid)}
+    _atomic_text(path, json.dumps(latest, ensure_ascii=False) + "\n")
 
 
 def _norm_topics(values, default):
@@ -50,13 +149,15 @@ def _norm_coverage(raw):
     return out
 
 
-def load_candidate_files(directory):
+def load_candidate_files(directory, scopes=None):
     """반환: (후보 목록, 파일별 로그)."""
     directory = Path(directory)
     cands, logs = [], []
     if not directory.exists():
         return cands, logs
     for p in sorted(directory.iterdir()):
+        if not p.is_file():
+            continue
         m = FILE_RE.match(p.name)
         if not m:
             logs.append({"file": p.name, "agent": None, "topic": None, "resurvey": False,
@@ -67,30 +168,48 @@ def load_candidate_files(directory):
                "invalid": 0, "error": None, "coverage": [], "searched": False, "searched_docs": []}
         try:
             obj = _extract_json(p.read_text(encoding="utf-8"))
+            attempt = obj.get("_runner_attempt") if isinstance(obj, dict) else None
+            if isinstance(attempt, dict):
+                prompt_name = ("supplement" if supplement else f"{'resurvey-' if resurvey else ''}{topic}") + ".txt"
+                if scopes is not None and attempt.get("scope") != scopes.get(prompt_name):
+                    log["stale_attempt"] = True
+                    logs.append(log)
+                    continue
+                log["error"] = attempt.get("error")
+                log["attempt_valid"] = attempt.get("valid", 0)
             items = obj.get("candidates", []) if isinstance(obj, dict) else []
             log["coverage"] = _norm_coverage(obj.get("coverage") if isinstance(obj, dict) else None)
             if not isinstance(obj, dict) or not isinstance(obj.get("candidates", []), list):
                 raise ValueError("candidates 배열 없음")
-            # 검색 근거(4.5.1): 0건 결과를 '검색 완료'로 인정하려면 searched(확인한 검색어·채널) 또는 coverage.checked가 있어야 한다
+            # 0건에는 실제 검색어·채널 기록이 필요하며 기업 확인표만으로는 부족하다.
             searched = obj.get("searched")
+            log["search_terms"] = [x.strip() for x in searched if isinstance(x, str) and x.strip()] if isinstance(searched, list) else []
             log["searched_docs"] = sorted({str(x.get("for_doc")).strip() for x in searched if isinstance(x, dict)
                                            and x.get("for_doc") and x.get("checked")}) if isinstance(searched, list) else []
             log["searched"] = bool(isinstance(searched, list) and any(
-                (isinstance(x, str) and x.strip()) or (isinstance(x, dict) and x.get("checked")) for x in searched)) \
-                or any(c["checked"] for c in log["coverage"])
+                (isinstance(x, str) and x.strip()) or (isinstance(x, dict) and x.get("checked")) for x in searched))
+
         except (ValueError, json.JSONDecodeError) as e:
             log["error"] = f"JSON 파싱 실패: {e}"[:200]
             logs.append(log)
             continue
         default_topics = [TOPIC_SHORT[topic]] if topic in TOPIC_SHORT else []
-        for it in items:
-            url = it.get("url") if isinstance(it, dict) else None
-            if not isinstance(url, str) or not re.match(r"^https?://", url.strip()):
+        seen = set()
+        log["invalid_positions"] = []
+        log["duplicates"] = 0
+        for position, it in enumerate(items, 1):
+            key = _candidate_key(it)
+            if key is None:
                 log["invalid"] += 1
+                log["invalid_positions"].append(position)
                 continue
+            if key in seen:
+                log["duplicates"] += 1
+            seen.add(key)
+            url = it["url"]
             track = it.get("track") if it.get("track") in ("A", "B") else ("B" if topic == "B" else "A")
             query = it.get("found_via") if isinstance(it.get("found_via"), str) and it.get("found_via").strip() else None
-            if supplement and isinstance(it.get("for_doc"), str) and it["for_doc"].strip():
+            if (supplement or resurvey) and isinstance(it.get("for_doc"), str) and it["for_doc"].strip():
                 query = f"{it['for_doc'].strip()} {query or ''}".strip()     # 사내가 보강 결과를 대상 자료와 잇는 데 쓴다
             tag = "[보강]" if supplement else "[재조사]" if resurvey else ""
             cands.append({
@@ -100,7 +219,7 @@ def load_candidate_files(directory):
                 "topic_hints": _norm_topics(it.get("topic_hints"), default_topics),
                 "track": track, "resurvey": resurvey, "prompt_topic": topic,
             })
-            log["valid"] += 1
+            log["valid"] = len(seen)
         logs.append(log)
     return cands, logs
 

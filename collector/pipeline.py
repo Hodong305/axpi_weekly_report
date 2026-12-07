@@ -143,11 +143,13 @@ def _media_cands(media_cands, rec, f, cfg, override=None, targets=()):
         media_cands[rec["doc_id"]] = media_mod.extract_candidates(f.content, f.final_url, cfg)
 
 
-def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=False):
+def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=False, preliminary=False):
     cfg = settings.c
     start, end = weekly_window(issue_week, weeks)
     now = datetime.now(KST)
-    if now < end and not force:
+    if preliminary and not start <= now < end:
+        raise SystemExit("선수집은 수집 기간 안에서만 가능합니다")
+    if now < end and not (force or preliminary):
         raise SystemExit(f"수집 기간이 아직 끝나지 않았습니다: {end.isoformat()} 이후 실행하세요.")
     out_dir, work = settings.out_dir(issue_week), settings.work_dir(issue_week)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -177,12 +179,26 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                     log(f"  D1 피드 {src['id']}: {slog['kept']}/{slog['items']} {slog['note']}")
             # D1 고정 목록 순회 ② 검색어(queries.yaml news_search): 같은 검색어를 매주 같은 방식으로(2026-12-04 D3 → D1)
             items, slogs = search_news(settings.queries, fetcher, start, end, cfg["collection"]["feed_date_margin_days"],
-                                       cfg["collection"].get("registry_keywords"), log)
+                                       cfg["collection"].get("registry_keywords"), log, settings=settings)
             stats["search"] = slogs
             cands += items
         # D2 LLM 후보, 수동 URL
-        llm, stats["llm_files"] = load_candidate_files(work / "candidates")
+        scopes = discovery.candidate_scopes(settings, issue_week, start, end)
+        llm, stats["llm_files"] = load_candidate_files(work / "candidates", scopes)
         sup = load_supplement_links(work / "manual" / SUPPLEMENT_FILE)       # 보강 수집(9.12): 보강 대상 자료의 본문 속 링크
+        from .competitors import find_company
+        clues = cfg["collection"].get("registry_keywords", {}).get("manufacturing", [])
+        for route in [*stats["registry"], *stats.get("search", [])]:
+            for rejected in route.get("rejected", []):
+                title = rejected.get("title") or ""
+                if not (find_company(settings.queries.get("competitors", []), title)
+                        or any(word.casefold() in title.casefold() for word in clues)):
+                    continue
+                rejected["rechecked"] = True
+                cands.append({"url": rejected["url"], "track": "A", "topic_hints": [],
+                              "discovery": {"route": "registry", "agent": "script",
+                                            "source_id": rejected.get("source", "news_search"),
+                                            "query": rejected.get("query")}})
         cands += llm + load_manual_urls(work / "manual" / "urls.txt") + sup
         log(f"  후보 {len(cands)}건 (레지스트리 {len(cands) - len(llm) - len(sup)}, LLM {len(llm)}, 보강 링크 {len(sup)})")
         groups = group_candidates(cands, stats["bad_urls"])
@@ -203,7 +219,10 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         def did_in_targets(pid):
             return pid in media_targets
 
+        refresh = revision > 1 and (discovery.load(settings, issue_week, revision - 1) or {}).get("preliminary")
         def _newly_official(pid):
+            if refresh or (prev[pid]["status"] == "drop" and "OUT_OF_WINDOW" not in prev[pid]["reason_codes"]):
+                return True
             # 이전 revision에서 other였지만 지금 공식 도메인(collection.official_domains)이면 다시 조회해 이미지 후보를 받는다(2026-12-06)
             p = prev[pid]
             if (pid in media_targets or did_in_targets(pid)) and not p.get("media"):
@@ -261,6 +280,11 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                  "tracks": [rec["track"]], "date_hint": rec["published_date"], "at_hint": rec["published_at"]}
             f, mfile = manual_fetched(work / "manual", did, rec["source_url"])
             codes = set(rec["reason_codes"])
+            if f is None and any(a.get("http_status") == 429 or "Retry-After" in a.get("observation", "")
+                                 for a in rec["attempts"]):
+                continue
+            if f is None and rec["body"].get("extractor") and "pdf" in rec["body"]["extractor"].lower():
+                f = fetcher.get(rec["source_url"])
             if f is None and "FETCH_FAILED" in codes:
                 f = fetcher.get(rec["source_url"])
                 if f is not None and f.status is None:      # 응답 없음(시간 초과·봇 차단으로 연결을 끊는 사이트): 브라우저로 한 번 더
@@ -300,7 +324,7 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         # 별칭 통합: 발행처와 본문 해시가 같으면 하나로
         by_hash = {}
         for did, r in records.items():
-            if r["body"]["sha256"]:
+            if r["body"]["sha256"] and not set(r["reason_codes"]) & {"ACCESS_BLOCKED", "PAYWALL", "FETCH_FAILED"}:
                 by_hash.setdefault((r["publisher"], r["body"]["sha256"]), []).append(did)
         for dids in by_hash.values():
             if len(dids) < 2:
@@ -326,9 +350,14 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                 meta.setdefault(pid, {"only_resurvey": False, "prompt_topics": set()})
                 continue
             n = records[pid]
-            if p["status"] == "complete" and n["status"] != "complete" and set(n["reason_codes"]) <= TEMP_FAIL:
+            lost_quality = (n["status"] == "partial" and set(n["reason_codes"]) <=
+                            TEMP_FAIL | {"BODY_TRUNCATED", "BODY_MISSING", "TABLE_MISSING"})
+            shorter = (n["status"] == "complete" and n["body"]["utf8_bytes"] < p["body"]["utf8_bytes"]
+                       and n["published_date"] == p["published_date"])
+            if p["status"] == "complete" and (lost_quality or shorter) and not overrides.get(pid):
                 keep = copy.deepcopy(p)
                 keep["attempts"] = sort_attempts(p["attempts"] + n["attempts"])
+                keep["change_note"] = f"r{revision - 1} 유효 본문 보존 · 재조회 본문 부족"
                 keep["discovery"] = sorted_discovery(p["discovery"] + n["discovery"])
                 records[pid] = keep
             elif p["status"] == "complete" and n["status"] == "complete" and p["body"]["sha256"] != n["body"]["sha256"]:
@@ -398,6 +427,11 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         path.write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     # 탐색 완료 검사(4.5.1): 모델 × 주제 작업별 상태와 재조사 필요·완료. package·send가 같은 revision의 결과를 확인한다
     stats["discovery"] = discovery.evaluate(settings, issue_week, docs["merged"], stats, work / "candidates")
+    stats["discovery"]["search"] = stats.get("search", [])
+    stats["discovery"]["registry_rejections"] = [entry for row in stats["registry"]
+                                                    for entry in row.get("rejected", [])]
+    if preliminary:
+        stats["discovery"].update(preliminary=True, ok=False)
     discovery.write(settings, issue_week, revision, stats["discovery"])
     write_registry_status(settings, issue_week, stats)
     report_path = write_report(settings, docs, stats, meta, all_errors, out_dir / file_name(issue_week, "report", revision, "md"))
@@ -480,8 +514,10 @@ def package(settings, issue_week, approve_reason=None, approved_by=None):
     if rev < 1:
         raise SystemExit("먼저 run을 실행하세요.")
     # 탐색 완료 검사(4.5.1): 필수 작업이 끝나지 않았으면 멈춘다. 운영자 승인(사유) 기록이 있으면 진행하고 manifest에 남긴다
+    result = discovery.load(settings, issue_week, rev)
+    if result and result.get("preliminary"):
+        raise SystemExit("선수집 결과는 최종 수집 후 패키징하세요")
     if approve_reason:
-        result = discovery.load(settings, issue_week, rev)
         if result is None or not result["ok"]:
             discovery.record_approval(settings, issue_week, rev, approve_reason, approved_by, result)
     passed, dresult, approval, why = discovery.gate(settings, issue_week, rev)

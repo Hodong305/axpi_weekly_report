@@ -56,6 +56,7 @@ def main(argv=None):
     p = sub.add_parser("registry", help="D1 피드 순회만 해서 순회 상태(work/{주차}/registry-status.json)를 남긴다(prompt 전에)"); week_args(p)
     p = sub.add_parser("run", help="수집 실행(pass1→pass2→병합→검증→리포트)"); week_args(p)
     p.add_argument("--force", action="store_true", help="기간 종료 전 실행(시험용)")
+    p.add_argument("--preliminary", action="store_true", help="기간 종료 전 임시 수집")
     p.add_argument("--skip-registry", action="store_true", help="레지스트리 순회 생략(시험용)")
     def mail_args(p):
         p.add_argument("--mail-config", help="메일 설정 파일(기본: 저장소 루트의 mail.local.yaml)")
@@ -111,6 +112,9 @@ def main(argv=None):
             status = registry_status(st, week)
         for t in topics:
             text = render_prompt(st, t, s, e, a.resurvey, priority if t == "T1" else None, status)
+            if a.resurvey:
+                from .discovery import recovery_prompt
+                text += recovery_prompt(st, week, t)
             name = f"{'resurvey-' if a.resurvey else ''}{t}.txt"
             (d / name).write_text(text + "\n", encoding="utf-8")
             record_prompt(st, week, name, text, "resurvey" if a.resurvey else "regular", t, s, e, a.weeks)
@@ -126,7 +130,7 @@ def main(argv=None):
 
     if a.cmd == "run":
         from .pipeline import run
-        docs, errors = run(st, week, a.weeks, a.force, skip_registry=a.skip_registry)
+        docs, errors = run(st, week, a.weeks, a.force, skip_registry=a.skip_registry, preliminary=a.preliminary)
         return 1 if any(v[0] for v in errors.values()) else 0
 
     if a.cmd == "package":
