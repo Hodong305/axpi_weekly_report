@@ -250,13 +250,14 @@ def glossed(draft, top=False):
 
 
 TIP_STYLE = "border-bottom:1px dotted #8a94a6;cursor:help;"
+TIPS = {}      # 툴팁에 띄울 글(2026-12-07): {용어: '원래 이름 · 풀이'}. build_all이 이번 호 용어 사전으로 채운다(본문 괄호 풀이·텍스트본은 짧은 뜻 그대로)
 
 
 def to_html(segs, mode="inline"):
     """mode="inline": 용어 뒤 회색 괄호 풀이. mode="tooltip"(v4.7): 용어에 점선 밑줄을 긋고 마우스를 올리면 풀이가 뜬다(title).
     툴팁은 마우스가 없는 휴대폰·일부 메일 프로그램에서는 보이지 않으므로, 풀이는 '이번 호 용어 사전'에도 늘 싣는다."""
     if mode == "tooltip":
-        return "".join(f'<span title="{html.escape(m, quote=True)}" style="{TIP_STYLE}">{html.escape(t)}</span>' if m else html.escape(t)
+        return "".join(f'<span title="{html.escape(TIPS.get(t) or m, quote=True)}" style="{TIP_STYLE}">{html.escape(t)}</span>' if m else html.escape(t)
                        for t, m in segs)
     return "".join(html.escape(t) + (f'<span style="{GLOSS_STYLE}">({html.escape(m)})</span>' if m else "") for t, m in segs)
 
@@ -744,6 +745,8 @@ def build_all(draft, ctx):
         if g.get("meaning"):
             g["short"] = g["meaning"]                  # 본문 첫 등장 괄호 풀이는 짧은 뜻 그대로
             g["meaning"] = gloss_line(g["term"], g["meaning"], g.get("full") or full.get(g["term"]))
+    TIPS.clear()
+    TIPS.update({g["term"]: g["meaning"] for g in draft.get("glossary") or [] if g.get("meaning")})      # 툴팁은 원래 이름까지 포함
     images, imgs = [], {}
     loader = ctx.get("image_loader")
     for i, a in enumerate(draft["articles"]):
@@ -759,6 +762,7 @@ def build_all(draft, ctx):
     for mode in ("eml", "preview"):
         html_doc, text = _build(draft, ctx, imgs, mode, sink)
         out["html_" + mode] = html_doc
+    TIPS.clear()          # 다음 호출에 새지 않게(build_all 안에서만 쓴다)
     out["text"] = text
     out["radar_entries"] = sink.get("radar_entries", [])
     out["layout"] = layout_check(draft, ctx, out["html_preview"])      # S6 레이아웃 규칙 점검(9.8, 2026-12-07)      # 누적 레이더 대장에 쌓을 이번 주 칸(S8이 저장)
@@ -1072,7 +1076,7 @@ def build_eml(draft, ctx, built):
 
 
 # S6 레이아웃 규칙 점검(9.8, 2026-12-07): 발송 확인·S8이 발송본 HTML로 확인한다 ------------------------------------
-LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목"]
+LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목", "용어 사전"]
 
 
 def layout_check(draft, ctx, html_doc):
@@ -1161,6 +1165,19 @@ def layout_check(draft, ctx, html_doc):
     for m in re.findall(r"기사 (\d{2}) · ", h):
         if m not in nums:
             bad("번호 일치", f"숫자 캡션의 기사 번호 {m}가 없음")
+    # 용어 사전: 모든 용어에 원래 이름(영문 full name)이 있어야 한다(영어 낱말 용어 'Sub Fab'·'Physical AI'처럼 이미 영어면 예외)
+    fullmap = ctx.get("glossary_full") or {}
+    for g in draft.get("glossary") or []:
+        if not g.get("meaning"):
+            continue
+        t = g["term"]
+        full_t = g.get("full") or fullmap.get(t) or ""
+        if re.fullmatch(r"[A-Za-z][A-Za-z ]*", t) and " " in t:
+            continue
+        if full_t and full_t.casefold() == t.casefold():
+            continue          # 약어가 아니라 이름이라 풀어 쓸 말이 없는 용어(예: ADClaw)
+        if not full_t or (full_t not in g["meaning"] and not g["meaning"].startswith(full_t)):
+            bad("용어 사전", f"용어 '{t}'에 원래 이름(full name)이 없음 — glossary.yaml full_names에 추가하세요")
     # 삭제 항목
     if re.search(r"제\s*\d+\s*호|ISSUE\s*\d", re.sub(r"<[^>]+>", " ", h)):
         bad("삭제 항목", "호수 표기가 남아 있음")

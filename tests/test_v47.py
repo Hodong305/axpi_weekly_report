@@ -620,6 +620,9 @@ def test_s6_layout_rules_pass_and_catch_violations():
         for e in m.get("evidence_ids") or []:
             c["doc_urls"].setdefault(e.split("/")[0], "https://example.org/more")
     c["source_links"] = True
+    from internal import glossary as _gl
+    c["glossary_full"] = _gl.load_full(ROOT / "glossary.yaml")
+    c["glossary_full"].update({"RCA": "Root Cause Analysis", "서브팹": "Sub Fab", "가상 계측": "Virtual Metrology"})      # 시험 원고의 용어
     out = render.build_all(d, c)
     assert out["layout"] == [], out["layout"]
     h = out["html_preview"]
@@ -663,3 +666,17 @@ def test_cumulative_radar_total_matches_shown_rows_and_is_email_safe():
     assert "<div" not in bars and "<span" not in bars and bars.count('bgcolor="#111111" style="height:1px') == 1   # 밑줄은 1px 한 줄
     assert f'width="{render.RADAR_COL}"' in bars and 'href="#art-03"' in bars
     assert render.radar_bars([3, 0, 0, 0], small=True).startswith(render.radar_bars([1, 0, 0, 0])[:150])   # 합계 줄도 같은 폭·정렬
+
+
+def test_tooltip_shows_full_name_and_meaning_while_body_parenthesis_stays_short():
+    """툴팁(title)에는 '원래 이름 · 풀이'가 뜨고, 본문 첫 등장 괄호·텍스트본 풀이는 짧은 뜻 그대로다(2026-12-07)."""
+    d = sample()
+    for a in d["articles"]:
+        if a["slot"] == "core":
+            a["body"] = a["body"] + " AMHS 연계도 있다."
+            break
+    c = ctx("S6")
+    c["glossary_full"] = {"AMHS": "Automated Material Handling System", "RCA": "Root Cause Analysis", "서브팹": "Sub Fab", "가상 계측": "Virtual Metrology"}
+    h = render.build_all(d, c)["html_preview"]
+    assert 'title="Automated Material Handling System · ' in h
+    assert render.TIPS == {}

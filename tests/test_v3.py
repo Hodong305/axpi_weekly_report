@@ -103,21 +103,21 @@ def test_s7_proposes_glossary_for_unknown_acronym_and_pipeline_appends(tmp_path)
         def r_s6_glossary(self, user):
             info = json.loads(re.search(r"\[작성 지침\]\n(\{.*\})", user).group(1))
             assert info["term"] == "QWXZ" and "<source" in user
-            return {"term": "QWXZ", "meaning": "시험용 가상 약어 설비", "evidence_ids": [f"{pick_doc(user)}/P1"]}
+            return {"term": "QWXZ", "meaning": "시험용 가상 약어 설비", "full_name": "Qwxz Test Zone", "evidence_ids": [f"{pick_doc(user)}/P1"]}
     c = C()
     io = FakeIO(["1", 'A1 B1 G1:"직접 고친 풀이"', "1"])
     assert Pipeline(st, Judge(c), io).start(pkg) == 0
     r2 = next(l for l in io.out if l.startswith("━━ 검토 요청 ② 머리부·제목"))
-    assert "  G1 QWXZ = 시험용 가상 약어 설비 (모델 제안)" in r2 and "  G2 " not in r2          # AMHS는 glossary 용어라 [G]에 나오지 않는다
+    assert "  G1 QWXZ = 시험용 가상 약어 설비 [원래 이름: Qwxz Test Zone] (모델 제안)" in r2 and "  G2 " not in r2          # AMHS는 glossary 용어라 [G]에 나오지 않는다
     d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
     by = {g["term"]: g for g in d["glossary"]}
-    assert by["QWXZ"] == {"term": "QWXZ", "meaning": "직접 고친 풀이", "source": "editor"} and by["AMHS"]["source"] == "glossary"
+    assert by["QWXZ"] == {"term": "QWXZ", "meaning": "직접 고친 풀이", "source": "editor", "full": "Qwxz Test Zone"} and by["AMHS"]["source"] == "glossary"
     gfile = (tmp_path / "glossary.yaml").read_text(encoding="utf-8")
     assert "  QWXZ: 직접 고친 풀이" in gfile and "검토 요청 ②에서 확정" in gfile
     assert "  # 제조·공정" in gfile and (ROOT / "glossary.yaml").read_text(encoding="utf-8").count("QWXZ") == 0        # 저장소 파일은 건드리지 않았다
     html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     # 기본 B6는 툴팁: 용어에 title로 풀이를 단다. 용어 사전에도 싣는다
-    assert '<span title="직접 고친 풀이" style="border-bottom:1px dotted #8a94a6;cursor:help;">QWXZ</span>' in html_doc
+    assert '<span title="Qwxz Test Zone · 직접 고친 풀이" style="border-bottom:1px dotted #8a94a6;cursor:help;">QWXZ</span>' in html_doc
     assert "이번 호 용어 사전" in html_doc and "시험용" not in html_doc
     txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
     assert "QWXZ(직접 고친 풀이)" in txt                    # 텍스트본은 괄호 풀이 그대로
@@ -387,3 +387,12 @@ def test_append_full_names(tmp_path):
     assert gl.load_full(q) == {"ZZ": "Zeta Zone"} and gl.append_full_names(q, [("ZZ", "Other")]) == 0
     gl.append_terms(q, [("NEW", "새 풀이")], "W1")
     assert gl.load(q)[0] == {"ZZ": "풀이", "NEW": "새 풀이"} and gl.load_full(q) == {"ZZ": "Zeta Zone"}
+
+
+def test_every_glossary_term_has_full_name_except_english_phrases():
+    """glossary.yaml의 모든 용어에 원래 이름(full_names)이 있다. 이미 영어인 두 낱말 용어(Sub Fab·Physical AI)만 예외(2026-12-07)."""
+    terms, _ = gl.load(ROOT / "glossary.yaml")
+    full = gl.load_full(ROOT / "glossary.yaml")
+    missing = [t for t in terms if t not in full and not (re.fullmatch(r"[A-Za-z][A-Za-z ]*", t) and " " in t)]
+    assert missing == [], missing
+    assert full["CES"] == "Consumer Electronics Show" and full["JCET"].startswith("Jiangsu")

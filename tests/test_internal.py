@@ -235,7 +235,7 @@ class FakeClient:
 
     def r_s6_glossary(self, user):
         info = json.loads(re.search(r"\[작성 지침\]\n(\{.*\})", user).group(1))
-        return {"term": info["term"], "meaning": "모델이 제안한 풀이", "evidence_ids": [f"{pick_doc(user)}/P1"]}
+        return {"term": info["term"], "meaning": "모델이 제안한 풀이", "full_name": "Sample Full Name", "evidence_ids": [f"{pick_doc(user)}/P1"]}
 
 
 def _seg(user, doc_id):
