@@ -1071,6 +1071,7 @@ class Pipeline:
         from .radar import load_history, save_history
         ctx["glossary_full"] = glossmod.load_full(self.s.ensure_glossary())
         ctx["term_style"] = self.cfg.get("term_style") or {}
+        ctx["newsletter_file_name"] = self.cfg.get("newsletter_file_name")         # 메일 첨부 HTML 이름(2026-12-07)
         ctx["radar_history"] = load_history(self.s.radar_ledger_path)                   # 누적 레이더(9.8, 2026-12-06): 지난 호까지의 칸
         ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}

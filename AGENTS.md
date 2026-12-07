@@ -121,7 +121,7 @@
    - `[M 누락 점검]`(설계서 9.5.1)에 실리지 않은 중요 후보(수집 실패·자동 판정 실패·중복 판정 제외·경계 아래·경쟁사 자료 제외)가 나오면 사용자에게 그대로 알린다. 전체 추적은 `review/{주차}-trace.csv`. 싣을지는 사용자가 정한다.
 6. **[발송 확인]**: 분량·출처·경고 요약 앞에 경쟁사 레이더 초안 요약과 `review/{주차}-radar.yaml` 경로가 나온다. 9번 규칙대로 사용자가 지적한 칸만 고친 뒤 사용자가 `1`(발송본 생성) 또는 `2`(검토 ②로)를 고른다.
    - 답은 `python -m internal resume --answer "응답"`으로 넘긴다. 이어지는 질문(상한 확인 등)은 `--answer`를 여러 번 쓴다.
-7. 결과: `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지 HTML, 이름은 설정 `newsletter_file_name`), `newsletter.eml`(메일 본문으로 보낼 때의 초안), `newsletter.txt`(텍스트본). 사용자가 `.eml`을 열어 받는 사람을 넣고 보낸다. 같은 단계에서 사건 대장(`ledger/events.jsonl`)과 용어 사전(`glossary.yaml`)이 갱신된다.
+7. 결과: `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지 HTML, 이름은 설정 `newsletter_file_name`), `newsletter.eml`(메일 본문으로 보낼 때의 초안. 같은 소식지 HTML이 첨부로도 붙어 있다, 2026-12-07), `newsletter.txt`(텍스트본). 사용자가 `.eml`을 열어 받는 사람을 넣고 보낸다. 같은 단계에서 사건 대장(`ledger/events.jsonl`)과 용어 사전(`glossary.yaml`)이 갱신된다.
 
 ## 원고 문체(사내 모델 프롬프트)
 

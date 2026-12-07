@@ -67,6 +67,7 @@ def main():
     from internal import glossary as glossmod
     ctx["glossary_full"] = glossmod.load_full(s.ensure_glossary())
     ctx["term_style"] = cfg.get("term_style") or {}
+    ctx["newsletter_file_name"] = cfg.get("newsletter_file_name")
     ctx["radar_history"] = load_history(s.radar_ledger_path)        # 누적 레이더: 지난 호까지의 대장(이번 호 줄은 무시하고 다시 만든다)
     built = render.build_all(d, ctx)
     lay = built.get("layout") or []      # S6 레이아웃 규칙 점검(9.8, 2026-12-07): 발송 확인과 같은 검사

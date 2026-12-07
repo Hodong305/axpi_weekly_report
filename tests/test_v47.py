@@ -631,3 +631,13 @@ def test_s6_layout_rules_pass_and_catch_violations():
               .replace('<span style="color:#ffd60a;">Weekly News</span>', "Weekly News"))
     rules = {p["rule"] for p in render.layout_check(arts, c, broken)}
     assert {"목차 앵커", "RETURN", "마스트헤드"} <= rules
+
+
+def test_s6_punch_box_has_article_number_and_topic():
+    """가장 놀라운 숫자 상자에도 숫자 타일처럼 '기사 NN · 분류'를 단다(2026-12-07)."""
+    d = sample()
+    out = render.build_all(d, ctx("S6"))
+    h = out["html_preview"]
+    sec = h[h.index("숫자로 보는 이번 주"):]
+    box = sec[:sec.index(d["punch"]["twist"]) + 400]
+    assert re.search(r"기사 \d{2} · ", box)
