@@ -118,7 +118,7 @@ SUMMARY_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
 
 GLOSSARY_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["term", "meaning", "evidence_ids"],
                    "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "minLength": 1},
-                                  "kind": {"enum": ["term", "name"]},
+                                  "kind": {"enum": ["term", "name"]}, "full_name": {"type": "string"},
                                   "evidence_ids": {"type": "array", "items": {"type": "string"}}}}
 
 
@@ -475,9 +475,9 @@ def apply_header(draft, h):
 
 
 def published_events(events):
-    """원고에 들어갈 사건: 핵심 → 단신 순, 각각 rank 순."""
+    """원고에 들어갈 사건: 핵심 → 단신 순, 각 지면 안에서 칩메이커(T1) 먼저(9.8, 2026-12-07), 그다음 rank 순."""
     return sorted([e for e in events if e["slot"] in ("core", "brief")],
-                  key=lambda e: (e["slot"] != "core", e["rank"] or 9999, e["event_id"]))
+                  key=lambda e: (e["slot"] != "core", e.get("primary_topic") != "T1_CHIPMAKER", e["rank"] or 9999, e["event_id"]))
 
 
 def status_draft(issue_week, counts, excluded_count=0):
@@ -580,7 +580,10 @@ def gen_glossary(judge, term, contexts, records):
         return None
     if r.get("kind") == "name":          # 회사·제품·모델·기관·행사 이름은 용어 사전에 싣지 않는다(9.8 용어 사전, 2026-12-03)
         return {"term": term, "meaning": "", "source": "name"}
-    return {"term": term, "meaning": r["meaning"].strip(), "source": "model"}
+    out = {"term": term, "meaning": r["meaning"].strip(), "source": "model"}
+    if (r.get("full_name") or "").strip():          # 약어의 원래 이름(2026-12-07): 용어 사전 풀이 맨 앞에 붙는다
+        out["full"] = r["full_name"].strip()
+    return out
 
 
 def gloss_tautology(term, meaning):

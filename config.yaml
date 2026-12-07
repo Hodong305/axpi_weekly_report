@@ -139,6 +139,7 @@ internal:
   supplement_max: 0           # 보강 대상 최대 건수. 0 = '분야 판정 불가' 자료 전부(2026-12-04). 경쟁사가 보이는 자료 먼저
   partial_to_score: true      # 본문 재분류 "부분 관련"(1) 보류 중 경쟁사·당사·지정 행사 자료는 채점으로 보낸다(지면은 점수로, 설계서 9.3, 2026-12-07)
   partial_to_score_terms: [SEMICON, 세미콘]   # 지정 행사·키워드(제목·발행처에 있으면 채점으로)
+  term_style: {서브팹: Sub Fab, 팹 AI: Fab AI}   # 업계 표기 통일(2026-12-07): 원고 글 칸의 왼쪽 말을 오른쪽 영문 표기로(출처 원제는 그대로)
   humanize_pass: true         # 원고 글투 다듬기(humanizer 단계): S6 끝에서 원고 전체를 모델이 한 번 다듬는다. 숫자·영문 표기·글자 수를 어긴 칸은 원래 문장(설계서 9.6 11번)
   radar_draft: true           # 경쟁사 레이더 초안: 원고 단계(S7 끝) 모델이 칩메이커 기사마다 영역·단계를 정해 radar.yaml에 미리 채운다(편집자는 특이사항만 고침, 설계서 9.8)
   review1_ask_stage1_hold: true  # 1단계 '분야 판정 불가' 보류 자료도 검토 요청 ①을 부를지. 사외 프로필(config.external.yaml)은 false
@@ -151,7 +152,7 @@ internal:
   more_line_chars: 120        # 더 볼 거리: 무슨 자료인지 + 왜 볼 만한지
   newsletter_name: "Global FAB 제조 AX Weekly News"   # 머리띠 첫 줄(2026-12-03 사용자 확정). S6·B3 등은 끝 두 단어(Weekly News)를 강조색으로 쓴다
   newsletter_tagline: "반도체 제조 분야 글로벌 AX 기술 동향 및\n주요 산업 이슈 공유를 통한 AX Insight 제공"   # 머리띠 둘째 줄(작은 글씨). \n은 줄바꿈(S6), 텍스트본에서는 띄어쓰기
-  newsletter_publisher: "메모리 제조기술센터 MTC AX/PI팀 발행"   # S6 노란 띠 왼쪽(오른쪽은 대상 기간 2026-11-15 ~ 11-21)
+  newsletter_publisher: "메모리 제조기술센터 · MTC AX/PI팀 발행"   # S6 노란 띠 왼쪽(오른쪽은 대상 기간 2026-11-15 ~ 11-21)
   newsletter_schedule: "매주 화요일 07시 발행"                  # S6 머리띠 오른쪽 주차(2026-W48) 아래 작은 글씨
   newsletter_team: "삼성전자 DS부문 메모리 제조기술센터(MTC) AX/PI팀"   # 꼬리말 소개("…팀이 매주 화요일 보내는")
   image_caption_chars: 40       # 대표 이미지 설명(새로 쓴 문장)

@@ -462,5 +462,5 @@ def test_verify_static_allows_only_embedded_images():
 def strip_allowed_links(doc):
     """발송본에서 허용된 링크(기사 이동 #art-NN·브리핑 복귀 #briefing, 출처 원문 class="src")를 뺀 나머지. 그 밖의 http·<a 는 없어야 한다."""
     import re as _re
-    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>', "", doc)
+    doc = _re.sub(r'<a href="#(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>', "", doc)
     return _re.sub(r'<a href="https?://[^"]+" class="src"[^>]*>', "", doc)

@@ -82,7 +82,7 @@ _IMG = re.compile(r"<img\b[^>]*>", re.I)
 _IMG_SRC = re.compile(r'\bsrc="(cid:[^"]+|data:image/(?:jpeg|png);base64,[A-Za-z0-9+/=]+)"')
 
 
-_ANCHOR_LINK = re.compile(r'<a href="#(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|radar|radar-all)"[^>]*>', re.I)   # 브리핑 번호 → 기사, 기사 끝 RETURN → 브리핑(같은 문서 안)
+_ANCHOR_LINK = re.compile(r'<a href="#(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>|<a name="(?:art-\d{2}|briefing|top|radar|radar-all)"[^>]*>', re.I)   # 브리핑 번호 → 기사, 기사 끝 RETURN → 브리핑(같은 문서 안)
 _SOURCE_LINK = re.compile(r'<a href="https?://[^"<>\s]+" class="src"[^>]*>', re.I)       # 출처 원문 링크(source_links를 켰을 때만)
 
 
@@ -243,7 +243,7 @@ def name_html(name, accent, theme=None):
 
 def glossed(draft, top=False):
     """첫 등장에 풀이를 붙인 조각들. 반환: {칸 키: [(조각, 풀이 또는 None)]}  (제목·헤드라인·총론에는 붙이지 않는다)"""
-    meanings = {g["term"]: g["meaning"] for g in draft.get("glossary") or [] if g.get("meaning")}
+    meanings = {g["term"]: g.get("short") or g["meaning"] for g in draft.get("glossary") or [] if g.get("meaning")}
     fields = [(k, _s(t)) for k, t in gloss_fields(draft, top)]
     segs, _ = annotate(fields, meanings)
     return segs
@@ -564,9 +564,7 @@ def radar_table_html(cum, th, rows, own_shade=""):
                 f'{html.escape(r["name"])}</td>{tds}</tr>')
 
     body = "".join(tr(r) for r in rows if r.get("_sep") is None)
-    if not any(r["now"] and not r["own"] for r in rows) and not any(r.get("_sep") for r in rows):
-        body += (f'<tr><td colspan="{len(cols) + 1}" align="center" height="40" style="{cell}text-align:center;padding:10px;font-size:13px;'
-                 f'font-weight:bold;color:{th.get("muted", "#777777")};">{html.escape(RADAR_EMPTY_TEXT)}</td></tr>')
+    # 2026-12-07: 표 아래 '제조 AI 소식 없음' 행은 싣지 않는다(이번 주 소식 없는 경쟁사는 '전체 보기' 별첨에만)
     seps = [r for r in rows if r.get("_sep")]
     if seps:
         body += (f'<tr><td colspan="{len(cols) + 1}" style="{cell}padding:4px 10px;font-size:11px;font-weight:bold;color:{th.get("muted", "#777777")};'
@@ -677,6 +675,27 @@ def html_file_name(issue_week, pattern=None):
     return name + ".html"
 
 
+def order_articles(draft):
+    """기사 순서(9.8, 2026-12-07): 핵심 → 단신, 각 지면 안에서 칩메이커(T1) 기사를 먼저 두고 나머지는 원래(점수) 순서를 지킨다.
+    번호는 이 순서로 01부터 매기므로 목차·앵커·레이더 배지·숫자 캡션이 모두 같은 번호를 쓴다. 원고 dict를 그 자리에서 정렬한다."""
+    arts = draft.get("articles") or []
+    draft["articles"] = sorted(arts, key=lambda a: (a["slot"] != "core", LABEL_CODE.get((a.get("tags") or [""])[0], "B") != "T1"))
+    return draft
+
+
+def week_html(week, accent, rest="#ffffff"):
+    """마스트헤드 주차(2026-12-07): '2026-'은 강조색, 'W48'은 흰색."""
+    y, _, w = week.partition("-")
+    return f'<span style="color:{accent};">{html.escape(y)}-</span><span style="color:{rest};">{html.escape(w)}</span>' if w else html.escape(week)
+
+
+def src_link(text_html, url):
+    """출처 원문 링크(9.8, 2026-12-07): 출처 문구 자체에 원문 주소를 건다. 주소가 없으면 문구만."""
+    if not (url or "").startswith(("http://", "https://")):
+        return text_html
+    return f'<a href="{html.escape(url, quote=True)}" class="src" style="color:#555555;text-decoration:underline;">{text_html}</a>'
+
+
 def build(draft, ctx):
     """미리 보기용 HTML(이미지는 data URI)과 텍스트본. 반환: (html, text)"""
     r = build_all(draft, ctx)
@@ -692,6 +711,14 @@ def build_all(draft, ctx):
     for m in draft.get("more") or []:
         if m.get("credit"):
             m["credit"] = fix_credit_publisher(m["credit"])
+    order_articles(draft)                 # 기사 순서(9.8, 2026-12-07): 지면마다 칩메이커 먼저, 번호는 정렬 뒤 01부터
+    from .glossary import apply_term_style, gloss_line
+    apply_term_style(draft, ctx.get("term_style"))     # 업계 표기 통일(2026-12-07, 예전 원고 안전망): 서브팹 → Sub Fab, 팹 AI → Fab AI
+    full = ctx.get("glossary_full") or {}             # 약어의 원래 이름을 용어 사전 풀이 맨 앞에(2026-12-07)
+    for g in draft.get("glossary") or []:
+        if g.get("meaning"):
+            g["short"] = g["meaning"]                  # 본문 첫 등장 괄호 풀이는 짧은 뜻 그대로
+            g["meaning"] = gloss_line(g["term"], g["meaning"], g.get("full") or full.get(g["term"]))
     images, imgs = [], {}
     loader = ctx.get("image_loader")
     for i, a in enumerate(draft["articles"]):
@@ -708,7 +735,8 @@ def build_all(draft, ctx):
         html_doc, text = _build(draft, ctx, imgs, mode, sink)
         out["html_" + mode] = html_doc
     out["text"] = text
-    out["radar_entries"] = sink.get("radar_entries", [])      # 누적 레이더 대장에 쌓을 이번 주 칸(S8이 저장)
+    out["radar_entries"] = sink.get("radar_entries", [])
+    out["layout"] = layout_check(draft, ctx, out["html_preview"])      # S6 레이아웃 규칙 점검(9.8, 2026-12-07)      # 누적 레이더 대장에 쌓을 이번 주 칸(S8이 저장)
     return out
 
 
@@ -758,7 +786,7 @@ def _build(draft, ctx, imgs, mode, sink=None):
         out = []
         for c, u in credit_parts(a):
             t = html.escape(_s(c))
-            out.append(f'{t} <a href="{html.escape(u, quote=True)}" class="src" style="color:#555555;text-decoration:underline;">원문</a>' if u.startswith(("http://", "https://")) else t)
+            out.append(src_link(t, u))
         return " / ".join(out)
 
     def art(i, a):
@@ -839,7 +867,10 @@ def _build(draft, ctx, imgs, mode, sink=None):
         if not groups or groups[-1]["heading"] != head:
             groups.append({"heading": head, "icon": TOPIC_ICON[code], "fg": th["topic"][code][0], "items": [],
                            "marker_html": number_marker(th, code) if b3 else "", "pill_html": topic_pill(th, code)})
-        groups[-1]["items"].append({"line_html": to_html(segs[("more", j, "line")], gmode), "credit": m["credit"]})
+        mdoc = next((e.split("/")[0] for e in m.get("evidence_ids") or [] if e.split("/")[0] in doc_urls), m.get("ref"))
+        groups[-1]["items"].append({"line_html": to_html(segs[("more", j, "line")], gmode), "credit": m["credit"],
+                                    "credit_html": src_link(html.escape(_s(m["credit"])), doc_urls.get(mdoc, "")) if links_on
+                                    else html.escape(_s(m["credit"]))})
     status = [{"name": n, "result": r} for n, r in ctx["status_rows"]] if ctx["issue_type"] == "현황호" else []
     corr = [f"{c.get('event_key', '')} 이전 표현 「{c['before']}」 → 수정 표현 「{c['after']}」 ({c.get('date', '')})" for c in ctx.get("corrections") or []]
     gl = [g for g in draft.get("glossary") or [] if g.get("meaning")]
@@ -865,7 +896,7 @@ def _build(draft, ctx, imgs, mode, sink=None):
          "has_image": bool(imgs),
          "hero_dark": th["hero_dark"], "hero_light": not th["hero_dark"],
          "title_tag": f"{ctx['newsletter_name']} {ctx['issue_week']} {draft['issue_title']}", "name": ctx["newsletter_name"],
-         "name_html": name_html(ctx["newsletter_name"], th["accent"], th), "tagline": ctx["newsletter_tagline"].replace("\n", " "), "team": ctx["newsletter_team"],
+         "name_html": name_html(ctx["newsletter_name"], th["accent"], th), "week_html": week_html(ctx["issue_week"], th["accent"]), "tagline": ctx["newsletter_tagline"].replace("\n", " "), "team": ctx["newsletter_team"],
          "tagline_html": "<br>".join(html.escape(_s(x)) for x in ctx["newsletter_tagline"].split("\n")),     # S6: 설정의 \n에서 줄을 바꾼다
          "publisher": ctx.get("newsletter_publisher") or ctx["newsletter_team"], "schedule": ctx.get("newsletter_schedule") or "",
          "period_compact": period_compact(ctx["period"]),
@@ -891,14 +922,14 @@ def ctx_theme_flag(ctx, key):
 
 def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3=False, show_body=True):
     imgs = imgs or {}
-    L = [f"{ctx['newsletter_name']} · 제{ctx['issue_no']}호 · {ctx['issue_week']}", ctx["newsletter_tagline"].replace("\n", " "),
+    L = [f"{ctx['newsletter_name']} · {ctx['issue_week']}", ctx["newsletter_tagline"].replace("\n", " "),     # 호수 표기 없음(2026-12-07)
          f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 설비사 · 03 제조 솔루션 · 04 Physical AI" if b3 else
          "칩메이커 · 설비사 · 제조 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
          "🏭 칩메이커 · ⚙️ 설비사 · 📊 제조 솔루션 · 🤖 Physical AI", "",
          "[이번 주 헤드라인]", draft["issue_title"], "", "[한 줄 요약]", to_plain(segs[("summary",)]) if ("summary",) in segs else draft["summary"], ""]
     if t["tldr"]:
         brief_name = "30초 브리핑" if t.get("show_footer", True) else "이번 주 브리핑"   # B6·S4는 HTML과 같은 이름
-        L.append(f"[{brief_name}] 전체 약 {t['read_min']}분 · 이것만 읽으면 약 {t['skim_sec']}초")
+        L.append(f"[{brief_name}]")      # 읽는 시간 표기 없음(2026-12-07)
         L += [f"{x['num']} {x.get('line_plain', x['line'])}" for x in t["tldr"]] + [""]
     L += t.get("overview_text") or []
     if note:
@@ -997,3 +1028,103 @@ def build_eml(draft, ctx, built):
         maintype, subtype = mime.split("/")
         html_part.add_related(data, maintype, subtype, cid=f"<{cid}>")
     return msg
+
+
+# S6 레이아웃 규칙 점검(9.8, 2026-12-07): 발송 확인·S8이 발송본 HTML로 확인한다 ------------------------------------
+LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목"]
+
+
+def layout_check(draft, ctx, html_doc):
+    """S6 기본 규칙이 발송본에 적용됐는지 본다. draft는 order_articles를 거친 원고(build_all 안의 사본).
+    반환: 문제 목록 [{rule, message}] (비어 있으면 통과)."""
+    th = load_themes().get(ctx.get("theme", "A"), {})
+    if not th.get("layout_rules") or not [a for a in draft.get("articles") or [] if a["slot"] in ("core", "brief")]:
+        return []      # 게재 기사가 없는 호(현황호)는 목차·기사 규칙이 없다
+    out = []
+    bad = lambda rule, msg: out.append({"rule": rule, "message": msg})
+    arts = [a for a in draft.get("articles") or [] if a["slot"] in ("core", "brief")]
+    nums = [f"{n:02d}" for n in range(1, len(arts) + 1)]
+    h = html_doc
+    # 목차 앵커: 맨 위 Top 앵커, 목차의 번호와 제목 모두 기사로
+    if not re.search(r'<a name="top"', h):
+        bad("목차 앵커", "목차에 Top 앵커(#top)가 없음")
+    toc = h[h.find('name="top"'):h.find("<!-- 경쟁사 레이더") if "<!-- 경쟁사 레이더" in h else len(h)]
+    for n in nums:
+        if toc.count(f'href="#art-{n}"') < 2:
+            bad("목차 앵커", f"목차 {n}번의 번호·제목이 모두 기사로 이어지지 않음")
+        if f'name="art-{n}"' not in h:
+            bad("목차 앵커", f"기사 {n}번의 앵커가 없음")
+    # 기사별 블록
+    starts = [(n, h.find(f'<a name="art-{n}"')) for n in nums]
+    ends = [s for _, s in starts[1:]] + [min(i for i in (h.find("더 볼 거리</div>"), h.find("이번 호 용어 사전"), len(h)) if i > 0)]
+    links_on = bool(ctx.get("source_links")) and bool(ctx.get("doc_urls"))
+    for (n, s), e, a in zip(starts, ends, arts):
+        if s < 0:
+            continue
+        blk = h[s:e]
+        ret = blk.find('href="#top"')
+        if ret < 0 or "RETURN" not in blk[ret:ret + 120]:
+            bad("RETURN", f"기사 {n}번 끝에 #top으로 가는 RETURN이 없음")
+        else:
+            src_i, term_i = blk.find("출처 · "), blk.find("검색어 · ")
+            if ret < max(src_i, term_i) or "align=\"right\"" not in blk[max(0, ret - 400):ret]:
+                bad("RETURN", f"기사 {n}번 RETURN이 출처·검색어 줄 아래 오른쪽이 아님")
+        if links_on:
+            line = blk[blk.find("출처 · "):]
+            line = line[:line.find("</div>")]
+            if line.count('class="src"') < len(a.get("credits") or []):
+                bad("출처 링크", f"기사 {n}번 출처 {len(a.get('credits') or [])}건 중 원문 링크 {line.count('class=\"src\"')}건")
+            if len(a.get("credits") or []) > 1 and line.count(" / ") < len(a["credits"]) - 1:
+                bad("출처 링크", f"기사 {n}번 여러 출처가 슬래시로 구분되지 않음")
+            if a["slot"] == "brief" and any(nm in re.sub(r"<[^>]+>", "", line) for nm in ("· 칩메이커", "· 설비사", "· 제조 솔루션", "· Physical AI", "· 단신")):
+                bad("삭제 항목", f"단신 {n}번 출처 줄에 분류 표기가 있음")
+        want = 1 + len({t for t in a.get("sub_topics") or [] if TOPIC_CODE.get(t) and TOPIC_CODE[t] != LABEL_CODE.get((a.get("tags") or [""])[0])})
+        got = len(re.findall(r'display:inline-block;background:[^;]+;color:[^;]+;font-size:11\.5px;font-weight:900;letter-spacing:0\.5px', blk[:blk.find("</td>") + 600]))
+        if got != want:
+            bad("분류 뱃지", f"기사 {n}번 분류 뱃지 {got}개(필요 {want}개)")
+    if links_on:
+        more_blk = h[h.find("더 볼 거리</div>"):h.find("<!--", h.find("더 볼 거리</div>")) if "더 볼 거리</div>" in h else 0]
+        items = more_blk.count("■ ")
+        if items and more_blk.count('class="src"') < items:
+            bad("출처 링크", f"더 볼 거리 {items}건 중 원문 링크 {more_blk.count('class=\"src\"')}건")
+    # 마스트헤드·메타 바
+    name, week = ctx.get("newsletter_name", ""), ctx.get("issue_week", "")
+    acc = th.get("accent", "")
+    if name.endswith("Weekly News") and f'<span style="color:{acc};">Weekly News</span>' not in h:
+        bad("마스트헤드", "'Weekly News'만 강조색이 아님")
+    y, _, w = week.partition("-")
+    if f'<span style="color:{acc};">{y}-</span><span style="color:#ffffff;">{w}</span>' not in h:
+        bad("마스트헤드", f"주차 표기가 '{y}-'(강조색)·'{w}'(흰색)가 아님")
+    for txt, rule in ((ctx.get("newsletter_schedule"), "마스트헤드"), (ctx.get("newsletter_publisher"), "메타 바"),
+                      (period_compact(ctx.get("period", "")), "메타 바")):
+        if txt and html.escape(txt) not in h:
+            bad(rule, f"'{txt}' 표기가 없음")
+    tag1 = (ctx.get("newsletter_tagline") or "").split("\n")[0]
+    if tag1 and html.escape(tag1) not in h:
+        bad("마스트헤드", "부제가 없음")
+    # 기사 순서: 각 지면에서 칩메이커가 먼저
+    for slot in ("core", "brief"):
+        codes = [LABEL_CODE.get((a.get("tags") or [""])[0], "B") for a in arts if a["slot"] == slot]
+        if "T1" in codes and codes[0] != "T1":
+            bad("기사 순서", f"{'핵심' if slot == 'core' else '단신'} 첫 기사가 칩메이커가 아님")
+    # 번호 일치: 레이더 배지·숫자 캡션이 기사 번호 안에 있어야
+    for m in re.findall(r'href="#art-(\d{2})"', h):
+        if m not in nums:
+            bad("번호 일치", f"없는 기사 번호 {m}로 가는 링크")
+    for m in re.findall(r"기사 (\d{2}) · ", h):
+        if m not in nums:
+            bad("번호 일치", f"숫자 캡션의 기사 번호 {m}가 없음")
+    # 삭제 항목
+    if re.search(r"제\s*\d+\s*호|ISSUE\s*\d", re.sub(r"<[^>]+>", " ", h)):
+        bad("삭제 항목", "호수 표기가 남아 있음")
+    if re.search(r"약 \d+분|분 읽기|읽는 시간", re.sub(r"<[^>]+>", " ", h)):
+        bad("삭제 항목", "읽는 시간 표기가 남아 있음")
+    if RADAR_EMPTY_TEXT in h:
+        bad("삭제 항목", "레이더 '제조 AI 소식 없음' 행이 남아 있음")
+    seen, uniq = set(), []
+    for p in out:
+        k = (p["rule"], p["message"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(p)
+    return uniq

@@ -15,6 +15,66 @@ def load(path):
     return {str(k): str(v) for k, v in (d.get("terms") or {}).items()}, set(d.get("common") or [])
 
 
+def load_full(path):
+    """약어의 원래 이름(영문 full name) {용어: 이름}. glossary.yaml의 full_names(2026-12-07). 없으면 빈 dict."""
+    d = yaml.safe_load(open(path, encoding="utf-8").read()) or {}
+    return {str(k): str(v) for k, v in (d.get("full_names") or {}).items()}
+
+
+def gloss_line(term, meaning, full=None):
+    """용어 사전 한 줄의 풀이 칸: 원래 이름이 있으면 맨 앞에 둔다. 예: 'Chemical Mechanical Polishing · 화학적 기계 연마'."""
+    return f"{full} · {meaning}" if full and full.casefold() != term.casefold() and full not in meaning else meaning
+
+
+def apply_term_style(draft, style):
+    """업계 표기 통일(2026-12-07, 설정 term_style: {서브팹: Sub Fab, 팹 AI: Fab AI}). 원고의 글 칸(제목·요약·본문·수치 설명·더 볼 거리)만
+    바꾸고 출처(원제)·검색어·근거 ID는 건드리지 않는다. 원고 dict를 그 자리에서 고친다. 반환: 바꾼 횟수."""
+    if not style:
+        return 0
+    pats = [(re.compile((r"(?<![가-힣A-Za-z])" if re.match(r"[가-힣]", k) else r"(?<![A-Za-z0-9])") + re.escape(k)), v)
+            for k, v in sorted(style.items(), key=lambda kv: -len(kv[0]))]
+    n = 0
+
+    def fix(text):
+        nonlocal n
+        if not isinstance(text, str):
+            return text
+        for pat, v in pats:
+            text, k = pat.subn(v, text)
+            n += k
+        return text
+
+    def fix_list(node, key):
+        if isinstance(node.get(key), list):
+            node[key] = [fix(x) if isinstance(x, str) else x for x in node[key]]
+    def setf(node, k):
+        if isinstance(node.get(k), str):
+            node[k] = fix(node[k])
+    for k in ("issue_title", "summary"):
+        setf(draft, k)
+    fix_list(draft, "issue_title_candidates")
+    fix_list(draft, "summary_candidates")
+    for p in ([draft.get("punch")] if draft.get("punch") else []) + list(draft.get("punch_candidates") or []):
+        for k in ("text", "twist"):
+            setf(p, k)
+    for a in draft.get("articles") or []:
+        for k in ("title", "deck", "body", "watch"):
+            setf(a, k)
+        fix_list(a, "title_alternatives")
+        for k, v in list((a.get("points") or {}).items()):
+            a["points"][k] = fix(v)
+        for f in list(a.get("key_figures") or []) + ([a["figure"]] if a.get("figure") else []):
+            for k in ("label", "why"):
+                setf(f, k)
+        if a.get("image"):
+            setf(a["image"], "caption")
+    for m in draft.get("more") or []:
+        setf(m, "line")
+    for g in draft.get("glossary") or []:
+        setf(g, "term")
+    return n
+
+
 def _pattern(term):
     if re.match(r"[A-Za-z0-9]", term[0]):
         return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])")
@@ -92,7 +152,10 @@ def build_glossary(draft, terms, previous=()):
     out = []
     for t in used:
         src = prev[t]["source"] if t in prev and prev[t]["source"] != "glossary" else "glossary" if t in terms else prev[t]["source"]
-        out.append({"term": t, "meaning": meanings[t], "source": src})
+        e = {"term": t, "meaning": meanings[t], "source": src}
+        if t in prev and prev[t].get("full"):
+            e["full"] = prev[t]["full"]
+        out.append(e)
     return out
 
 
@@ -115,6 +178,23 @@ def find_unknown(draft, terms, common, ignore_words=()):
                 continue
             out.append(tok)
     return out
+
+
+def append_full_names(path, pairs):
+    """glossary.yaml의 full_names에 새 원래 이름을 덧붙인다(없으면 블록을 만든다, 이미 있는 용어는 건너뜀). 반환: 추가한 개수"""
+    have = load_full(path)
+    add = [(t, f) for t, f in pairs if f and t not in have]
+    if not add:
+        return 0
+    text = open(path, encoding="utf-8").read().rstrip("\n")
+    q = lambda v: '"' + v.replace('"', '\\"') + '"'
+    lines = [f"  {q(t)}: {q(f)}" for t, f in add]
+    if re.search(r"^full_names\s*:", text, re.M):
+        text += "\n" + "\n".join(lines)
+    else:
+        text += "\n\nfull_names:   # 약어의 원래 이름(영문). 용어 사전 풀이 칸 맨 앞에 붙는다(2026-12-07)\n" + "\n".join(lines)
+    open(path, "w", encoding="utf-8").write(text + "\n")
+    return len(add)
 
 
 def append_terms(path, new_terms, issue_week, today=None):

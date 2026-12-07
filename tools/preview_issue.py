@@ -64,8 +64,15 @@ def main():
            "source_links": bool(cfg.get("newsletter_source_links", False)), "doc_urls": {k: r.get("source_url") or "" for k, r in recs.items()},
            "image_loader": load_image, "image_max_kb": cfg["image_max_kb"], "read_chars_per_min": cfg.get("read_chars_per_min", 500)}
     from internal.radar import load_history
+    from internal import glossary as glossmod
+    ctx["glossary_full"] = glossmod.load_full(s.ensure_glossary())
+    ctx["term_style"] = cfg.get("term_style") or {}
     ctx["radar_history"] = load_history(s.radar_ledger_path)        # 누적 레이더: 지난 호까지의 대장(이번 호 줄은 무시하고 다시 만든다)
     built = render.build_all(d, ctx)
+    lay = built.get("layout") or []      # S6 레이아웃 규칙 점검(9.8, 2026-12-07): 발송 확인과 같은 검사
+    print("[레이아웃 점검] " + ("통과(" + "·".join(render.LAYOUT_RULES) + ")" if not lay else f"문제 {len(lay)}건"))
+    for p in lay:
+        print(f"  · [{p['rule']}] {p['message']}")
     left = checks.placeholder_hits(d, built["text"])
     if left:
         raise SystemExit("가상·견본 데이터 흔적이 있어 만들지 않았습니다: " + ", ".join(f"{h['scope']} '{h['quote']}'" for h in left[:10]))

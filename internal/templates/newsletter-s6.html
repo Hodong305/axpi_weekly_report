@@ -5,14 +5,14 @@
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{bg}};"><tr><td align="center" style="padding:24px 10px;">
 <table role="presentation" width="680" cellpadding="0" cellspacing="0" style="max-width:680px;width:100%;background:#ffffff;font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR','Helvetica Neue',Arial,sans-serif;color:{{ink}};">
 
-<!-- 머리띠 -->
+<!-- 머리띠(2026-12-07): 1행 이름(Weekly News 강조) · 주차(2026- 강조, W48 흰색), 2행 부제 · 발행 주기(오른쪽) -->
 <tr><td style="background:{{ink}};padding:26px 30px 22px 30px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td valign="top">
-      <div style="font-size:27px;font-weight:900;letter-spacing:-1px;line-height:1.15;color:#ffffff;">{{{name_html}}}</div>
-      <div style="font-size:12.5px;line-height:1.6;color:#bdbdbd;margin-top:8px;">{{{tagline_html}}}</div>
-    </td>
-    <td valign="top" align="right" width="150" style="font-size:24px;font-weight:900;letter-spacing:-0.5px;line-height:1.15;color:{{accent}};white-space:nowrap;padding-top:3px;">{{issue_week}}<!--IF schedule--><div style="font-size:11.5px;font-weight:normal;letter-spacing:0;color:#bdbdbd;margin-top:6px;">{{schedule}}</div><!--END schedule--></td>
+    <td valign="bottom" style="font-size:27px;font-weight:900;letter-spacing:-1px;line-height:1.15;color:#ffffff;">{{{name_html}}}</td>
+    <td valign="bottom" align="right" style="font-size:24px;font-weight:900;letter-spacing:-0.5px;line-height:1.15;white-space:nowrap;">{{{week_html}}}</td>
+  </tr><tr>
+    <td valign="bottom" style="font-size:12.5px;line-height:1.6;color:#bdbdbd;padding-top:8px;">{{{tagline_html}}}</td>
+    <td valign="bottom" align="right" style="font-size:11.5px;color:#bdbdbd;white-space:nowrap;padding-top:8px;padding-left:12px;"><!--IF schedule-->{{schedule}}<!--END schedule--></td>
   </tr></table>
 </td></tr>
 <tr><td style="background:{{accent}};padding:8px 30px;">
@@ -33,13 +33,13 @@
 
 <!--IF has_tldr-->
 <!-- 브리핑 (기사 끝 RETURN이 여기로 돌아온다) -->
-<tr><td id="briefing" style="padding:22px 30px 6px 30px;"><a name="briefing"></a>
+<tr><td id="briefing" style="padding:22px 30px 6px 30px;"><a name="top" id="top"></a><a name="briefing"></a>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{ink}};"><tr><td style="padding:18px 22px 10px 22px;">
     <div style="font-size:13px;font-weight:900;letter-spacing:1px;color:{{accent}};">이번 주 브리핑</div>
     <!--LOOP tldr-->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #3a3a3a;"><tr>
       <td width="50" valign="top" style="font-size:24px;font-weight:900;letter-spacing:-1px;color:{{accent}};padding:10px 0;"><a href="#art-{{num}}" style="color:{{accent}};text-decoration:none;">{{num}}</a></td>
-      <td valign="top" style="font-size:14.5px;line-height:1.65;color:#ffffff;padding:11px 0;"><!--IF is_core--><b><!--END is_core-->{{{line_html}}}<!--IF is_core--></b><!--END is_core--><!--IF is_brief--> <span style="font-size:12px;color:#a0a0a0;">· 단신</span><!--END is_brief--></td>
+      <td valign="top" style="font-size:14.5px;line-height:1.65;color:#ffffff;padding:11px 0;"><a href="#art-{{num}}" style="color:#ffffff;text-decoration:none;"><!--IF is_core--><b><!--END is_core-->{{{line_html}}}<!--IF is_core--></b><!--END is_core--></a><!--IF is_brief--> <span style="font-size:12px;color:#a0a0a0;">· 단신</span><!--END is_brief--></td>
     </tr></table>
     <!--END tldr-->
   </td></tr></table>
@@ -160,7 +160,7 @@
   <!--END watch_html-->
   <div style="font-size:12px;color:#888888;margin-top:10px;">출처 · {{{credit_html}}}</div>
   <!--IF terms_text--><div style="font-size:12px;color:#888888;margin-top:3px;">{{terms_text}}</div><!--END terms_text-->
-  <!--IF has_tldr--><table role="presentation" cellpadding="0" cellspacing="0" align="right" style="margin-top:8px;"><tr><td style="background:#ffffff;border:1px solid {{ink}};padding:3px 9px;font-size:11px;font-weight:900;letter-spacing:1px;line-height:1.4;white-space:nowrap;"><a href="#briefing" style="color:{{ink}};text-decoration:none;">&#9650; RETURN</a></td></tr></table><div style="clear:both;font-size:0;line-height:0;">&nbsp;</div><!--END has_tldr-->
+  <!--IF has_tldr--><table role="presentation" cellpadding="0" cellspacing="0" align="right" style="margin-top:8px;"><tr><td style="background:#ffffff;border:1px solid {{ink}};padding:3px 9px;font-size:11px;font-weight:900;letter-spacing:1px;line-height:1.4;white-space:nowrap;"><a href="#top" style="color:{{ink}};text-decoration:none;">&#9650; RETURN</a></td></tr></table><div style="clear:both;font-size:0;line-height:0;">&nbsp;</div><!--END has_tldr-->
 </td></tr>
 <!--END core-->
 <!--END has_core-->
@@ -180,7 +180,7 @@
       <!--IF fig_value--><div style="font-size:13px;line-height:1.55;margin-top:6px;"><span style="background:{{accent}};font-weight:900;padding:1px 5px;">{{fig_value}}</span> <b>{{fig_label}}</b><!--IF fig_why--> — {{fig_why}}<!--END fig_why--></div><!--END fig_value-->
       <div style="font-size:11.5px;color:#888888;margin-top:5px;">출처 · {{{credit_html}}}<!--IF followup--> · ↻ {{followup}}<!--END followup--></div>
       <!--IF terms_text--><div style="font-size:11.5px;color:#888888;margin-top:3px;">{{terms_text}}</div><!--END terms_text-->
-      <!--IF has_tldr--><table role="presentation" cellpadding="0" cellspacing="0" align="right" style="margin-top:8px;"><tr><td style="background:#ffffff;border:1px solid {{ink}};padding:3px 9px;font-size:11px;font-weight:900;letter-spacing:1px;line-height:1.4;white-space:nowrap;"><a href="#briefing" style="color:{{ink}};text-decoration:none;">&#9650; RETURN</a></td></tr></table><div style="clear:both;font-size:0;line-height:0;">&nbsp;</div><!--END has_tldr-->
+      <!--IF has_tldr--><table role="presentation" cellpadding="0" cellspacing="0" align="right" style="margin-top:8px;"><tr><td style="background:#ffffff;border:1px solid {{ink}};padding:3px 9px;font-size:11px;font-weight:900;letter-spacing:1px;line-height:1.4;white-space:nowrap;"><a href="#top" style="color:{{ink}};text-decoration:none;">&#9650; RETURN</a></td></tr></table><div style="clear:both;font-size:0;line-height:0;">&nbsp;</div><!--END has_tldr-->
     </td>
   </tr></table>
   <!--END brief-->
@@ -193,7 +193,7 @@
   <!--LOOP more-->
   <div style="font-size:12px;font-weight:900;margin-top:12px;"><span style="background:{{accent}};padding:1px 5px;">{{heading}}</span></div>
   <!--LOOP items-->
-  <div style="font-size:14px;line-height:1.65;margin-top:5px;">■ {{{line_html}}} <span style="font-size:11.5px;color:#888888;">— {{credit}}</span></div>
+  <div style="font-size:14px;line-height:1.65;margin-top:5px;">■ {{{line_html}}} <span style="font-size:11.5px;color:#888888;">— {{{credit_html}}}</span></div>
   <!--END items-->
   <!--END more-->
 </td></tr>
