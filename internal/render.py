@@ -20,11 +20,12 @@ from .glossary import annotate, gloss_fields
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 TEMPLATE = TEMPLATE_DIR / "newsletter.html"
-LABEL_CODE = {v: k for k, v in {"T1": "칩메이커", "T2": "설비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}.items()}
+LABEL_CODE = {v: k for k, v in {"T1": "칩메이커", "T2": "설비사", "T3": "제조 AI 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}.items()}
+LABEL_CODE["제조 솔루션"] = "T3"      # 2026-12-07 이전 원고(제조 솔루션 표기)도 읽는다
 LABEL_CODE["장비사"] = "T2"      # 2026-12-03 이전 원고(장비사 표기)도 읽는다
 TOPIC_CODE = {"T1_CHIPMAKER": "T1", "T2_EQUIPMENT": "T2", "T3_SOLUTION": "T3", "T4_PHYSICAL_AI": "T4", "B": "B"}
 TOPIC_ICON = {"T1": "🏭", "T2": "⚙️", "T3": "📊", "T4": "🤖", "B": "🧪"}
-TOPIC_NAME = {"T1": "칩메이커", "T2": "설비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}
+TOPIC_NAME = {"T1": "칩메이커", "T2": "설비사", "T3": "제조 AI 솔루션", "T4": "Physical AI", "B": "기반기술 전이 사례"}
 GLOSS_STYLE = "color:#7a8597;font-size:12.5px;"
 SEMAFORM_LABELS = {"what": "사실 · 무슨 일", "how_much": "사실 · 얼마나", "why": "해석 · 왜 중요", "scope": "해석 · 근거와 한계"}
 
@@ -127,7 +128,7 @@ def prepare_image(data, max_kb, width=624):
 
 # 내용 -------------------------------------------------------------------------
 
-B3_NAME = {"T1": "칩메이커", "T2": "설비사", "T3": "제조 솔루션", "T4": "Physical AI", "B": "기반기술"}
+B3_NAME = {"T1": "칩메이커", "T2": "설비사", "T3": "제조 AI 솔루션", "T4": "Physical AI", "B": "기반기술"}
 B3_NUM = {"T1": "01", "T2": "02", "T3": "03", "T4": "04", "B": "+"}
 
 
@@ -249,6 +250,7 @@ def glossed(draft, top=False):
     return segs
 
 
+MORE_FIRST_GAP, MORE_GAP = 5, 23      # 더 볼 거리: 분야 이름 아래 첫 항목 5px, 항목 사이 23px(본문 14px·줄 간격 1.65 = 한 줄)
 TIP_STYLE = "border-bottom:1px dotted #8a94a6;cursor:help;"
 TIPS = {}      # 툴팁에 띄울 글(2026-12-07): {용어: '원래 이름 · 풀이'}. build_all이 이번 호 용어 사전으로 채운다(본문 괄호 풀이·텍스트본은 짧은 뜻 그대로)
 
@@ -913,7 +915,7 @@ def _build(draft, ctx, imgs, mode, sink=None):
     summary_html = to_html(segs[("summary",)], gmode) if ("summary",) in segs else html.escape(_s(draft["summary"]))
     first = re.split(r"(?<=다\.)\s", _s(draft["summary"]), maxsplit=1)[0]
     index = [{"name": n, "count": c} for n, c in (("브리핑", len(tldr)), ("숫자로 보는 이번 주", len(numbers)), ("이번 주 핵심", len(core)),
-                                                    ("단신", len(brief)), ("더 볼 거리", len(more)), ("용어", len([g for g in draft.get("glossary") or [] if g.get("meaning")])))
+                                                    ("단신", len(brief)), ("더 볼 거리", len(more)), ("용어", len([g for g in draft.get("glossary") or [] if g.get("meaning")]) if th.get("glossary_section", True) else 0))
              if c]
     groups = []
     for j, m in enumerate(more):
@@ -923,12 +925,15 @@ def _build(draft, ctx, imgs, mode, sink=None):
             groups.append({"heading": head, "icon": TOPIC_ICON[code], "fg": th["topic"][code][0], "items": [],
                            "marker_html": number_marker(th, code) if b3 else "", "pill_html": topic_pill(th, code)})
         mdoc = next((e.split("/")[0] for e in m.get("evidence_ids") or [] if e.split("/")[0] in doc_urls), m.get("ref"))
-        groups[-1]["items"].append({"line_html": to_html(segs[("more", j, "line")], gmode), "credit": m["credit"],
+        groups[-1]["items"].append({"gap": MORE_FIRST_GAP if not groups[-1]["items"] else MORE_GAP,      # 더 볼 거리 항목 사이 한 줄 띄움(2026-12-07)
+                                    "line_html": to_html(segs[("more", j, "line")], gmode), "credit": m["credit"],
                                     "credit_html": src_link(html.escape(_s(m["credit"])), doc_urls.get(mdoc, "")) if links_on
                                     else html.escape(_s(m["credit"]))})
     status = [{"name": n, "result": r} for n, r in ctx["status_rows"]] if ctx["issue_type"] == "현황호" else []
     corr = [f"{c.get('event_key', '')} 이전 표현 「{c['before']}」 → 수정 표현 「{c['after']}」 ({c.get('date', '')})" for c in ctx.get("corrections") or []]
     gl = [g for g in draft.get("glossary") or [] if g.get("meaning")]
+    if not th.get("glossary_section", True):      # S6(2026-12-07): '이번 호 용어 사전'을 싣지 않는다. 본문 용어의 마우스 툴팁(원래 이름 · 풀이)은 그대로
+        gl = []
     big = punch["big"] if punch else ""
     t = {**{k: v for k, v in th.items() if k not in ("topic", "name", "hero_dark", "template", "name_em_words", "name_em_color", "show_body",
                                                      "gloss_top", "numbers_panel", "footer", "gloss_mode", "overview", "core_layout",
@@ -978,9 +983,9 @@ def ctx_theme_flag(ctx, key):
 def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3=False, show_body=True):
     imgs = imgs or {}
     L = [f"{ctx['newsletter_name']} · {ctx['issue_week']}", ctx["newsletter_tagline"].replace("\n", " "),     # 호수 표기 없음(2026-12-07)
-         f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 설비사 · 03 제조 솔루션 · 04 Physical AI" if b3 else
-         "칩메이커 · 설비사 · 제조 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
-         "🏭 칩메이커 · ⚙️ 설비사 · 📊 제조 솔루션 · 🤖 Physical AI", "",
+         f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 설비사 · 03 제조 AI 솔루션 · 04 Physical AI" if b3 else
+         "칩메이커 · 설비사 · 제조 AI 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
+         "🏭 칩메이커 · ⚙️ 설비사 · 📊 제조 AI 솔루션 · 🤖 Physical AI", "",
          "[이번 주 헤드라인]", draft["issue_title"], "", "[한 줄 요약]", to_plain(segs[("summary",)]) if ("summary",) in segs else draft["summary"], ""]
     if t["tldr"]:
         brief_name = "30초 브리핑" if t.get("show_footer", True) else "이번 주 브리핑"   # B6·S4는 HTML과 같은 이름
@@ -1044,7 +1049,9 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
         j = 0
         for g in groups:
             L.append(f"<{g['heading']}>")
-            for it in g["items"]:
+            for k, it in enumerate(g["items"]):
+                if k:
+                    L.append("")          # 항목 사이 한 줄 띄움(2026-12-07)
                 L += [f"- {to_plain(segs[('more', j, 'line')])}", f"  {it['credit']}"]
                 j += 1
         L.append("")
@@ -1090,7 +1097,7 @@ def build_eml(draft, ctx, built):
 
 
 # S6 레이아웃 규칙 점검(9.8, 2026-12-07): 발송 확인·S8이 발송본 HTML로 확인한다 ------------------------------------
-LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목", "용어 사전"]
+LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목", "용어 사전", "더 볼 거리 간격"]
 
 
 def layout_check(draft, ctx, html_doc):
@@ -1135,7 +1142,7 @@ def layout_check(draft, ctx, html_doc):
                 bad("출처 링크", f"기사 {n}번 출처 {len(a.get('credits') or [])}건 중 원문 링크 {line.count('class=\"src\"')}건")
             if len(a.get("credits") or []) > 1 and line.count(" / ") < len(a["credits"]) - 1:
                 bad("출처 링크", f"기사 {n}번 여러 출처가 슬래시로 구분되지 않음")
-            if a["slot"] == "brief" and any(nm in re.sub(r"<[^>]+>", "", line) for nm in ("· 칩메이커", "· 설비사", "· 제조 솔루션", "· Physical AI", "· 단신")):
+            if a["slot"] == "brief" and any(nm in re.sub(r"<[^>]+>", "", line) for nm in ("· 칩메이커", "· 설비사", "· 제조 AI 솔루션", "· 제조 솔루션", "· Physical AI", "· 단신")):
                 bad("삭제 항목", f"단신 {n}번 출처 줄에 분류 표기가 있음")
         want = 1 + len({t for t in a.get("sub_topics") or [] if TOPIC_CODE.get(t) and TOPIC_CODE[t] != LABEL_CODE.get((a.get("tags") or [""])[0])})
         got = len(re.findall(r'display:inline-block;background:[^;]+;color:[^;]+;font-size:11\.5px;font-weight:900;letter-spacing:0\.5px', blk[:blk.find("</td>") + 600]))
@@ -1192,6 +1199,16 @@ def layout_check(draft, ctx, html_doc):
             continue          # 약어가 아니라 이름이라 풀어 쓸 말이 없는 용어(예: ADClaw)
         if not full_t or (full_t not in g["meaning"] and not g["meaning"].startswith(full_t)):
             bad("용어 사전", f"용어 '{t}'에 원래 이름(full name)이 없음 — glossary.yaml full_names에 추가하세요")
+    if not th.get("glossary_section", True) and "이번 호 용어 사전" in h:
+        bad("용어 사전", "'이번 호 용어 사전' 섹션이 남아 있음(S6는 싣지 않고 본문 용어 툴팁만 둔다)")
+    # 더 볼 거리 항목 사이 한 줄 띄움(2026-12-07)
+    mi = h.find("더 볼 거리</div>")
+    if mi >= 0:
+        nxt = [i for i in (h.find("name=\"radar-all\"", mi), h.find("<!--", mi)) if i > 0]
+        blk = h[mi:min(nxt) if nxt else len(h)]
+        items, groups_n = blk.count("■ "), blk.count("background:%s;padding:1px 5px;" % th.get("accent", "#ffd60a"))
+        if items > groups_n and blk.count(f"margin-top:{MORE_GAP}px") < items - groups_n:
+            bad("더 볼 거리 간격", f"더 볼 거리 항목 {items}건 사이가 한 줄({MORE_GAP}px)씩 떨어져 있지 않음")
     # 삭제 항목
     if re.search(r"제\s*\d+\s*호|ISSUE\s*\d", re.sub(r"<[^>]+>", " ", h)):
         bad("삭제 항목", "호수 표기가 남아 있음")

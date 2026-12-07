@@ -734,3 +734,24 @@ def test_radar_article_badges_stay_inside_their_stage_column_for_every_number(tm
             pytest.skip("chromium 없음")
         raise
     assert len(margins) == 40 and min(margins) >= -0.5, min(margins)
+
+
+def test_s6_without_glossary_section_keeps_tooltips_and_spaces_more_items():
+    """S6: '이번 호 용어 사전' 섹션 없음(툴팁은 유지), 더 볼 거리 항목 사이 한 줄 띄움, 칩 이름 '제조 AI 솔루션'(2026-12-07)."""
+    d = sample()
+    c = ctx("S6")
+    c["glossary_full"] = {"AMHS": "Automated Material Handling System", "RCA": "Root Cause Analysis", "서브팹": "Sub Fab", "가상 계측": "Virtual Metrology"}
+    out = render.build_all(d, c)
+    h, t = out["html_preview"], out["text"]
+    assert "이번 호 용어 사전" not in h and "이번 호 용어 사전" not in t
+    assert 'title="Automated Material Handling System · ' in h                     # 툴팁은 그대로
+    assert render.LABEL_CODE["제조 AI 솔루션"] == "T3" and render.LABEL_CODE["제조 솔루션"] == "T3"     # 이전 원고도 읽는다
+    assert render.B3_NAME["T3"] == "제조 AI 솔루션" and "제조 솔루션" not in h and "제조 솔루션" not in t
+    gaps = re.findall(r"margin-top:(\d+)px;\">■", h)
+    n_groups = len(re.findall(r"background:#ffd60a;padding:1px 5px;\">[^<]+</span></div>\s*<div style=\"font-size:14px", h))
+    assert gaps and gaps.count(str(render.MORE_GAP)) == len(gaps) - n_groups and gaps[0] == str(render.MORE_FIRST_GAP)
+    assert out["layout"] == [] or all(p["rule"] != "더 볼 거리 간격" and p["rule"] != "용어 사전" for p in out["layout"])
+    bad = h.replace(f"margin-top:{render.MORE_GAP}px", "margin-top:5px")
+    if len(gaps) > n_groups:
+        arts = render.order_articles(copy.deepcopy(d))
+        assert any(p["rule"] == "더 볼 거리 간격" for p in render.layout_check(arts, c, bad))

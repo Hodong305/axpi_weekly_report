@@ -65,7 +65,7 @@ MORE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["re
                "properties": {"ref": {"type": "string"}, "line": {"type": "string", "minLength": 1},
                               "evidence_ids": {"type": "array", "items": {"type": "string"}}}}
 
-TOPIC_LABEL = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "설비사", "T3_SOLUTION": "제조 솔루션", "T4_PHYSICAL_AI": "Physical AI",
+TOPIC_LABEL = {"T1_CHIPMAKER": "칩메이커", "T2_EQUIPMENT": "설비사", "T3_SOLUTION": "제조 AI 솔루션", "T4_PHYSICAL_AI": "Physical AI",
                "B": "기반기술 전이 사례"}
 EVIDENCE_LABEL = {30: "독립 검증·기관 확정", 22: "운영사 발표", 15: "당사자 발표", 8: "언론 보도"}
 

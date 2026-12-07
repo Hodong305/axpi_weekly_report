@@ -118,7 +118,7 @@ def test_s7_proposes_glossary_for_unknown_acronym_and_pipeline_appends(tmp_path)
     html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     # 기본 B6는 툴팁: 용어에 title로 풀이를 단다. 용어 사전에도 싣는다
     assert '<span title="Qwxz Test Zone · 직접 고친 풀이" style="border-bottom:1px dotted #8a94a6;cursor:help;">QWXZ</span>' in html_doc
-    assert "이번 호 용어 사전" in html_doc and "시험용" not in html_doc
+    assert "이번 호 용어 사전" not in html_doc and "시험용" not in html_doc          # S6는 용어 사전 섹션을 싣지 않고 툴팁만 둔다(2026-12-07)
     txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
     assert "QWXZ(직접 고친 풀이)" in txt                    # 텍스트본은 괄호 풀이 그대로
 
