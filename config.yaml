@@ -152,7 +152,7 @@ internal:
   more_line_chars: 120        # 더 볼 거리: 무슨 자료인지 + 왜 볼 만한지
   newsletter_name: "Global FAB 제조 AX Weekly News"   # 머리띠 첫 줄(2026-12-03 사용자 확정). S6·B3 등은 끝 두 단어(Weekly News)를 강조색으로 쓴다
   newsletter_tagline: "반도체 제조 분야 글로벌 AX 기술 동향 및\n주요 산업 이슈 공유를 통한 AX Insight 제공"   # 머리띠 둘째 줄(작은 글씨). \n은 줄바꿈(S6), 텍스트본에서는 띄어쓰기
-  newsletter_publisher: "메모리 제조기술센터 MTC AX/PI팀 발행"   # S6 노란 띠 왼쪽(오른쪽은 대상 기간 2026-11-15 ~ 11-21)
+  newsletter_publisher: "메모리 제조기술센터 · MTC AX/PI팀 발행"   # S6 노란 띠 왼쪽(오른쪽은 대상 기간 2026-11-15 ~ 11-21)
   newsletter_schedule: "매주 화요일 07시 발행"                  # S6 머리띠 오른쪽 주차(2026-W48) 아래 작은 글씨
   newsletter_team: "삼성전자 DS부문 메모리 제조기술센터(MTC) AX/PI팀"   # 꼬리말 소개("…팀이 매주 화요일 보내는")
   image_caption_chars: 40       # 대표 이미지 설명(새로 쓴 문장)

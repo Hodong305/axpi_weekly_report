@@ -397,7 +397,7 @@ def test_pipeline_more_section_end_to_end(tmp_path):
     assert "F1 설비사 · 더 볼 거리 한 줄 요약이다. (보도)" in io.text
     html_doc = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "더 볼 거리" in html_doc and "http" not in strip_allowed_links(html_doc)
-    assert "ISSUE" not in html_doc and "매주 화요일 07시 발행" in html_doc and "메모리 제조기술센터 MTC AX/PI팀 발행" in html_doc   # S6 머리띠: 주차 + 발행 주기, 노란 띠: 발행 팀 + 기간
+    assert "ISSUE" not in html_doc and "매주 화요일 07시 발행" in html_doc and "메모리 제조기술센터 · MTC AX/PI팀 발행" in html_doc   # S6 머리띠: 주차 + 발행 주기, 노란 띠: 발행 팀 + 기간
     txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
     assert "[더 볼 거리]" in txt and "[이번 주 핵심]" in txt
     assert client.steps().count("s6_more") == 1

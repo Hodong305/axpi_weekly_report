@@ -459,7 +459,7 @@ def test_s6_masthead_brief_chip_and_return_to_briefing():
     # 머리띠: 이름(끝 두 단어 강조) · 두 줄 부제 · 오른쪽 주차와 발행 주기 / 노란 띠: 발행 팀 · 기간(끝 날짜는 월-일)
     assert 'Global FAB 제조 AX <span style="color:#ffd60a;">Weekly News</span>' in h
     assert "반도체 제조 분야 글로벌 AX 기술 동향 및<br>주요 산업 이슈 공유를 통한 AX Insight 제공" in h
-    assert "매주 화요일 07시 발행" in h and "메모리 제조기술센터 MTC AX/PI팀 발행" in h and "2026-11-15 ~ 11-21" in h
+    assert "매주 화요일 07시 발행" in h and "메모리 제조기술센터 · MTC AX/PI팀 발행" in h and "2026-11-15 ~ 11-21" in h
     assert "ISSUE" not in h and "브리핑 3" not in h
     assert render.period_compact("2026-12-27 ~ 2027-01-02") == "2026-12-27 ~ 2027-01-02"     # 해가 바뀌면 연도를 남긴다
     # 기사마다 출처 아래 RETURN → 브리핑 맨 위
