@@ -19,6 +19,18 @@ CLAIM_TYPES = ["실측", "규모", "목표", "계획", "기관 결정"]
 SCORE_FIELDS = ["event_id", "status", "primary_topic", "claim", "evidence_ids", "maturity", "score_tiers",
                 "placement_cap", "fact", "mtc_impact", "action_watch", "unresolved"]
 
+# 이전 방식과 비교한 변화(독자 가치 L3, 2026-12-09). 원문에 없으면 '미확인'. 이전 응답과 맞추려고 선택 키로 둔다.
+CHANGE_KEYS = ("before", "role_change", "metric_change")
+CHANGE_SCHEMA = {"type": "object", "additionalProperties": False, "required": list(CHANGE_KEYS),
+                 "properties": {k: {"type": "string"} for k in CHANGE_KEYS}}
+
+
+def clean_change(change):
+    """S4의 change를 정리한다. 빈 칸·없는 칸은 '미확인'. 모두 미확인이면 None."""
+    out = {k: ((change or {}).get(k) or "").strip() or UNKNOWN for k in CHANGE_KEYS}
+    return out if any(v != UNKNOWN for v in out.values()) else None
+
+
 SCORE_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": SCORE_FIELDS,
     "properties": {
@@ -30,6 +42,7 @@ SCORE_SCHEMA = {
             "type": "object", "additionalProperties": False, "required": ["id", "type"],
             "properties": {"id": {"type": "string"}, "type": {"enum": CLAIM_TYPES}}}},
         "maturity": {"type": "string"},
+        "change": CHANGE_SCHEMA,
         "score_tiers": {"type": "object", "additionalProperties": False, "required": MODEL_METRICS,
                         "properties": {m: {"type": "object", "additionalProperties": False, "required": ["tier", "reason"],
                                            "properties": {"tier": {"enum": TIERS[m] + [UNKNOWN]},
@@ -195,6 +208,7 @@ def apply_result(event, res, records, fit, cfg=None):
                       "tiers": {m: tiers[m]["tier"] for m in METRICS},
                       "tier_reasons": {m: tiers[m]["reason"] for m in METRICS},
                       "claim": res["claim"], "evidence": res["evidence_ids"], "maturity": res["maturity"],
+                      "change": clean_change(res.get("change")),
                       "fact": res["fact"], "mtc_impact": res["mtc_impact"], "action_watch": res["action_watch"],
                       "unresolved": res["unresolved"]}
     if status == "HOLD" and not event["note"]:

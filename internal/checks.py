@@ -519,6 +519,34 @@ def fix_broken_number(v):
     return v2
 
 
+# 적용 단계 표기(독자 가치 L2, 2026-12-09): 계획·시험·양산 적용을 독자가 구분할 수 있는 말. '운영사'는 단계가 아니다.
+STAGE_WORDS = re.compile(r"계획|구상|목표|추진|연구|개발|시험|시범|실증|검증|파일럿|PoC|pilot|적용|도입|양산|운영(?!사)|가동|배치|확대|확산|상용|출시|구축|설치",
+                         re.I)
+
+
+def stage_text(a):
+    """적용 단계를 찾을 글: 핵심은 요점 '어디까지'(없으면 한 줄 핵심·본문), 단신은 본문."""
+    if a["slot"] == "core":
+        return ((a.get("points") or {}).get("scope") or "") or ((a.get("deck") or "") + " " + a["body"])
+    return a["body"]
+
+
+def level_warnings(draft, labels):
+    """독자 가치 5단계 점검(9.6) 중 코드가 볼 수 있는 것: L2 적용 단계 표기, L4·L5 Insight 생략 사유. 경고만 낸다."""
+    out = []
+    for i, a in enumerate(draft["articles"]):
+        if not STAGE_WORDS.search(stage_text(a)):
+            where = "요점 '어디까지'" if a["slot"] == "core" and (a.get("points") or {}).get("scope") else "본문"
+            out.append({"scope": labels[i], "quote": "", "kind": "적용 단계",
+                        "message": f"{where}에 적용 단계(계획·실증·적용·양산·확대 등)가 드러나지 않습니다. 독자가 계획인지 현장 적용인지 구분할 수 있게 확인하세요",
+                        "fix": None})
+        if a["slot"] == "core" and not (a.get("watch") or "").strip():
+            out.append({"scope": labels[i], "quote": "", "kind": "Insight 생략",
+                        "message": f"근거가 부족해 MTC AX Insight를 싣지 않습니다(사유: {a.get('watch_skip_reason') or '사유 없음'})",
+                        "fix": None})
+    return out
+
+
 def soft_warnings(draft, events_by_id, records, cfg, issue_type):
     """경고만 내는 검사: 숫자, 기업명, 게재 상한, 본문 합계."""
     warns = []
@@ -581,6 +609,7 @@ def soft_warnings(draft, events_by_id, records, cfg, issue_type):
         pairs = [(e, evidence_text(e, records)) for e in m["evidence_ids"]]
         warns += number_warnings(m["line"], pairs, ["more", j, "line"], f"F{j + 1}")
         warns += company_warnings(m["line"], more_source(m, events_by_id, records), f"F{j + 1}", al)
+    warns += level_warnings(draft, labels)
     total = body_total(draft)
     if total > cfg["issue_body_max"]:
         warns.append({"scope": "머리부", "quote": "", "kind": "글자 수",
