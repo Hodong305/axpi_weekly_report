@@ -1105,7 +1105,8 @@ class Pipeline:
                 "title": d["issue_title"], "summary": d["summary"], "summary_len": len(d["summary"]),
                 "core": sum(a["slot"] == "core" for a in d["articles"]), "brief": sum(a["slot"] == "brief" for a in d["articles"]),
                 "body_len": checks.body_total(d), "body_max": self.cfg["issue_body_max"], "sources": sources,
-                "warnings": len(self.state["warnings"]), "placeholders": placeholders, "layout": layout})
+                "warnings": len(self.state["warnings"]), "placeholders": placeholders, "layout": layout,
+                "notices": checks.level_notices(d, self.state["events"], self.cfg)})
 
         choice = self.loop_review("R3", render_fn, lambda text: rv.parse_review3(text, placeholders, layout))
         d["review_log"].append({"review": "발송 확인", "at": self.clock(), "response": str(choice),

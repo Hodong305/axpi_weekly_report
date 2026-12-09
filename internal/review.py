@@ -760,7 +760,8 @@ def parse_b_confirm(text):
 # ③ 발송 확인 -----------------------------------------------------------------
 
 def render_review3(issue_week, s):
-    """s: title, summary, summary_len, core, brief, body_len, body_max, sources, warnings, placeholders(선택: 가상·견본 흔적 목록)"""
+    """s: title, summary, summary_len, core, brief, body_len, body_max, sources, warnings, placeholders(선택: 가상·견본 흔적 목록),
+    layout(선택), notices(선택: 편집 알림 문장 목록)"""
     lines = [
         f"{BAR} 발송 확인 · {issue_week} {BAR}",
         f"{s['title']} / {s['summary']} / 총론 {s['summary_len']}자 / 핵심 {s['core']} · 단신 {s['brief']} / "
@@ -770,6 +771,10 @@ def render_review3(issue_week, s):
         lines.append("[레이아웃 점검] " + ("통과(" + "·".join(__import__("internal.render", fromlist=["x"]).LAYOUT_RULES) + ")" if not lay
                                             else f"문제 {len(lay)}건 — 발송할 수 없습니다. 코드·원고를 고친 뒤 다시 확인하세요."))
         lines += [f"  · [{p['rule']}] {p['message']}" for p in lay[:20]]
+    notes = s.get("notices") or []
+    if notes:        # 독자 가치 점검 알림(9.6, 2026-12-10): 답을 받지 않고 발송도 막지 않는다
+        lines.append(f"[편집 알림] {len(notes)}건 (확인만 하세요. 고치려면 2로 검토 ②에 돌아갑니다)")
+        lines += [f"  · {n}" for n in notes[:20]]
     ph = s.get("placeholders") or []
     if ph:      # v4.7: 가상·견본 데이터가 남아 있으면 발송할 수 없다
         lines.append(f"[발송 불가] 가상·견본 데이터 흔적 {len(ph)}건 — 실제 소식지에는 들어가면 안 됩니다. 검토 ②에서 고친 뒤 다시 확인하세요.")

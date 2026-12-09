@@ -73,6 +73,10 @@ def run_s7(judge, draft, events, records, cfg, issue_type, counts, failed_gen=()
             art_fb.setdefault(tgt[1], []).append(f"[{kind}] {msg}")
         else:
             hdr_fb.append(f"[{kind}] {msg}")
+    for i, a in enumerate(draft["articles"]):        # 상투적인 Insight는 한 번 다시 쓴다(9.6 작성 기준 3, 2026-12-10). 남으면 발송 확인 알림
+        hits = checks.stock_insight_hits(a)
+        if hits:
+            art_fb.setdefault(i, []).append(checks.stock_insight_feedback(hits))
     for idx, msgs in art_fb.items():
         a = draft["articles"][idx]
         new, bad = gen_article(judge, by_id[a["event_id"]], a["slot"], records, cfg, "\n".join(msgs))
