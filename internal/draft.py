@@ -49,8 +49,10 @@ CORE_ARTICLE_SCHEMA = {     # 핵심: 한 줄 핵심(deck) + 요점(points) + �
     "required": ["event_id", "title", "title_alternatives", "body", "watch", "key_figures", "evidence_ids"],
     "properties": {**{k: v for k, v in ARTICLE_SCHEMA["properties"].items() if k != "figure"},
                    "deck": {"type": "string", "minLength": 1}, "points": POINTS_SCHEMA,
-                   "watch": {"type": "string", "minLength": 1}, "key_figures": {"type": "array", "maxItems": 3, "items": CORE_FIGURE_SCHEMA},
+                   "watch": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1}]},
+                   "watch_skip_reason": {"type": "string"}, "key_figures": {"type": "array", "maxItems": 3, "items": CORE_FIGURE_SCHEMA},
                    "image": {"anyOf": [{"type": "null"}, IMAGE_SCHEMA]}}}
+# watch는 근거가 부족하면 null과 watch_skip_reason(사유)을 낼 수 있다(독자 가치 L4·L5를 억지로 만들지 않는다, 2026-12-09).
 # deck·points는 v4.7에서 추가한 키다. 프롬프트는 항상 쓰라고 하지만 스키마에서는 선택으로 두고, 빠지면 코드가 본문으로 대신한다(fallback_deck).
 
 DECK_MAX, POINT_MAX, WHY_MAX = 120, 180, 80
@@ -200,6 +202,7 @@ def _article_user(judge, ev, slot, records, cfg, feedback):
         info["한줄핵심_글자수_한도"] = cfg.get("deck_chars", DECK_MAX)
         info["요점_한줄_글자수_한도"] = cfg.get("point_chars", POINT_MAX)
         info["watch_글자수_한도"] = cfg["watch_chars"]
+        info["Insight_시사점_실행_대상"] = bool(ev.get("insight_focus"))
         info["key_figures_최대"] = 3
         if image_candidates(ev, records, cfg):
             info["이미지_설명_글자수_한도"] = cfg["image_caption_chars"]
@@ -207,8 +210,9 @@ def _article_user(judge, ev, slot, records, cfg, feedback):
         info["후속"] = {"지난_게재_호": led.get("issue"), "새로_확인된_변화": led.get("changes")}
     parts = ["[작성 지침]\n" + json.dumps(info, ensure_ascii=False)]
     sc = ev.get("score")
-    parts.append("[채점 결과]\n" + (json.dumps({k: sc[k] for k in ("claim", "maturity", "fact", "mtc_impact", "action_watch",
-                                                                  "unresolved", "evidence")}, ensure_ascii=False)
+    parts.append("[채점 결과]\n" + (json.dumps({**{k: sc[k] for k in ("claim", "maturity", "fact", "mtc_impact", "action_watch",
+                                                                     "unresolved", "evidence")},
+                                                   "change": sc.get("change") or "미확인"}, ensure_ascii=False)
                                   if sc else "(자동 채점 없음)"))
     parts += [judge.source(records[d]) for d in ev["doc_ids"]]
     cands = image_candidates(ev, records, cfg) if slot == "core" else []
@@ -291,7 +295,9 @@ def gen_article(judge, ev, slot, records, cfg, feedback=None):
         art["deck"] = (r.get("deck") or "").strip() or fallback_deck(art["body"], cfg)
         pts = r.get("points")
         art["points"] = {k: pts[k].strip() for k, _ in POINT_LABELS if (pts.get(k) or "").strip()} if pts else None
-        art["watch"] = r["watch"].strip()
+        art["watch"] = (r.get("watch") or "").strip()
+        if not art["watch"]:       # 근거 부족으로 Insight를 쓰지 않음: 사유를 남기고 검토 ②에 알린다(9.6 L4·L5)
+            art["watch_skip_reason"] = (r.get("watch_skip_reason") or "").strip() or "사유 없음"
         art["key_figures"] = [{"value": k["value"].strip(), "label": k["label"].strip(), **({"why": k["why"].strip()} if (k.get("why") or "").strip() else {})}
                               for k in r["key_figures"]]
         img = r.get("image")
@@ -479,6 +485,28 @@ def apply_header(draft, h):
     draft["punch"] = cands[0] if cands else None
 
 
+def insight_focus_ids(events, cfg):
+    """L4·L5(시사점·실행)를 검토할 핵심 기사(9.6 '독자 가치 5단계 점검', 2026-12-09). 편성이 확정된 핵심 기사 중
+    이전 방식 대비 변화 근거(score.change)가 있는 것 → MTC 연관성(적용 영역 + 대상) → 경쟁사 → 총점 → 순위 순으로
+    insight_focus_max(기본 3)건. 핵심이 그 수 이하이면 모두 대상이다."""
+    n = int(cfg.get("insight_focus_max", 3))
+    core = [e for e in events if e["slot"] == "core"]
+
+    def key(e):
+        sc = e.get("score") or {}
+        t = sc.get("tiers") or {}
+        mtc = sum(v for v in (t.get("mtc_area"), t.get("mtc_target")) if isinstance(v, int))
+        return (not sc.get("change"), -mtc, not e.get("competitor"), -(sc.get("total") or 0), e.get("rank") or 9999, e["event_id"])
+    return {e["event_id"] for e in sorted(core, key=key)[:max(n, 0)]}
+
+
+def mark_insight_focus(events, cfg):
+    """사건에 insight_focus 표시를 붙인다(S6 시작과 S7 재생성 전에 같은 결과를 낸다)."""
+    ids = insight_focus_ids(events, cfg)
+    for e in events:
+        e["insight_focus"] = e["event_id"] in ids
+
+
 def published_events(events):
     """원고에 들어갈 사건: 핵심 → 단신 순, 각 지면 안에서 칩메이커(T1) 먼저(9.8, 2026-12-07), 그다음 rank 순."""
     return sorted([e for e in events if e["slot"] in ("core", "brief")],
@@ -507,6 +535,7 @@ DRAFT_KEYS = ("issue_week", "issue_title", "issue_title_candidates", "summary", 
 def generate_draft(judge, events, records, issue_week, cfg, issue_type, counts, more_items=(), excluded_count=0):
     """반환: (draft, 자동 작성 실패한 event_id 목록)"""
     failed, articles = [], []
+    mark_insight_focus(events, cfg)
     if judge.batching:
         judge.prefetch([("s6_article", _article_user(judge, ev, ev["slot"], records, cfg, None),
                          CORE_ARTICLE_SCHEMA if ev["slot"] == "core" else ARTICLE_SCHEMA) for ev in published_events(events)]
