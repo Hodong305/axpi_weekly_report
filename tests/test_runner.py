@@ -171,6 +171,7 @@ def test_supplement_exit_runs_one_loop(site, monkeypatch):
 
     def write_targets(n):
         if n == 1:          # 사내 S2X가 보강 대상을 남기고 5로 멈춘 상황
+            write_wait_state(tmp, "S2X")
             p = tmp / "work" / WEEK / "manual" / "supplement.json"
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(json.dumps({"targets": [{"doc_id": "x", "url": f"{base}/news/ko", "links": []}]}), encoding="utf-8")
@@ -233,3 +234,34 @@ def test_mixed_weeks_refused(site):
     r.save()
     with pytest.raises(core.Stop):
         core.Runner(tmp, WEEK, weeks=2, local={}, out=lambda *a: None, data_root=tmp)
+
+
+def write_wait_state(tmp, stage, **fields):
+    path = tmp / "review" / f"{WEEK}-state.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(dict(issue_week=WEEK, profile="external", stage=stage, **fields)))
+
+
+@pytest.mark.parametrize("case", ["ok", "mismatch", "repeat", "approval"])
+def test_media_wait(site, monkeypatch, case):
+    base, tmp = site
+
+    def wait(n):
+        if n != 1:
+            return
+        rev = r.state["package"]["revision"]
+        write_wait_state(tmp, "S6M", media=dict(status="waiting", docs=["x"], revision=rev))
+        path = r.work / "manual" / "media-docs.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(dict(week=WEEK, doc_ids=["other" if case == "mismatch" else "x"])))
+        if case == "approval":
+            monkeypatch.setattr(core.discovery, "gate", lambda *a: (False, None, None, ["missing"]))
+
+    internal = FakeInternal([5, 5 if case == "repeat" else 4], on_call=wait)
+    r = runner(tmp, base, internal, monkeypatch=monkeypatch)
+    expected = {"ok": "wait_editor", "approval": "wait_approval"}.get(case, "stopped")
+    assert r.weekly() == core.EXIT[expected]
+    assert r.state["supplement_loops"] == 0
+    assert not (r.work / "prompts" / "supplement.txt").exists()
+    assert ("media" in r.state["steps"]) == (case in ("ok", "repeat"))
+    assert [c[1] for c in internal.calls] == (["run", "resume"] if case in ("ok", "repeat") else ["run"])
