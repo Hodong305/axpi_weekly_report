@@ -2,7 +2,7 @@
 import re
 
 from . import checks, glossary
-from .draft import apply_header, gen_article, mark_insight_focus, gen_glossary, gen_header, gen_more, more_item_for, _glossary_user, GLOSSARY_SCHEMA
+from .draft import apply_header, gen_article, gen_glossary, gen_header, gen_more, more_item_for, _glossary_user, GLOSSARY_SCHEMA
 from .evidence import prune_invalid_evidence, prune_invalid_images
 from .review import article_labels
 
@@ -57,7 +57,6 @@ def update_glossary(judge, draft, by_id, records, terms, common, warns=None, cfg
 
 def run_s7(judge, draft, events, records, cfg, issue_type, counts, failed_gen=(), glossary_data=None):
     by_id = {e["event_id"]: e for e in events}
-    mark_insight_focus(events, cfg)     # 재생성도 S6와 같은 Insight 대상으로(9.6 L4·L5)
     warns = checks.autofix(draft, records)
     for f in failed_gen:
         warns.append({"scope": "머리부" if f == "머리부" else f, "quote": "", "kind": "자동 작성 실패",
@@ -73,10 +72,6 @@ def run_s7(judge, draft, events, records, cfg, issue_type, counts, failed_gen=()
             art_fb.setdefault(tgt[1], []).append(f"[{kind}] {msg}")
         else:
             hdr_fb.append(f"[{kind}] {msg}")
-    for i, a in enumerate(draft["articles"]):        # 상투적인 Insight는 한 번 다시 쓴다(9.6 작성 기준 3, 2026-12-10). 남으면 발송 확인 알림
-        hits = checks.stock_insight_hits(a)
-        if hits:
-            art_fb.setdefault(i, []).append(checks.stock_insight_feedback(hits))
     for idx, msgs in art_fb.items():
         a = draft["articles"][idx]
         new, bad = gen_article(judge, by_id[a["event_id"]], a["slot"], records, cfg, "\n".join(msgs))

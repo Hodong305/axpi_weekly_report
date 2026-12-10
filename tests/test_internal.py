@@ -226,6 +226,10 @@ class FakeClient:
                 "summary_candidates": [fill("이번 주에는 제조 현장에서 적용 범위를 넓힌 사례가 이어졌다.", 180), fill("적용 범위 확대 사례를 정리했다.", 160)],
                 "punch_candidates": []}
 
+    def r_s6_insight_review(self, user):    # Insight 편집 검토(9.6 작성 기준 3): 기본은 모두 유지
+        refs = json.loads(re.search(r"\[작성 지침\]\n(\{.*\})", user).group(1))["검토_대상"]
+        return {"items": [{"ref": r, "verdict": "keep", "watch": None, "reason": "구체적"} for r in refs]}
+
     def r_s6_humanize(self, user):          # 글투 다듬기(9.6 11번): 기본은 그대로 돌려준다
         src = json.loads(user.split("[원고 칸]\n", 1)[1])
         return {"fields": src}
@@ -1292,7 +1296,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "24"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "25"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):
