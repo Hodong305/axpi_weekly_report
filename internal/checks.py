@@ -531,29 +531,9 @@ def stage_text(a):
     return a["body"]
 
 
-# 상투적인 Insight(2026-12-10): 회사 이름만 바꾸면 어느 기사에나 붙는 말. S7이 한 번 다시 쓰게 하고, 남으면 발송 확인에서 알린다.
-STOCK_INSIGHT = re.compile(
-    r"지켜볼\s?(필요|만|일)|주목할\s?(만|필요)|눈여겨\s?볼|관심을\s?가질|귀추가\s?주목|눈길을\s?끈|"
-    r"시사(하는\s?바|점)가\s?(크|적지)|의미가\s?(크|작지\s?않)|간과할\s?수\s?없|"
-    r"검토(할|해\s?볼)\s?필요가\s?있|참고할\s?만|벤치마킹할\s?만|대응이\s?필요|발\s?빠른\s?대응|"
-    r"경쟁력\s?(강화|확보)에\s?(도움|기여)|중요성이\s?(커|높아)|향후\s?(추이|동향|확산\s?여부)")
-
-
-def stock_insight_hits(a):
-    """핵심 기사 MTC AX Insight의 상투 문구(찾은 문구 목록)."""
-    return [m.group(0) for m in STOCK_INSIGHT.finditer(a.get("watch") or "")] if a["slot"] == "core" else []
-
-
-def stock_insight_feedback(hits):
-    """상투 문구가 있는 Insight를 다시 쓰게 하는 지시(S7 재생성 1회)."""
-    return ("[Insight 상투 문구] MTC AX Insight의 " + ", ".join(f"'{h}'" for h in hits)
-            + "는 회사 이름만 바꾸면 어느 기사에나 붙는 말이다. 이 기사의 기술 이름, 바뀐 업무 단계, 수치, 적용 범위 가운데 "
-              "근거에 있는 것을 짚어 우리 팀이 실제로 확인하거나 비교할 것을 구체적으로 다시 써라. "
-              "그렇게 쓸 말이 없으면 watch를 null로 두고 watch_skip_reason에 사유를 적어라.")
-
-
 def level_notices(draft, events=(), cfg=None):
-    """발송 확인의 [편집 알림](9.6 독자 가치 점검, 2026-12-10). 답을 받지 않고 발송도 막지 않는다. 검토 ② [E]에는 넣지 않는다."""
+    """발송 확인의 [편집 알림](9.6 독자 가치 점검, 2026-12-10). 답을 받지 않고 발송도 막지 않는다. 검토 ② [E]에는 넣지 않는다.
+    항목: 핵심 최소 건수 미달, 적용 단계 미표기, Insight 생략(편집 검토에서 뺀 것 포함)과 사유, 편집 검토에서 다시 쓰거나 새로 쓴 Insight."""
     labels = {i: lab for lab, i in article_labels(draft).items()}
     out = []
     n_core = sum(a["slot"] == "core" for a in draft["articles"])
@@ -566,9 +546,9 @@ def level_notices(draft, events=(), cfg=None):
             out.append(f"{labels[i]} · 적용 단계: {where}에 계획·실증·적용·양산·확대 같은 단계가 드러나지 않습니다")
         if a["slot"] == "core" and not (a.get("watch") or "").strip():
             out.append(f"{labels[i]} · MTC AX Insight 생략: {a.get('watch_skip_reason') or '사유 없음'}")
-        hits = stock_insight_hits(a)
-        if hits:
-            out.append(f"{labels[i]} · MTC AX Insight 상투 문구가 남음: " + ", ".join(f"'{h}'" for h in hits))
+        ir = a.get("insight_review") or {}
+        if ir.get("verdict") in ("rewrite", "add"):        # Insight 편집 검토(9.6 작성 기준 3, 2026-12-11)
+            out.append(f"{labels[i]} · MTC AX Insight를 편집 검토에서 {'다시 씀' if ir['verdict'] == 'rewrite' else '새로 씀'}: {ir.get('reason') or '-'}")
     return out
 
 

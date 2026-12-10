@@ -818,8 +818,10 @@ class Pipeline:
                               self.header_counts(), self.state["failed_gen"], self.glossary_data())
             self.state["warnings"] = warns
             glossmod.apply_term_style(d, self.cfg.get("term_style"))      # 업계 표기 통일(2026-12-07): 서브팹 → Sub Fab 등
+            # Insight 편집 검토(9.6 작성 기준 3, 2026-12-11): 재생성이 끝난 원고의 Insight를 호 전체로 한 번 더 본다
+            reviewed = self.insight_review(d)
             # 글투 다듬기(9.6 11번): S7의 재생성이 끝난 원고를 다듬고(재생성이 덮어쓰지 않게), 경고를 다듬은 문장 기준으로 다시 맞춘다
-            if self.humanize(d):
+            if self.humanize(d) or reviewed:
                 self.state["warnings"] = self.rewarn(d, warns)
             save_draft(self.s.draft_path(self.week), d)
             # 경쟁사 레이더 초안(9.8, 2026-12-06): 원고를 만드는 단계에서 함께 만든다. 검토 요청 ②와 미리보기에서 레이더가 채워진 채로 보인다
@@ -860,6 +862,24 @@ class Pipeline:
             warns.append({"scope": "머리부" if tgt[0] == "header" else "기사", "quote": "", "kind": kind, "message": msg, "fix": None})
         warns += checks.soft_warnings(d, by_id, self.records, self.cfg, self.state["issue_type"])
         return checks.number_ids(warns)
+
+    def insight_review(self, d):
+        """MTC AX Insight 편집 검토(9.6 작성 기준 3, 2026-12-11): 모델이 이번 호 Insight 전체를 보고 유지·다시 쓰기·빼기·새로 쓰기를
+        정한다. 새 문장은 S7 기준으로 확인해 어기면 원래 상태를 둔다. 설정 insight_review(기본 true)로 끈다. 결과는 진행 상태에 남는다."""
+        if not self.cfg.get("insight_review", True):
+            return False
+        from .insight_review import review_insights
+        st = review_insights(self.judge, d, self.state["events"], self.records, self.cfg)
+        self.state["insight_review"] = {**{k: st[k] for k in ("asked", "changed", "dropped", "failed")},
+                                        "rejected": [f"{k}: {why}" for k, why in st["rejected"]]}
+        if st["failed"]:
+            self.io.write("오류: Insight 편집 검토 자동 작성에 실패해 Insight를 그대로 둡니다.")
+        elif st["asked"]:
+            msg = f"Insight 편집 검토: {st['asked']}건 중 다시·새로 씀 {st['changed']}건, 뺌 {st['dropped']}건"
+            if st["rejected"]:
+                msg += f", 검사에 걸려 원래대로 둔 것 {len(st['rejected'])}건(" + ", ".join(f"{k} {w}" for k, w in st["rejected"][:5]) + ")"
+            self.io.write(msg)
+        return st["changed"] + st["dropped"] > 0
 
     def humanize(self, d):
         """원고 글투 다듬기(9.6 작성 기준 11번, humanizer 단계): 원고 전체를 모델이 한 번에 다듬는다. 숫자·영문 표기·꼬리표·글자 수를

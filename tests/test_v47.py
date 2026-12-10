@@ -199,7 +199,7 @@ def test_prompt_requires_fuller_writing():
 def test_insight_prompt_and_doc_definition():
     steps = (ROOT / "prompts" / "internal-steps.md").read_text(encoding="utf-8")
     doc = (ROOT / "docs" / "MTC-AX-Unified-Design-v4.7.md").read_text(encoding="utf-8")
-    assert "MTC AX Insight" in steps and "생각해 볼 화두" in steps and "의미 있게 볼 지점" in steps
+    assert "MTC AX Insight" in steps and "새로운 시각" in steps and "발전 방향" in steps and "STEP s6_insight_review START" in steps
     assert "MTC AX Insight(v4.7)" in doc and "중언부언 지양" in doc and "MTC가 볼 것" not in steps
 
 
