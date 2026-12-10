@@ -102,6 +102,23 @@ def test_b6_briefs_are_two_column_grid():
     assert h.count('<td width="50%" valign="top" style="padding:6px;">') == 4     # 단신 4건 → 2행 × 2칸
 
 
+def test_s6_number_tiles_equal_height_in_row():
+    """S6 숫자 타일(2026-12-11): 회색 바탕·노란 띠를 칸(td) 자체에 입혀 같은 행의 좌우 타일 높이가 같다.
+    간격은 cellspacing, 홀수일 때 빈 칸에는 바탕을 칠하지 않는다. 안쪽 표에 바탕을 두면 내용이 적은 쪽이 짧아진다."""
+    h = build("S6")["html_preview"]
+    render.verify_static(h)
+    sec = h[h.index("숫자로 보는 이번 주</div>"):h.index("이번 주 핵심</div>")]
+    tiles = re.findall(r'<td width="50%" valign="top" bgcolor="#f4f4f4" style="background:#f4f4f4;border-top:4px solid #ffd60a;padding:12px 14px;">', sec)
+    assert tiles and 'cellspacing="12"' in sec
+    assert 'style="background:#f4f4f4;border-top:4px solid' not in sec.replace('bgcolor="#f4f4f4" style="background:#f4f4f4;border-top', "")
+    # 홀수 개: 마지막 빈 칸은 바탕 없이 둔다(회색 빈 상자가 생기지 않게)
+    tpl = (Path(render.__file__).parent / "templates" / "newsletter-s6.html").read_text(encoding="utf-8")
+    loop = tpl[tpl.index("<!--LOOP number_rows-->"):tpl.index("<!--END number_rows-->") + len("<!--END number_rows-->")]
+    items = [{"value": v, "label": "라벨", "why": "", "num": "01", "topic_name": "칩메이커"} for v in ("1%", "2%", "3%")]
+    out = render.fill(loop, {"number_rows": render.pairs(items), "accent": "#ffd60a"})
+    assert out.count('bgcolor="#f4f4f4"') == 3 and out.count('<td width="50%" style="padding:0;">&nbsp;</td>') == 1
+
+
 def test_s4_number_tiles_and_core_cards():
     h = build("S4")["html_preview"]
     render.verify_static(h)

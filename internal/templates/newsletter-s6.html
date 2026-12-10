@@ -88,21 +88,21 @@
   </tr></table>
 </td></tr>
 <!--END punch-->
-<tr><td style="padding:4px 24px 4px 24px;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<!-- 2열 숫자 타일: 회색 바탕·노란 띠를 칸(td) 자체에 입혀 같은 행의 좌우 타일이 높은 쪽 높이로 맞춰진다(2026-12-11). 간격은 cellspacing. -->
+<tr><td style="padding:0 18px 0 18px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="12">
     <!--LOOP number_rows-->
     <tr>
       <!--LOOP cells-->
-      <td width="50%" valign="top" style="padding:6px;">
-        <!--IF value-->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;border-top:4px solid {{accent}};"><tr><td style="padding:12px 14px;">
-          <div style="font-size:30px;font-weight:900;letter-spacing:-1.2px;line-height:1.1;">{{value}}</div>
-          <div style="font-size:13.5px;font-weight:bold;margin-top:4px;">{{label}}</div>
-          <!--IF why--><div style="font-size:13px;line-height:1.6;color:#444444;margin-top:4px;">{{why}}</div><!--END why-->
-          <div style="font-size:11.5px;color:#888888;margin-top:6px;">기사 {{num}} · {{topic_name}}</div>
-        </td></tr></table>
-        <!--END value-->
+      <!--IF value-->
+      <td width="50%" valign="top" bgcolor="#f4f4f4" style="background:#f4f4f4;border-top:4px solid {{accent}};padding:12px 14px;">
+        <div style="font-size:30px;font-weight:900;letter-spacing:-1.2px;line-height:1.1;">{{value}}</div>
+        <div style="font-size:13.5px;font-weight:bold;margin-top:4px;">{{label}}</div>
+        <!--IF why--><div style="font-size:13px;line-height:1.6;color:#444444;margin-top:4px;">{{why}}</div><!--END why-->
+        <div style="font-size:11.5px;color:#888888;margin-top:6px;">기사 {{num}} · {{topic_name}}</div>
       </td>
+      <!--END value-->
+      <!--IF filler--><td width="50%" style="padding:0;">&nbsp;</td><!--END filler-->
       <!--END cells-->
     </tr>
     <!--END number_rows-->
