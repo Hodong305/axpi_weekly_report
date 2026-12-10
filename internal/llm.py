@@ -160,8 +160,13 @@ class ResponseCache:
         if read and self.path.exists():
             for ln in self.path.read_text(encoding="utf-8").splitlines():
                 if ln.strip():
-                    e = json.loads(ln)
-                    self.entries[(e["step"], e["prompt"], e["input"])] = e
+                    try:
+                        e = json.loads(ln)
+                        key = (e["step"], e["prompt"], e["input"])
+                        if isinstance(e["response"], str):
+                            self.entries[key] = e
+                    except (ValueError, KeyError, TypeError):
+                        continue
 
     def get(self, key):
         return self.entries.get(key)
@@ -171,7 +176,7 @@ class ResponseCache:
         self.entries[key] = e
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+            f.write("\n" + json.dumps(e, ensure_ascii=False) + "\n")
 
 
 class Judge:
@@ -206,12 +211,19 @@ class Judge:
         """파일 모드처럼 요청을 먼저 모두 써 두고 한꺼번에 답을 받는 백엔드인가"""
         return hasattr(self.client, "peek")
 
+    def cache_key(self, step, messages, schema):
+        prompt = messages[0]["content"]
+        if isinstance(self.client, LLMClient):
+            identity = [self.client.url, self.client.model, self.client.seed, self.client.schema_hint, schema]
+            prompt += "\n" + json.dumps(identity, sort_keys=True, ensure_ascii=False)
+        return step, sha(prompt), sha(messages[-1]["content"])
+
     def prefetch(self, reqs):
         """독립된 요청들(단계, 입력, 스키마)을 모두 내보낸 뒤, 응답이 없는 것이 있으면 Pending으로 멈춘다(파일 모드 전용)."""
         pending = []
         for step, user, schema in reqs:
             messages = [{"role": "system", "content": self.system_prompt(step)}, {"role": "user", "content": user}]
-            key = (step, sha(messages[0]["content"]), sha(messages[-1]["content"]))
+            key = self.cache_key(step, messages, schema)
             if self.cache is not None and self.cache.read and self.cache.get(key):
                 continue
             path = self.client.peek(messages, schema, step)
@@ -219,18 +231,6 @@ class Judge:
                 pending.append(path)
         if pending:
             raise Pending(pending)
-
-    def _respond(self, step, messages, schema):
-        if self.cache is None:
-            return self.client.chat(messages, schema, step)
-        key = (step, sha(messages[0]["content"]), sha(messages[-1]["content"]))
-        hit = self.cache.get(key) if self.cache.read else None
-        if hit:
-            self.cached_model = hit.get("model") or self.cached_model
-            return hit["response"]
-        text = self.client.chat(messages, schema, step)
-        self.cache.put(key, text, self.served_model)
-        return text
 
     def ask(self, step, user, schema, validate=None, fix=None):
         """validate(obj) -> 오류 문자열 목록(비어 있으면 통과). 통과한 객체를 반환한다.
@@ -244,7 +244,10 @@ class Judge:
                 user + "\n\n" + self.phrase("x_retry") + "\n" + "\n".join(f"- {e}" for e in errors[:10]))
             messages = [{"role": "system", "content": self.system_prompt(step)}, {"role": "user", "content": msg}]
             try:
-                obj = extract_json(self._respond(step, messages, schema))
+                key = self.cache_key(step, messages, schema) if self.cache is not None else None
+                hit = self.cache.get(key) if self.cache is not None and self.cache.read else None
+                text = hit["response"] if hit else self.client.chat(messages, schema, step)
+                obj = extract_json(text)
                 if fix is not None:
                     obj, notes = fix(obj)
                     self.last_fixes = list(notes)
@@ -256,7 +259,13 @@ class Judge:
                 obj, errs = None, [str(e)]
             self.calls.append((step, attempt, not errs))
             if not errs:
+                if hit:
+                    self.cached_model = hit.get("model") or self.cached_model
+                elif self.cache is not None:
+                    self.cache.put(key, text, getattr(self.client, "served_model", None))
                 return obj
+            if hit:
+                self.cache.entries.pop(key, None)
             errors = errs
         raise AutoJudgeFailed(step, errors)
 

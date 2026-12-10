@@ -1254,11 +1254,12 @@ def test_response_cache_reuse_restart_and_fresh(tmp_path):
     c1 = FakeClient()
     assert Pipeline(st, Judge(c1), FakeIO([])).start(pkg) == 2          # ①에서 중단
     cache = tmp_path / "review" / f"{WEEK}-llm-cache.jsonl"
-    n = len(cache.read_text(encoding="utf-8").splitlines())
-    assert n == len(c1.calls) > 0
+    n = sum(bool(line.strip()) for line in cache.read_text(encoding="utf-8").splitlines())
+    assert 0 < n <= len(c1.calls)
     c2 = FakeClient()                                                   # --restart: 저장된 응답을 그대로 쓴다
     assert Pipeline(st, Judge(c2), FakeIO([])).start(pkg, restart=True) == 2
-    assert c2.calls == [] and len(cache.read_text(encoding="utf-8").splitlines()) == n
+    assert len(c2.calls) < len(c1.calls)
+    assert sum(bool(line.strip()) for line in cache.read_text(encoding="utf-8").splitlines()) == n
     c3 = FakeClient()                                                   # --fresh: 저장을 무시하고 다시 호출
     assert Pipeline(st, Judge(c3), FakeIO([]), fresh=True).start(pkg, restart=True) == 2
     assert len(c3.calls) == len(c1.calls)
@@ -1386,3 +1387,24 @@ def test_humanize_updates_matching_candidates():
     d = {"summary": "흐름을 볼 만하다.", "summary_candidates": ["흐름을 볼 만하다.", "다른 후보"], "articles": [], "more": []}
     st = humanize_draft(J(), d, {"summary_chars": [1, 240]})
     assert st["changed"] == 1 and d["summary"] == "흐름을 보인다." and d["summary_candidates"][0] == "흐름을 보인다."
+
+
+def test_resume_cache_skips_invalid_and_recovers_interrupted_write(tmp_path):
+    from internal.llm import ResponseCache, AutoJudgeFailed
+    path = tmp_path / "cache.jsonl"
+    schema = {"type": "object", "required": ["ok"]}
+    client = FakeClient({"s2_fit": lambda user: {"ok": True} if user == "done" else {}})
+    judge = Judge(client, max_attempts=1)
+    judge.cache = ResponseCache(path)
+    judge.ask("s2_fit", "done", schema)
+    with pytest.raises(AutoJudgeFailed):
+        judge.ask("s2_fit", "pending", schema)
+    with path.open("a") as stream:
+        stream.write('{"step":')
+    resumed = FakeClient({"s2_fit": lambda user: {"ok": True}})
+    judge = Judge(resumed)
+    judge.cache = ResponseCache(path)
+    judge.ask("s2_fit", "done", schema)
+    judge.ask("s2_fit", "pending", schema)
+    assert [user for _, user in resumed.calls] == ["pending"]
+    assert len(ResponseCache(path).entries) == 2
