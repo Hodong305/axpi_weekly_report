@@ -304,9 +304,44 @@ class Runner:
             if rc == 3:
                 raise Stop("wait_model", "모델 응답 대기(file 백엔드). 요청 파일에 답을 저장한 뒤 python -m runner weekly로 이어 갑니다")
             if rc == 5:
-                self.supplement()
+                state = self.read_wait_file(state_file)
+                if state.get("issue_week") != self.week:
+                    raise Stop("stopped", "보강 대기 상태의 발행 주차가 일치하지 않습니다")
+                if state.get("stage") == "S2X":
+                    self.supplement()
+                elif state.get("stage") == "S6M" and prof == state.get("profile") == "external":
+                    self.collect_media(state)
+                else:
+                    raise Stop("stopped", "자동 보강이 허용된 편집 단계와 실행 환경을 확인하세요")
                 continue
             raise Stop("stopped", f"사내 단계 중단(종료 코드 {rc})\n{log[-800:]}")
+
+    @staticmethod
+    def read_wait_file(path):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, ValueError):
+            pass
+        raise Stop("stopped", f"보강 대기 파일을 확인하세요: {path}")
+
+    def collect_media(self, state):
+        """S6M은 새 검색 없이 기존 수집기의 이미지 대상 목록만 사용한다."""
+        if "media" in self.state["steps"]:
+            raise Stop("stopped", "이미지 수집 후에도 S6M 대기 중입니다. 패키지 반영 상태를 확인하세요")
+        path = self.work / "manual" / "media-docs.json"
+        if path.resolve() != (self.data_root / "work" / self.week / "manual" / path.name).resolve():
+            raise Stop("stopped", "편집기와 수집기의 이미지 대상 경로가 다릅니다")
+        request = self.read_wait_file(path)
+        media = state.get("media")
+        docs = request.get("doc_ids")
+        if (not isinstance(media, dict) or media.get("status") != "waiting"
+                or media.get("revision") != self.state["package"]["revision"]
+                or request.get("week") != self.week or not isinstance(docs, list) or not docs
+                or not all(isinstance(d, str) and d.strip() for d in docs) or docs != media.get("docs")):
+            raise Stop("stopped", "S6M 대기 상태와 이미지 수집 대상 또는 패키지 버전을 확인하세요")
+        self.repackage("media")
 
     def supplement(self):
         """S2X 보강 수집 1회: 보강 프롬프트 → 제공자 탐색 → 수집 → 패키징 → (사내 resume는 호출한 쪽에서)."""
@@ -338,7 +373,13 @@ class Runner:
         if waiting:
             raise Stop("wait_search", f"보강 탐색 결과 대기(수동): {', '.join(waiting)} — {pf}의 답을 "
                                       f"{self.st.candidates_dir(self.week)}/{{모델}}-supplement.json에 저장")
+        self.repackage("supplement")
+
+    def repackage(self, step):
+        previous = self.state["package"]["revision"]
         rev, _ = self.collect()
+        if rev <= previous:
+            raise Stop("stopped", "보강 수집 후 새 revision이 생성되지 않았습니다")
         passed, _, _, why = discovery.gate(self.st, self.week, rev)
         if not passed:      # 승인은 사람이 한다(실행기가 사유를 지어내지 않는다)
             raise Stop("wait_approval", "보강 뒤 revision이 탐색 완료 검사를 통과하지 못했습니다:\n" + "\n".join(why)
@@ -347,8 +388,9 @@ class Runner:
         if rc != 0:
             raise Stop("stopped", f"보강 뒤 package 실패\n{log[-800:]}")
         self.pin_package(rev)
-        self.state["supplement_loops"] += 1
-        self.note("supplement", "done", f"r{rev}")
+        if step == "supplement":
+            self.state["supplement_loops"] += 1
+        self.note(step, "done", f"r{rev}")
 
     # 진입점 ----------------------------------------------------------------------------
 
