@@ -227,6 +227,8 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             p = prev[pid]
             if (pid in media_targets or did_in_targets(pid)) and not p.get("media"):
                 return True        # 핵심 기사 대상 자료인데 이미지를 받은 적이 없으면 다시 조회한다(2026-12-07)
+            if p["status"] == "complete" and not p["body"].get("lead_ids"):
+                return True        # 이전 수집기 결함으로 첫 문단 없이 complete가 된 기록은 다시 읽는다(W51 레이아웃 표)
             return p.get("source_type") == "other" and official_type(settings, urlsplit(p["source_url"]).hostname) == "company_official"
 
         def _reuse(did):
