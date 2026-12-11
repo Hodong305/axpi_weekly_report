@@ -145,8 +145,16 @@ def decode_html(raw, content_type=""):
     return UnicodeDammit(raw, encs, is_html=True).unicode_markup or ""
 
 
+_XML_DECL = re.compile(r"^\s*(?:\ufeff)?\s*<\?xml[^>]*\?>", re.I)
+
+
+def parse_html(text):
+    """문자열 HTML을 lxml로 읽는다. XHTML의 <?xml ... encoding=...?> 선언이 있으면 lxml이 거부하므로 떼고 읽는다(W51)."""
+    return lxml_html.fromstring(_XML_DECL.sub("", text, count=1))
+
+
 def html_metadata(text, final_url):
-    doc = lxml_html.fromstring(text)
+    doc = parse_html(text)
     ld = jsonld_article(doc)
     m = {}
     canon = doc.xpath('//link[translate(@rel,"CANONICAL","canonical")="canonical"]/@href')

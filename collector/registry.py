@@ -5,7 +5,7 @@ from urllib.parse import urljoin, urlsplit
 
 from lxml import etree, html as lxml_html
 
-from .extract import decode_html, parse_when
+from .extract import decode_html, parse_html, parse_when
 
 CRAWL_METHODS = {"rss", "sitemap", "list_html"}
 
@@ -122,7 +122,7 @@ def _list_date(text, today=None):
 
 def _parse_list(raw, content_type, base, selector, item_selector=None, date_selector=None):
     """목록 페이지의 링크. item_selector가 있으면 항목마다 링크(selector)와 날짜(date_selector)를 함께 읽는다(2026-12-03, 쪽 넘기기 멈춤 판단용)."""
-    doc = lxml_html.fromstring(decode_html(raw, content_type))
+    doc = parse_html(decode_html(raw, content_type))
     from lxml.cssselect import CSSSelector
     out = []
 
