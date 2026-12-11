@@ -15,3 +15,14 @@ def test_parse_html_accepts_xml_declaration():
 def test_html_metadata_with_xml_declaration():
     m = html_metadata("﻿" + XHTML, "https://example.jp/a")
     assert m["language"] == "ja"
+
+
+def test_layout_table_only_article_becomes_paragraphs():
+    from collector.extract import html_blocks
+    from collector.ref import lead_ids
+    body = "<p>" + "가" * 60 + "</p>"
+    html = ("<html><head><title>t</title></head><body><table><tr><td>"
+            "<h1>제목</h1>" + body * 3 + "</td></tr></table></body></html>")
+    blocks = html_blocks(html)
+    assert blocks and not any(b["kind"] == "table" for b in blocks)
+    assert lead_ids(blocks, 40)

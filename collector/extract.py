@@ -237,6 +237,7 @@ def html_blocks(text):
     if main is None:
         return []
     blocks = []
+    unwrap = [False]     # 문단 없이 표만 나오면(기사 전체를 감싼 레이아웃 표) 표 칸을 문단으로 다시 읽는다(W51)
 
     def add(kind, t, keep=False):
         t = normalize_text(t, keep_newlines=keep)
@@ -256,6 +257,13 @@ def html_blocks(text):
         elif tag == "list":
             for item in el.findall("item"):
                 add("paragraph", " ".join(item.itertext()))
+        elif tag == "table" and unwrap[0]:
+            for cell in el.iter("cell"):
+                if cell.find("p") is not None or cell.find("list") is not None:
+                    for c in cell:
+                        walk(c)
+                else:
+                    add("paragraph", _cell_text(cell))
         elif tag == "table":
             rows = []
             for row in el.iter("row"):
@@ -271,6 +279,11 @@ def html_blocks(text):
 
     for child in main:
         walk(child)
+    if blocks and not any(b["kind"] == "paragraph" for b in blocks) and any(b["kind"] == "table" for b in blocks):
+        blocks.clear()
+        unwrap[0] = True
+        for child in main:
+            walk(child)
     return assign_ids(blocks)
 
 
