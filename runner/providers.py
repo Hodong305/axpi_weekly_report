@@ -5,11 +5,16 @@
            표준출력을 답으로 쓴다. 명령 목록에 "{prompt_file}"이 있으면 그 자리에 프롬프트 파일 경로를 넣고 표준입력은 비운다.
            API 키 등은 각 도구가 자기 환경변수·로그인으로 읽는다(runner.local.yaml에 키를 쓰지 않는다).
 """
+import re
 import subprocess
 
 
 class ProviderError(Exception):
     pass
+
+
+class TemporaryProviderError(ProviderError):
+    """다음 시도에서 회복될 수 있는 오류."""
 
 
 class Manual:
@@ -36,12 +41,19 @@ class Command:
         try:
             p = self._run(argv, input=None if uses_file else prompt_text, capture_output=True, text=True,
                           timeout=self.timeout, encoding="utf-8")
-        except (OSError, subprocess.TimeoutExpired) as e:
+        except subprocess.TimeoutExpired as e:
+            raise TemporaryProviderError(f"{self.agent}: 탐색 시간 초과") from e
+        except OSError as e:
             raise ProviderError(f"{self.agent}: 실행 실패({type(e).__name__})")
         if p.returncode != 0:
-            raise ProviderError(f"{self.agent}: 종료 코드 {p.returncode} {(p.stderr or '')[-200:].strip()}")
+            error = p.stderr or ""
+            # 알 수 없는 오류는 자동 반복하지 않는다. stderr 원문에는 자격 증명이 있을 수 있다.
+            if not re.search(r"\b(401|403|unauthorized|forbidden)\b|invalid api key", error, re.I) and (
+                    p.returncode == 75 or re.search(r"\b(408|429|502|503|504)\b|timed? out|temporarily unavailable", error, re.I)):
+                raise TemporaryProviderError(f"{self.agent}: 일시적 제공자 오류 (종료 코드 {p.returncode})")
+            raise ProviderError(f"{self.agent}: 인증·설정 또는 명령 오류 (종료 코드 {p.returncode})")
         if not (p.stdout or "").strip():
-            raise ProviderError(f"{self.agent}: 빈 답")
+            raise TemporaryProviderError(f"{self.agent}: 빈 답")
         return p.stdout
 
 

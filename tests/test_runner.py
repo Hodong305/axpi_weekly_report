@@ -265,3 +265,52 @@ def test_media_wait(site, monkeypatch, case):
     assert not (r.work / "prompts" / "supplement.txt").exists()
     assert ("media" in r.state["steps"]) == (case in ("ok", "repeat"))
     assert [c[1] for c in internal.calls] == (["run", "resume"] if case in ("ok", "repeat") else ["run"])
+
+
+def test_all_searches_timeout_once_then_recover(site, monkeypatch):
+    base, tmp = site
+    r = runner(tmp, base, FakeInternal([4]), monkeypatch=monkeypatch)
+    calls = {}
+    search = FakeProvider.search
+
+    def flaky(self, prompt, path):
+        key = (self.agent, path.name)
+        calls[key] = calls.get(key, 0) + 1
+        if calls[key] == 1 and not path.name.startswith("resurvey-"):
+            raise providers.TemporaryProviderError("timeout")
+        return search(self, prompt, path)
+
+    monkeypatch.setattr(FakeProvider, "search", flaky)
+    assert r.weekly() == core.EXIT["wait_editor"]
+    assert sum(n == 2 for n in calls.values()) == 15
+
+
+def test_permanent_provider_isolated_and_limited_review(site, monkeypatch):
+    base, tmp = site
+    internal = FakeInternal([])
+    r = runner(tmp, base, internal, monkeypatch=monkeypatch)
+    calls = []
+    search = FakeProvider.search
+
+    def denied(self, prompt, path):
+        calls.append(self.agent)
+        if self.agent == "claude":
+            raise providers.ProviderError("authentication failure")
+        return search(self, prompt, path)
+
+    monkeypatch.setattr(FakeProvider, "search", denied)
+    assert r.weekly() == core.EXIT["wait_approval"]
+    assert calls.count("claude") == 1 and {"gemini", "gpt"} <= set(calls)
+    review = json.loads(next(r.work.glob("limited-review-r*.json")).read_text())
+    assert review["status"] == "review_only" and review["blocking"]
+    assert review["complete"] and all(set(row) == {"doc_id", "title", "source_url"} for row in review["complete"])
+    assert not r.state["package"] and not internal.calls and not r.package_dir().exists()
+
+
+@pytest.mark.parametrize(("stderr", "temporary"), [("HTTP 429", True), ("HTTP 401", False), ("bad config", False)])
+def test_provider_classifies_command_failure(stderr, temporary):
+    import subprocess
+    p = providers.Command("gpt", ["fake"], run=lambda *a, **kw: subprocess.CompletedProcess([], 1, "", stderr))
+    with pytest.raises(providers.ProviderError) as exc:
+        p.search("prompt", "file")
+    assert isinstance(exc.value, providers.TemporaryProviderError) == temporary

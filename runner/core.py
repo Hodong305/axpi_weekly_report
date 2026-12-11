@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -93,6 +94,7 @@ class Runner:
         self.work = Path(self.st.work_dir(issue_week))
         self.state_path = self.work / "runner-state.json"
         self.state = self._load_state()
+        self.unavailable_providers = {}
 
     # 상태 -------------------------------------------------------------------------------
 
@@ -156,6 +158,7 @@ class Runner:
         max_att = int(self.local.get("max_attempts", 2))
         prompts = self.work / "prompts"
         manual = []
+        retry_until = {}
         for _ in range(max_att):
             rows = [r for r in self.task_rows(resurvey, topics) if r["status"] not in discovery.DONE]
             if not rows:
@@ -167,7 +170,14 @@ class Runner:
                 if t.get("prompt_sha256") != r["prompt_sha256"]:
                     t["attempts"] = 0
                 t.update(status=r["status"], reason=r["reason"], prompt_sha256=r["prompt_sha256"])
-                prov = self.provider(r["agent"])
+                agent = r["agent"]
+                if agent in self.unavailable_providers:
+                    continue
+                try:
+                    prov = self.provider(agent)
+                except providers.ProviderError as e:
+                    self.unavailable_providers[agent] = str(e)
+                    continue
                 if prov.kind == "manual":
                     if key not in manual:
                         manual.append(key)
@@ -175,6 +185,12 @@ class Runner:
                 if t["attempts"] >= max_att:
                     continue
                 pf = prompts / f"{'resurvey-' if resurvey else ''}{r['topic']}.txt"
+                if key in retry_until:
+                    remaining = retry_until[key] - time.monotonic()
+                    if remaining <= 0:
+                        continue
+                    if isinstance(prov, providers.Command):
+                        prov.timeout = min(prov.timeout, remaining)
                 t["attempts"] += 1
                 try:
                     request = pf
@@ -186,11 +202,17 @@ class Runner:
                                            + json.dumps(detail, ensure_ascii=False), encoding="utf-8")
                     text = prov.search(request.read_text(encoding="utf-8"), request)
                 except providers.ProviderError as e:
-                    t.update(status="failed", reason=str(e)[:300])
+                    if isinstance(e, providers.TemporaryProviderError):
+                        retry_until.setdefault(key, time.monotonic() + float(self.local.get("search_retry_window_sec", 300)))
+                        progressed = True
+                    else:
+                        self.unavailable_providers[agent] = str(e)
+                    t.update(status="failed", last_provider_error=str(e)[:300])
                     self.save()
                     continue
                 dest = self.st.candidates_dir(self.week) / f"{key}.json"
                 self.save_search_attempt(dest, pf, text)
+                t.pop("last_provider_error", None)
                 t["saved_at"] = now()
                 progressed = True
                 self.save()
@@ -202,6 +224,9 @@ class Runner:
             self.state["tasks"].setdefault(key, {"attempts": 0}).update(status=r["status"], reason=r["reason"])
         self.save()
         pending = [f"{r['agent']}-{'resurvey-' if resurvey else ''}{r['topic']}" for r in rows if r["status"] not in discovery.DONE]
+        unavailable = {r["agent"] for r in rows if r["status"] not in discovery.DONE} & self.unavailable_providers.keys()
+        if unavailable:
+            self.note("provider", "unavailable", "; ".join(self.unavailable_providers[a] for a in sorted(unavailable)))
         if pending and manual:
             raise Stop("wait_search", "탐색 결과 대기(수동): " + ", ".join(pending)
                        + f"\n프롬프트: {prompts}  저장: {self.st.candidates_dir(self.week)}/{{모델}}-{{주제}}.json"
@@ -247,7 +272,8 @@ class Runner:
             rev, res = self.collect()
         passed, res, approval, why = discovery.gate(self.st, self.week, rev)
         if not passed and not approve_reason:
-            raise Stop("wait_approval", "탐색 완료 검사 미통과 — 빠진 탐색을 채우거나 운영자 승인이 필요합니다:\n" + "\n".join(why)
+            review = self.limited_review(rev, why)
+            raise Stop("wait_approval", f"제한 검토 목록: {review}\n탐색 완료 검사 미통과 — 빠진 탐색을 채우거나 운영자 승인이 필요합니다:\n" + "\n".join(why)
                        + f"\n승인하려면: python -m runner weekly --issue-week {self.week} --approve-incomplete \"사유\"")
         args = ["package"] + (["--approve-incomplete", approve_reason] if not passed else [])
         if self.local.get("mode", "external_full") == "collect_only":
@@ -258,6 +284,19 @@ class Runner:
         self.pin_package(rev)
         self.note("package", "done", f"r{rev}" + (" · 사내로 발송" if "--send" in args else ""))
         return rev
+
+    def limited_review(self, rev, reasons):
+        """검사 미통과 시 사외 수집 자료의 목록만 저장한다. 전달 패키지와 분리한다."""
+        out = Path(self.st.out_dir(self.week))
+        merged = json.loads((out / file_name(self.week, "merged", rev)).read_text(encoding="utf-8"))
+        rows = [{key: rec.get(key) for key in ("doc_id", "title", "source_url")}
+                for rec in merged["records"] if rec["status"] == "complete"]
+        dest = self.work / f"limited-review-r{rev}.json"
+        tmp = dest.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"status": "review_only", "issue_week": self.week, "revision": rev,
+                                   "blocking": reasons, "complete": rows}, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(dest)
+        return dest
 
     def package_dir(self):
         return Path(self.st.out_dir(self.week)) / "package"
