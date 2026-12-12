@@ -348,11 +348,11 @@ def test_config_v3_keys():
     cfg = settings_mod.load().internal
     for gone in ("one_line_max", "abstract_chars", "hook_chars"):
         assert gone not in cfg
-    assert cfg["summary_chars"] == [140, 240] and cfg["punch_chars"] == 320 and cfg["article_title_max"] == 50
+    assert cfg["summary_chars"] == [140, 300] and cfg["punch_chars"] == 320 and cfg["article_title_max"] == 50
     assert cfg["newsletter_name"] == "Global FAB 제조 AX Weekly News" and cfg["newsletter_theme"] == "S6" and "AX Insight 제공" in cfg["newsletter_tagline"]
     assert cfg["newsletter_publisher"] == "메모리 제조기술센터 · MTC AX/PI팀 발행" and cfg["newsletter_schedule"] == "매주 화요일 07시 발행"
     assert cfg["newsletter_team"].endswith("AX/PI팀")
-    assert settings_mod.load().config["config_version"] == "25"
+    assert settings_mod.load().config["config_version"] == "26"
 
 
 def test_step_prompts_carry_v3_rules():
@@ -396,3 +396,18 @@ def test_every_glossary_term_has_full_name_except_english_phrases():
     missing = [t for t in terms if t not in full and not (re.fullmatch(r"[A-Za-z][A-Za-z ]*", t) and " " in t)]
     assert missing == [], missing
     assert full["CES"] == "Consumer Electronics Show" and full["JCET"].startswith("Jiangsu")
+
+
+def test_summary_targets_core_1_to_4():
+    """총론은 발송본 순서의 핵심 1~4번을 모두 담는다(2026-12-12). 단신은 대상이 아니다."""
+    from internal.draft import summary_core_titles
+    arts = [{"slot": "core", "title": f"C{i}"} for i in range(1, 6)] + [{"slot": "brief", "title": "B1"}]
+    assert summary_core_titles(arts) == ["C1", "C2", "C3", "C4"]
+    assert summary_core_titles(arts[:2] + arts[-1:]) == ["C1", "C2"]
+    from internal.prompts import load_steps
+    assert "총론_대상_핵심" in load_steps()["s6_header"]
+
+
+def test_bing_zh_market_is_hk():
+    from collector.search import MARKETS
+    assert MARKETS["zh"] == "zh-HK"

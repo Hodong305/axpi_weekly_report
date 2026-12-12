@@ -265,7 +265,7 @@ news_search:
     - names: {en: [SMIC], zh: [中芯国际]}
     - names: {en: [Kioxia], ja: [キオクシア]}
     - names: {en: [SanDisk]}
-    - names: {en: [CXMT], zh: [长鑫存储]}
+    - names: {ko: [창신메모리], en: [CXMT], zh: [长鑫存储]}
     - names: {en: [YMTC], zh: [长江存储]}
     - names: {en: [Nanya Technology]}
     - names: {en: [Winbond]}

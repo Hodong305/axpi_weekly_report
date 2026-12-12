@@ -920,6 +920,7 @@ class Pipeline:
     def rewrite_summary(self, d, instruction):
         user = ("[현재 총론]\n" + d["summary"] + "\n[편집자 입력]\n" + instruction + "\n[글자 수 범위]\n"
                 + json.dumps(self.cfg["summary_chars"]) + "\n"
+                + "[총론에 담을 핵심 기사]\n" + json.dumps(draftmod.summary_core_titles(d["articles"]), ensure_ascii=False) + "\n"
                 + "\n".join(f"[기사] {a['title']}: {a['body']}" for a in d["articles"])
                 + "\n" + "\n".join(f"[더 볼 거리] {m['line']}" for m in d.get("more") or []))
         try:

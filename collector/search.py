@@ -13,7 +13,8 @@ from urllib.parse import parse_qs, quote_plus, urlsplit, urljoin
 from .registry import _parse_rss, _in_scan_range, filter_keywords, title_passes
 
 BING_NEWS = "https://www.bing.com/news/search?q={q}&format=rss&setmkt={mkt}&qft=interval%3d%229%22&count=50"   # interval 9 = 지난 한 달
-MARKETS = {"ko": "ko-KR", "en": "en-US", "ja": "ja-JP", "zh": "zh-CN"}
+# zh: Bing이 zh-CN 뉴스 RSS를 첫 화면으로 돌려보내(302, 2026-12-12 확인) zh-HK를 쓴다. 간체 검색어도 결과가 나온다.
+MARKETS = {"ko": "ko-KR", "en": "en-US", "ja": "ja-JP", "zh": "zh-HK"}
 
 
 def unwrap(url):

@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "25"
+config_version: "26"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -78,7 +78,7 @@ internal:
   article_title_max: 50        # 전문 용어에 쉬운 수식어를 붙일 여유(36 → 50)
   title_company_first: true  # 기사 제목은 주체 회사·기관 이름으로 시작(9.6, 2026-12-03). S7이 검사해 어기면 재생성
   issue_title_max: 30         # 이번 주 헤드라인
-  summary_chars: [140, 240]   # 한 줄 요약(총론) 2~3문장: 이번 주 흐름 + 왜 중요한지
+  summary_chars: [140, 300]   # 한 줄 요약(총론) 2~4문장: 핵심 1~4번을 모두 담고 + 묶는 흐름·남은 질문(2026-12-12, 240 → 300)
   punch_chars: 320            # 이번 주 한 방(text+twist, big 제외): 무엇을 잰 숫자인지 + 무엇과 비교해 왜 중요한지
   core_chars: [400, 640]      # 핵심 본문(자세히: 배경·방식·조건·업계 맥락 4~6문장). 요점(points)과 겹치지 않게
   brief_chars: [90, 150]      # 단신 2문장: 무슨 일 + 왜 볼 만한지

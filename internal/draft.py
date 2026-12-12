@@ -439,9 +439,18 @@ def normalize_punch(p):
     return {k: p[k] for k in ("big", "label", "text", "twist", "evidence_id")}
 
 
+SUMMARY_CORE_MAX = 4   # 총론에 모두 담을 핵심 기사 수(핵심 1~4번, 2026-12-12)
+
+
+def summary_core_titles(articles):
+    """총론이 모두 담아야 할 핵심 기사 제목: 발송본 순서의 핵심 1~4번(핵심이 더 많으면 앞의 4건만)."""
+    return [a["title"] for a in articles if a.get("slot") == "core"][:SUMMARY_CORE_MAX]
+
+
 def _header_user(judge, articles, more, issue_type, counts, cfg, feedback):
     info = {"issue_type": issue_type, "헤드라인_글자수_한도": cfg["issue_title_max"], "총론_글자수_범위": cfg["summary_chars"],
-            "한방_글자수_한도(text+twist)": cfg["punch_chars"], "통계": counts}
+            "한방_글자수_한도(text+twist)": cfg["punch_chars"], "통계": counts,
+            "총론_대상_핵심": summary_core_titles(articles)}
     parts = ["[작성 지침]\n" + json.dumps(info, ensure_ascii=False)]
     for a in articles:
         parts.append("[기사] " + json.dumps({"slot": a["slot"], "title": a["title"], "deck": a.get("deck"), "body": a["body"], "watch": a.get("watch"),
