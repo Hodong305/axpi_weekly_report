@@ -329,3 +329,43 @@ def test_core_media_stage_waits_writes_targets_and_skips(tmp_path, capsys):
                  skip_media="네트워크 차단", **skip_sup)
     assert p.resume() == 4
     assert "이미지 수집 없이 진행(사유: 네트워크 차단)" in capsys.readouterr().out
+
+
+def _published(tmp_path):
+    d = _yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
+    return [a["event_id"] for a in d["articles"] if a["slot"] in ("core", "brief")]
+
+
+def _make_stale(radar):
+    tpl = _yaml.safe_load(radar.read_text(encoding="utf-8"))
+    radar.write_text(_yaml.safe_dump({k.replace("EVT-", "EVT-OLD-"): v for k, v in tpl.items()}, allow_unicode=True), encoding="utf-8")
+
+
+def test_restart_discards_old_radar_file(tmp_path):
+    """처음부터 다시 하면 이전 레이더 입력 파일을 .bak으로 옮기고 초안을 새로 만든다(2026-12-13, W51 시험: 사건 번호가 밀려 레이더가 빈 채로 나옴)."""
+    pkg = make_package(tmp_path, sample_records())
+    st = settings_mod.load(data_root=tmp_path, profile="internal")
+    client = chip_client()
+    assert Pipeline(st, Judge(client), FakeIO(["1"])).start(pkg) == 2                 # 검토 ②에서 멈춤
+    radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
+    _make_stale(radar)
+    io = FakeIO(["1"])
+    assert Pipeline(st, Judge(client), io).start(pkg, restart=True) == 2
+    assert (tmp_path / "review" / f"{WEEK}-radar.yaml.bak").exists() and "radar.yaml.bak" in io.text
+    tpl = _yaml.safe_load(radar.read_text(encoding="utf-8"))
+    assert list(tpl) == _published(tmp_path) and "표시 회사 · 결함·수율 분석 · 적용" in io.text
+
+
+def test_stale_radar_file_is_rebuilt_at_send_confirmation(tmp_path):
+    """레이더 입력 파일이 이번 원고의 게재 기사를 담고 있지 않으면 발송 확인에서 새로 만든다. 맞는 파일은 그대로 둔다."""
+    pkg = make_package(tmp_path, sample_records())
+    st = settings_mod.load(data_root=tmp_path, profile="internal")
+    client = chip_client()
+    assert Pipeline(st, Judge(client), FakeIO(["1"])).start(pkg) == 2
+    radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
+    _make_stale(radar)
+    io = FakeIO(["승인", "1"])
+    assert Pipeline(st, Judge(client), io).resume(WEEK) == 0
+    assert list(_yaml.safe_load(radar.read_text(encoding="utf-8"))) == _published(tmp_path)
+    html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
+    assert "표시 회사" in html                                                        # 새 초안이 발송본 레이더에 실린다

@@ -104,6 +104,7 @@ class Pipeline:
         self.attach_cache()
         if restart and path.exists():
             self.log.write(kind="restart", review="-")
+            self.discard_radar("처음부터 다시 시작")
         self.state = {"version": 1, "issue_week": week, "profile": self.s.profile, "package_dir": str(pkg.directory), "stage": "S1",
                       "created_at": self.clock(), "updated_at": self.clock(), "issue_type": None, "fit": {}, "events": [],
                       "counts": {"pass_docs": 0, "events": 0, "candidates": 0, "core_eligible": 0}, "warnings": [],
@@ -219,6 +220,7 @@ class Pipeline:
                 return 2
             except Restart:
                 self.log.write(kind="restart", review="-")
+                self.discard_radar("처음부터 다시 시작")
                 self.state.update(stage="S1", fit={}, events=[], warnings=[], metrics={}, review_log=[], failed_gen=[],
                                   issue_type=None, pending_review=None, supplement=None, rescore=None, media=None)
                 self.save()
@@ -1036,8 +1038,12 @@ class Pipeline:
         칩메이커 기사는 모델이 쓴 초안(area·stage·company)을 미리 채우고 이유·근거를 주석으로 단다. 편집자는 특이사항만 고친다.
         모델 판정이 실패한 기사는 빈 칸으로 남긴다. 반환: 경로 또는 None."""
         path = self.radar_path()
-        if not self.theme_has_overview() or path.exists():
+        if not self.theme_has_overview():
             return path if path.exists() else None
+        if path.exists():
+            if self.radar_matches(path, d):
+                return path
+            self.discard_radar("이번 원고의 기사 번호와 맞지 않음")
         by_id = {e["event_id"]: e for e in self.state["events"]}
         drafts = {}
         if self.cfg.get("radar_draft", True) and self.judge is not None:
@@ -1073,6 +1079,26 @@ class Pipeline:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
+
+    def radar_matches(self, path, d):
+        """레이더 입력 파일이 이번 원고의 게재 기사를 모두 담고 있는가(2026-12-13). 처음부터 다시 하거나 편성을 바꾸면 사건 번호가
+        달라져 옛 파일의 칸이 새 기사와 맞지 않는다(W51 시험: 레이더가 '칩메이커 기사 없음'으로 나옴). 파일을 읽을 수 없으면
+        편집자가 고치던 중일 수 있으니 그대로 둔다."""
+        try:
+            have = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError:
+            return True
+        return all(a["event_id"] in have for a in d["articles"] if a["slot"] in ("core", "brief"))
+
+    def discard_radar(self, why):
+        """이전 레이더 입력 파일을 {주차}-radar.yaml.bak으로 옮긴다. 편집자가 고친 값은 .bak에 남고, 레이더 초안은 다음 원고 단계에서 새로 만든다."""
+        path = self.radar_path()
+        if not path.exists():
+            return
+        bak = path.with_name(path.name + ".bak")
+        path.replace(bak)
+        self.io.write(f"이전 레이더 입력 파일을 {bak.name}(으)로 옮겼습니다({why}). 레이더 초안을 새로 만듭니다.")
+        self.log.write(kind="radar_discarded", review="-", text=why)
 
     def radar_summary(self, path, closing="이상한 칸이 있으면 위 파일에서 고친 뒤 아래에서 1을 고르세요. 그대로 두면 AI 초안대로 발송본에 실립니다."):
         """검토 요청 ②와 발송 확인에서 보여 주는 레이더 초안 요약: 칩메이커 기사마다 회사 · 영역 · 단계 — 이유. 빈 칸(판정 실패)은 경고."""
