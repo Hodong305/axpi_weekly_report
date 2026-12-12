@@ -360,7 +360,7 @@ def test_step_prompts_carry_v3_rules():
     st = load_steps()
     for must in ("전후 대비", "금지", "끝판왕", "삼성 AI 에이전트, 수 시간 걸리던 결함 원인 찾기를 ‘수 분’으로", "회사 이름 맨 앞", "sub_topics", "key_figures", "figure"):
         assert must in st["s6_article"], must
-    for must in ("대구·대조", "결함은 에이전트가 쫓고, Sub Fab은 로봇개가 돈다", "총론", "punch_candidates", "이번 주 가장 놀라운 숫자", "오해하기 쉬운 숫자"):
+    for must in ("서로 다른 형식", "측정하지 않고 아는 팹", "제목: 부연", "총론", "punch_candidates", "이번 주 가장 놀라운 숫자", "오해하기 쉬운 숫자"):
         assert must in st["s6_header"], must
     assert "25자 이내" in st["s6_glossary"] and "s6_summary" in st and "s6_abstract" not in st
 
