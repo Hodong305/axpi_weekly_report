@@ -14,7 +14,7 @@ from .competitors import complete_counts
 from .ref import document_key, to_ascii_uri
 from .settings import LLM_AGENTS, PROMPT_TOPICS, TOPIC_CODES, TOPIC_SHORT
 
-FILE_RE = re.compile(r"^(?P<agent>claude|gpt|gemini)-(?:(?P<supplement>supplement)|(?P<resurvey>resurvey-)?(?P<topic>T1|T2|T3|T4|B))"
+FILE_RE = re.compile(r"^(?P<agent>claude|gpt|gemini)-(?:(?P<supplement>supplement)|(?P<resurvey>resurvey-)?(?P<topup>topup-)?(?P<topic>T1|T2|T3|T4|B))"
                      r"\.(json|txt|md)$")
 SUPPLEMENT_FILE = "supplement.json"      # work/{주차}/manual/ — 사내 파이프라인(사외 프로필)이 쓰는 보강 대상(설계서 9.12)
 SUPPLEMENT_LINKS_PER_DOC = 5
@@ -164,13 +164,14 @@ def load_candidate_files(directory, scopes=None):
                          "valid": 0, "invalid": 0, "error": "파일 이름 규칙 불일치(무시)"})
             continue
         agent, topic, resurvey, supplement = m["agent"], m["topic"], bool(m["resurvey"]), bool(m["supplement"])
-        log = {"file": p.name, "agent": agent, "topic": "보강" if supplement else topic, "resurvey": resurvey, "valid": 0,
+        topup = bool(m["topup"])        # 추가 조사(수집 뒤 기간만, 2026-12-13): 탐색 완료 검사와 별개
+        log = {"file": p.name, "agent": agent, "topic": "보강" if supplement else topic, "resurvey": resurvey, "topup": topup, "valid": 0,
                "invalid": 0, "error": None, "coverage": [], "searched": False, "searched_docs": []}
         try:
             obj = _extract_json(p.read_text(encoding="utf-8"))
             attempt = obj.get("_runner_attempt") if isinstance(obj, dict) else None
             if isinstance(attempt, dict):
-                prompt_name = ("supplement" if supplement else f"{'resurvey-' if resurvey else ''}{topic}") + ".txt"
+                prompt_name = ("supplement" if supplement else f"{'resurvey-' if resurvey else ''}{'topup-' if topup else ''}{topic}") + ".txt"
                 if scopes is not None and attempt.get("scope") != scopes.get(prompt_name):
                     log["stale_attempt"] = True
                     logs.append(log)
@@ -211,7 +212,7 @@ def load_candidate_files(directory, scopes=None):
             query = it.get("found_via") if isinstance(it.get("found_via"), str) and it.get("found_via").strip() else None
             if (supplement or resurvey) and isinstance(it.get("for_doc"), str) and it["for_doc"].strip():
                 query = f"{it['for_doc'].strip()} {query or ''}".strip()     # 사내가 보강 결과를 대상 자료와 잇는 데 쓴다
-            tag = "[보강]" if supplement else "[재조사]" if resurvey else ""
+            tag = "[보강]" if supplement else "[재조사]" if resurvey else "[추가 조사]" if topup else ""
             cands.append({
                 "url": url.strip(), "date_hint": None, "at_hint": None,
                 "discovery": {"route": "llm_search", "agent": agent, "source_id": None,
@@ -352,7 +353,9 @@ def _crawl_note(row):
     return None
 
 
-def render_prompt(settings, topic, start, end, resurvey=False, priority_companies=None, status=None):
+def render_prompt(settings, topic, start, end, resurvey=False, priority_companies=None, status=None, topup_since=None):
+    """topup_since: 추가 조사(2026-12-13). 이번 주 수집을 마친 뒤 발행 전까지 새로 공개된 자료만 찾게 기간 시작을 그 시각으로 좁힌다.
+    검색어·우선 확인 발행처는 정규 탐색과 같다."""
     if topic not in PROMPT_TOPICS:
         raise ValueError(f"topic은 {PROMPT_TOPICS} 중 하나")
     tpl = (settings.root / "prompts" / "discovery.md").read_text(encoding="utf-8")
@@ -378,10 +381,12 @@ def render_prompt(settings, topic, start, end, resurvey=False, priority_companie
     queries = tdef.get("resurvey_queries" if resurvey else "queries", [])
     fmt = lambda xs: "\n".join(f"  - {x}" for x in xs) or "  - (없음)"
     values = {
-        "window_start": start.isoformat(), "window_end_exclusive": end.isoformat(),
+        "window_start": (topup_since or start).isoformat(), "window_end_exclusive": end.isoformat(),
         "topic_code": topic, "topic_name": tdef["name"], "topic_scope": tdef["scope"].strip(),
         "queries": fmt(queries), "crawled_publishers": fmt(crawled), "search_first": fmt(search_first),
-        "mode": "재조사(기존 탐색에서 놓친 공식 채널·현지어 원문·대체 원발표 위주)" if resurvey else "정규 탐색",
+        "mode": "재조사(기존 탐색에서 놓친 공식 채널·현지어 원문·대체 원발표 위주)" if resurvey else
+                (f"추가 조사(이번 주 수집을 마친 뒤 새로 공개된 자료만. {topup_since.isoformat()} 이전 자료는 이미 수집했으니 찾지 않는다)"
+                 if topup_since else "정규 탐색"),
         "default_track": "B" if topic == "B" else "A",
     }
     companies = q.get("competitors", [])
@@ -394,7 +399,7 @@ def render_prompt(settings, topic, start, end, resurvey=False, priority_companie
     return re.sub(r"\n{3,}", "\n\n", tpl).strip()
 
 
-def candidate_filename(agent, topic, resurvey=False):
+def candidate_filename(agent, topic, resurvey=False, topup=False):
     if agent not in LLM_AGENTS:
         raise ValueError(f"agent는 {LLM_AGENTS} 중 하나")
-    return f"{agent}-{'resurvey-' if resurvey else ''}{topic}.json"
+    return f"{agent}-{'resurvey-' if resurvey else ''}{'topup-' if topup else ''}{topic}.json"

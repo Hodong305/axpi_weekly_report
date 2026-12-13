@@ -49,6 +49,8 @@ def main(argv=None):
     p = sub.add_parser("prompt", help="LLM 후보 탐색 프롬프트 생성"); week_args(p)
     p.add_argument("--topic", choices=PROMPT_TOPICS + ["all"], default="all")
     p.add_argument("--resurvey", action="store_true", help="재조사용 프롬프트")
+    p.add_argument("--topup", metavar="SINCE",
+                   help="추가 조사 프롬프트: 수집을 마친 뒤 새로 공개된 자료만(예: 2026-12-12 또는 2026-12-11T18:00). 결과는 {agent}-topup-{T}.json")
     p.add_argument("--supplement", action="store_true",
                    help="보강 탐색 프롬프트(사외 전체 진행에서 분야를 정하지 못한 자료의 1차 출처 찾기, 설계서 9.12)")
     p.add_argument("--no-registry", action="store_true",
@@ -101,6 +103,24 @@ def main(argv=None):
             print(f"   → 결과 저장: {st.candidates_dir(week) / 'claude-supplement.json'} (gpt·gemini는 파일명 앞부분만 바꿈)")
             return 0
         topics = PROMPT_TOPICS if a.topic == "all" else [a.topic]
+        if a.topup:
+            # 추가 조사(2026-12-13): 이번 주 수집 뒤 발행 전까지 비어 있는 기간만 세 모델로 다시 찾는다. 탐색 완료 검사와 별개다
+            from datetime import datetime as _dt
+            since = _dt.fromisoformat(a.topup)
+            since = since if since.tzinfo else since.replace(tzinfo=s.tzinfo)
+            if not s <= since < e:
+                print(f"--topup 시각은 이번 주 기간({s.isoformat()} ~ {e.isoformat()}) 안이어야 합니다.")
+                return 2
+            status = registry_status(st, week)
+            for t in topics:
+                text = render_prompt(st, t, s, e, status=status, topup_since=since)
+                name = f"topup-{t}.txt"
+                (d / name).write_text(text + "\n", encoding="utf-8")
+                record_prompt(st, week, name, text, "topup", t, since, e, a.weeks)
+                print(f"{d / name}")
+                print(f"   → 결과 저장: {st.candidates_dir(week) / candidate_filename('claude', t, topup=True)} "
+                      f"(gpt·gemini는 파일명 앞부분만 바꿈)")
+            return 0
         # 재조사 T1: 최신 수집 결과에서 complete가 0건인 경쟁사를 맨 앞에 나열한다(결과가 없으면 전체 목록 그대로)
         priority = zero_complete_companies(st, week) if a.resurvey else None
         # 순회 결과를 먼저 남긴다(4.5.1): 실패·기간 미충족 채널을 LLM 우선 확인 대상으로 넘기기 위해

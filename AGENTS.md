@@ -80,6 +80,11 @@
    - 이미 보낸 revision은 다시 보내지 않는다. 재발송은 사용자가 요청할 때만 `--resend`.
    - **탐색 완료 검사를 통과하지 못하면 `package`·`send`가 멈춘다.** 빠진 탐색을 채워 `run`을 다시 하는 것이 원칙이다. 그래도 진행할지는 사용자가 정하고, 사용자가 말한 사유로만 `package --approve-incomplete "사유"`를 붙인다(승인 기록 `package/approval-r{n}.json`). 에이전트가 사유를 지어내거나 스스로 승인하지 않는다.
 
+9. (선택) **추가 조사**(2026-12-13): 기간이 끝나기 전에 수집했거나 수집 뒤 발행 전까지 시간이 비면, 사용자가 요청할 때 그 빈 기간만 세 모델로 다시 찾는다.
+   `python -m collector prompt --issue-week YYYY-Www --topup 2026-12-12`(또는 `2026-12-11T18:00`처럼 시각까지) → `prompts/topup-{T1..T4,B}.txt`. 기간 시작만 그 시각으로 좁혀지고 검색어·우선 확인 발행처는 정규 탐색과 같다.
+   결과는 `candidates/{claude|gpt|gemini}-topup-{T}.json`(2·3번 규칙 그대로). 휴대폰 앱용은 `python tools/combine_prompts.py combine --issue-week YYYY-Www --topup` → `ALL-topup.txt`, 답은 `split … --topup`, 페이지는 `python tools/prompt_page.py --issue-week YYYY-Www --kind topup`.
+   그다음 `run`(기간이 끝나기 전이면 시험용 `--force`) → `package`. 추가 조사 파일은 후보로만 들어가고 탐색 완료 검사에는 세지 않는다(`[추가 조사]` 표시). 사내 편집은 새 패키지로 `internal run --package … --restart`.
+
 발행 주차를 지정한 검토본은 `python -m runner request 2026-W51`로 요청한다. 일요일에는 다음 월요일과 일치하는 `W51`도 허용한다. 선수집 후 종료 경계를 지나 같은 전체 주차로 다시 실행한다. 부분 성공은 재탐색 대상이며 재조사 사유가 남으면 승인 대기로 전환한다. 사외 재채점은 지면 전환 또는 큰 점수 차이와 경쟁사 미게재 후보에 독립 평가를 적용한다.
 
 ## 주간 실행기(선택, 설계서 9.13)

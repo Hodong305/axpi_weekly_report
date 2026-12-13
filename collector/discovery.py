@@ -119,7 +119,8 @@ def evaluate_tasks(settings, issue_week, logs, candidates_dir, resurvey=False, t
     manifest = load_manifest(settings, issue_week)
     by_key = {}
     for lg in logs:
-        if lg.get("agent") and lg.get("topic") and bool(lg.get("resurvey")) == resurvey and lg.get("topic") != "보강":
+        if lg.get("agent") and lg.get("topic") and bool(lg.get("resurvey")) == resurvey and lg.get("topic") != "보강" \
+                and not lg.get("topup"):
             by_key[(lg["agent"], lg["topic"])] = lg
     topics = topics if topics is not None else (RESURVEY_TOPICS if resurvey else PROMPT_TOPICS)
     out = []

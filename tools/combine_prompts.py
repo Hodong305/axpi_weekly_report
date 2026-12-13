@@ -4,8 +4,8 @@
 출력 형식만 "주제 코드별 JSON 객체 하나"로 바꾸는 머리말·꼬리말을 덧붙인다.
 답의 첫 키 "agent"에 모델이 스스로 서비스 이름을 적게 해서, 사용자가 표시하지 않아도 GPT·Gemini 답을 구분한다.
 
-  python tools/combine_prompts.py combine --issue-week 2026-W48 [--resurvey]
-      → work/2026-W48/prompts/ALL.txt (재조사면 ALL-resurvey.txt)
+  python tools/combine_prompts.py combine --issue-week 2026-W48 [--resurvey | --topup]
+      → work/2026-W48/prompts/ALL.txt (재조사면 ALL-resurvey.txt, 추가 조사면 ALL-topup.txt)
   python tools/combine_prompts.py split --issue-week 2026-W48 ANSWER.txt [이어받은 답.txt ...] [--agent gpt|gemini] [--resurvey]
       → work/2026-W48/candidates/gpt-T1.json … gpt-B.json (답에 있는 주제만)
       답이 잘렸으면 종료 코드 2로 끝난다. 앱에 "잘렸으니 이어서 계속 출력해줘"라고 요청해 받은 답을
@@ -49,19 +49,25 @@ def _paths(week):
     return work / "prompts", work / "candidates"
 
 
-def combine(week, resurvey):
+def _prefix(resurvey, topup=False):
+    """프롬프트·후보 파일 이름 앞부분: 정규 '', 재조사 'resurvey-', 추가 조사 'topup-'(2026-12-13)."""
+    return "resurvey-" if resurvey else "topup-" if topup else ""
+
+
+def combine(week, resurvey, topup=False):
     pdir, _ = _paths(week)
+    pre = _prefix(resurvey, topup)
     codes = RESURVEY_TOPICS if resurvey else TOPICS
     parts = [HEADER.format(n=len(codes), codes=", ".join(codes))]
     for c in codes:
-        f = pdir / (f"resurvey-{c}.txt" if resurvey else f"{c}.txt")
+        f = pdir / f"{pre}{c}.txt"
         if not f.exists():
             sys.exit(f"프롬프트 파일이 없습니다: {f} — 먼저 python -m collector prompt --issue-week {week}"
-                     + (" --resurvey" if resurvey else "") + " 를 실행하세요")
+                     + (" --resurvey" if resurvey else " --topup 시각" if topup else "") + " 를 실행하세요")
         parts.append(f"\n==================== [과제 {c}] ====================\n{f.read_text(encoding='utf-8').strip()}\n")
     example = '{"agent":"서비스와 모델 이름",' + ",".join(f'"{c}":{{"candidates":[...]}}' for c in codes) + "}"
     parts.append(FOOTER.format(example=example))
-    out = pdir / ("ALL-resurvey.txt" if resurvey else "ALL.txt")
+    out = pdir / f"ALL{'-' + pre[:-1] if pre else ''}.txt"
     out.write_text("".join(parts), encoding="utf-8")
     print(out)
 
@@ -133,7 +139,8 @@ def detect_agent(text, obj=None):
     return None
 
 
-def split(week, answer_paths, agent, resurvey):
+def split(week, answer_paths, agent, resurvey, topup=False):
+    pre = _prefix(resurvey, topup)
     _, cdir = _paths(week)
     texts = [Path(p).read_text(encoding="utf-8") for p in answer_paths]
     text = join_parts(texts)
@@ -162,7 +169,7 @@ def split(week, answer_paths, agent, resurvey):
             continue
         if isinstance(val, list):
             val = {"candidates": val}
-        dest = cdir / (f"{agent}-resurvey-{c}.json" if resurvey else f"{agent}-{c}.json")
+        dest = cdir / f"{agent}-{pre}{c}.json"
         if dest.exists():
             sys.exit(f"이미 있습니다: {dest} — 덮어쓰지 않습니다")
         plan.append((c, val, dest))
@@ -174,7 +181,7 @@ def split(week, answer_paths, agent, resurvey):
     raw.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     for i, t in enumerate(texts, 1):
-        (raw / f"{agent}{'-resurvey' if resurvey else ''}-{stamp}-part{i}.txt").write_text(t, encoding="utf-8")
+        (raw / f"{agent}{'-' + pre[:-1] if pre else ''}-{stamp}-part{i}.txt").write_text(t, encoding="utf-8")
     print(f"모델: {agent} (표식 {obj.get('agent')!r})")
     for c, val, dest in plan:
         dest.write_text(json.dumps(val, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -187,16 +194,18 @@ def main():
     p = sub.add_parser("combine")
     p.add_argument("--issue-week", required=True)
     p.add_argument("--resurvey", action="store_true")
+    p.add_argument("--topup", action="store_true", help="추가 조사 프롬프트(topup-*.txt)를 묶는다")
     p = sub.add_parser("split")
     p.add_argument("--issue-week", required=True)
     p.add_argument("--agent", choices=["gpt", "gemini"], help="답의 표식으로 가릴 수 없을 때만 지정")
     p.add_argument("answers", nargs="+", help="받은 답 파일. 이어받은 답이 있으면 순서대로 덧붙인다")
     p.add_argument("--resurvey", action="store_true")
+    p.add_argument("--topup", action="store_true", help="추가 조사 답을 {agent}-topup-{T}.json으로 나눈다")
     a = ap.parse_args()
     if a.cmd == "combine":
-        combine(a.issue_week, a.resurvey)
+        combine(a.issue_week, a.resurvey, a.topup)
     else:
-        split(a.issue_week, a.answers, a.agent, a.resurvey)
+        split(a.issue_week, a.answers, a.agent, a.resurvey, a.topup)
 
 
 if __name__ == "__main__":

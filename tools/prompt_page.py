@@ -130,8 +130,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--issue-week", required=True)
     ap.add_argument("--out", default=str(ROOT / "out_internal" / "prompt-page.html"))
+    ap.add_argument("--kind", choices=["regular", "resurvey", "topup"], default="regular",
+                    help="정규(ALL.txt)·재조사(ALL-resurvey.txt)·추가 조사(ALL-topup.txt)")
     a = ap.parse_args()
-    src = ROOT / "work" / a.issue_week / "prompts" / "ALL.txt"
+    src = ROOT / "work" / a.issue_week / "prompts" / ("ALL.txt" if a.kind == "regular" else f"ALL-{a.kind}.txt")
     if not src.exists():
         sys.exit(f"{src}가 없습니다. 먼저 python tools/combine_prompts.py combine --issue-week {a.issue_week}")
     text = src.read_text(encoding="utf-8")

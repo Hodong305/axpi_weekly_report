@@ -233,3 +233,22 @@ def test_partial_keeps_valid_and_reports_invalid_positions(tmp_path):
     assert logs[0]["invalid_positions"] == list(range(2, 21))
     assert discovery.task_status(logs[0])[0] == "partial"
     assert "partial" not in discovery.DONE
+
+
+def test_topup_prompt_narrows_window_and_files_stay_out_of_completion(tmp_path, site):
+    """추가 조사(2026-12-13): 수집 뒤 기간만 찾는 프롬프트, 결과 파일 {agent}-topup-{T}.json은 후보로 들어가되 탐색 완료 검사에는 세지 않는다."""
+    base, tmp = site
+    st = make_settings(tmp, base)
+    s, e = weekly_window(WEEK)
+    since = datetime(e.year, e.month, e.day, tzinfo=KST).replace(day=e.day) - (e - s) / 7 * 2      # 기간 끝 이틀 전
+    p = render_prompt(st, "T1", s, e, status={}, topup_since=since)
+    assert f"[기간] {since.isoformat()} 이상 {e.isoformat()} 미만" in p and "추가 조사" in p
+    d = tmp_path / "cand"
+    _write(d, "gpt-topup-T1.json", {"candidates": [{"url": "https://a.example/new"}]})
+    _write(d, "gpt-T1.json", {"candidates": [], "searched": ["q"]})
+    cands, logs = load_candidate_files(d)
+    top = next(c for c in cands if c["url"] == "https://a.example/new")
+    assert top["discovery"]["query"].startswith("[추가 조사]") and top["prompt_topic"] == "T1"
+    only = [lg for lg in logs if not lg.get("topup")]
+    status = lambda ls: [(t["agent"], t["topic"], t["status"]) for t in discovery.evaluate_tasks(st, WEEK, ls, d)]   # noqa: E731
+    assert status(logs) == status(only)                                        # 정규 작업 판정은 정규 파일로만
