@@ -204,6 +204,9 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
         groups = group_candidates(cands, stats["bad_urls"])
         overrides = load_overrides(work / "manual" / "overrides.yaml")
         media_targets = load_media_docs(work / "manual" / MEDIA_DOCS_FILE)
+        # 이미 받은 이미지는 다음 수집에서도 남긴다(2026-12-13). 사내는 media-docs.json을 '아직 이미지가 없는 핵심 자료'로 다시 쓰므로,
+        # 이전 revision에서 이미지를 받은 자료가 목록에서 빠져도 대상으로 본다(W51 추가 수집에서 핵심 기사 이미지 후보가 사라졌다)
+        media_targets |= {pid for pid, r in prev.items() if r.get("media")}
         window = (start, end)
         alias_to_prev = {}
         for r in prev.values():

@@ -288,7 +288,7 @@ HBM·EUV·EDA·패키징 등은 검색 단서다. 공급사 공식 자료는 제
 | `UNTRUSTED_SOURCE` | 호스트가 `blocked_domains`에 있음 |
 
 **이미지 후보(`media[]`).**
-- 대상: 이미지 정책 대상 발행처(`media_source_types`, 기본 공식 발표 3종)의 complete 레코드, 그리고 사내 편성 뒤 핵심 기사에 쓰인 자료로 `work/{주차}/manual/media-docs.json`(S6M이 씀)에 적힌 complete 레코드(언론·기타 포함, 2026-12-07). 그 밖의 레코드는 `media: []`. 대상 자료가 이전 revision에서 이미지를 받은 적이 없으면 다시 조회한다.
+- 대상: 이미지 정책 대상 발행처(`media_source_types`, 기본 공식 발표 3종)의 complete 레코드, 그리고 사내 편성 뒤 핵심 기사에 쓰인 자료로 `work/{주차}/manual/media-docs.json`(S6M이 씀)에 적힌 complete 레코드(언론·기타 포함, 2026-12-07). 그 밖의 레코드는 `media: []`. 대상 자료가 이전 revision에서 이미지를 받은 적이 없으면 다시 조회한다. 이전 revision에서 이미지를 받은 자료는 `media-docs.json`에서 빠져도 대상으로 본다(S6M은 '아직 이미지가 없는 자료'만 적으므로, 이 규칙이 없으면 추가 수집 때 핵심 기사 이미지가 지워진다. 2026-12-13, W51 추가 수집).
 - 발행처 종류: 발행처 목록(`sources.yaml`)에 있으면 그 `source_type`, 없으면 `other`. 다만 목록에 없는 회사 공식 뉴스룸·보도자료 도메인을 `collection.official_domains`에 적으면 `company_official`로 본다(2026-12-06: W50 UMC·AgiBot 공식 발표가 `other`로 분류돼 핵심 기사 대표 이미지 후보에서 빠졌다).
 - 후보: `og:image`(또는 `twitter:image`) 1개 + 본문 영역(`article`·`main`)의 `<img>` 중 캡션(`figcaption`)이나 대체 텍스트(`alt`)가 있는 것, 합쳐 최대 `media_max_per_doc`개. 로고·아이콘·아바타(파일명·클래스에 logo/icon/avatar/sprite), SVG, 추적 픽셀, 가로·세로가 `media_min_px` 미만인 것은 뺀다.
 - PDF 후보: MarkItDown 본문에는 그림이 없으므로, 수집기가 원본 PDF의 각 쪽을 다시 열어 그림 영역(삽입 이미지, 벡터로 그린 차트·도식 묶음과 그 주변의 축 이름·범례·제목 줄)만 이미지로 그린다. 차트는 PNG, 사진은 JPEG. 그림 바로 아래(없으면 위) 줄이 `Figure 1`·`그림 2`·`Chart 3`처럼 번호 붙은 캡션이면 `caption`으로 쓰고 잘라 낸 영역에서 캡션 글자는 뺀다. 캡션 있는 그림을 먼저 골라 쪽 순서로 최대 `media_max_per_doc`개. `url`은 `PDF주소#page=N`, `kind`는 figure. 자동 검출이 그림을 놓치면 `overrides.yaml`에 `{doc_id}: {media_pages: [3], note: "..."}`로 적는다. 재실행 시 그 쪽 전체를 맨 앞 후보로 넣는다(이전 revision 이미지를 재사용하지 않는다). 그림 추출 실패는 observation에만 남기고 본문 판정에는 영향을 주지 않는다.

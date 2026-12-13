@@ -484,3 +484,22 @@ def test_collector_media_targets_widen_eligibility(tmp_path):
     assert _media_ok(press, cfg, {"a"}) and not _media_ok(press, cfg, set())
     assert not _media_ok({**press, "status": "partial"}, cfg, {"a"})
     assert _media_ok({"doc_id": "z", "status": "complete", "source_type": "company_official"}, cfg, set())
+
+
+def test_targeted_press_media_survive_when_target_list_is_rewritten(msite):
+    """추가 수집(2026-12-13, W51): 사내는 media-docs.json을 '아직 이미지가 없는 핵심 자료'로 다시 쓴다. 이미 이미지를 받은 언론 자료가
+    목록에서 빠졌다고 다음 수집에서 이미지를 지우면 안 된다(W51: 다시 수집하자 Rapidus 대표 이미지 후보가 사라졌다)."""
+    from collector.pipeline import MEDIA_DOCS_FILE
+    base, tmp = msite
+    st = media_settings(tmp, base)
+    docs, _ = run(st, tc.WEEK, force=True, log=lambda *a: None, skip_registry=True)
+    press_id = tc.recs(docs["merged"])["press/story"]["doc_id"]
+    manual = st.work_dir(tc.WEEK) / "manual"
+    manual.mkdir(parents=True, exist_ok=True)
+    (manual / MEDIA_DOCS_FILE).write_text(json.dumps({"doc_ids": [press_id]}), encoding="utf-8")
+    docs2, _ = run(st, tc.WEEK, force=True, log=lambda *a: None, skip_registry=True)
+    got = tc.recs(docs2["merged"])["press/story"]["media"]
+    assert got                                                                    # 핵심 기사 대상이라 이미지를 받았다
+    (manual / MEDIA_DOCS_FILE).write_text(json.dumps({"doc_ids": []}), encoding="utf-8")      # 사내가 '이미지 없는 자료만' 다시 적음
+    docs3, _ = run(st, tc.WEEK, force=True, log=lambda *a: None, skip_registry=True)
+    assert tc.recs(docs3["merged"])["press/story"]["media"] == got               # 이미 받은 이미지는 남는다
