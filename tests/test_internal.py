@@ -830,10 +830,10 @@ def sample_draft():
 
 def test_parse_review2_valid():
     assert rv.parse_review2("승인") == {"A": ("pick", 1), "B": ("pick", 1), "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {},
-                                       "E_TXT": {}, "FX": {}}
+                                       "E_TXT": {}, "FX": {}, "K": {}}
     r = rv.parse_review2("A2 B1 C1 D 핵심1=a E1=수정")
     assert r == {"A": ("pick", 2), "B": ("pick", 1), "C": ("pick", 1), "D": {"핵심1": ("pick", "a")}, "E": {"E1": "수정"}, "F": [], "G": {}, "I": {},
-                 "E_TXT": {}, "FX": {}}
+                 "E_TXT": {}, "FX": {}, "K": {}}
     r = rv.parse_review2('A:"직접 쓴 헤드라인" B:"직접 쓴 총론" C:없음 D 핵심1=b, 단신1:"새 제목" E1=유지 E2=수정 G2:"설비 이상 감지"')
     assert r["A"] == ("text", "직접 쓴 헤드라인") and r["B"] == ("text", "직접 쓴 총론") and r["C"] == ("none",)
     assert r["D"] == {"핵심1": ("pick", "b"), "단신1": ("text", "새 제목")} and r["E"] == {"E1": "유지", "E2": "수정"} and r["G"] == {2: "설비 이상 감지"}
@@ -1296,7 +1296,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "26"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "27"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):
@@ -1412,3 +1412,59 @@ def test_resume_cache_skips_invalid_and_recovers_interrupted_write(tmp_path):
     judge.ask("s2_fit", "pending", schema)
     assert [user for _, user in resumed.calls] == ["pending"]
     assert len(ResponseCache(path).entries) == 2
+
+
+# 검토 ② 실을지 확인할 후보(K)·누락 점검 정리(2026-12-13) -------------------------------------------
+
+def _near_miss_client():
+    """Foundry Co를 게재 하한(50) 바로 아래 43점으로 채점한다(영역 10·대상 10·근거 8·구체 10·변화 5)."""
+    client = FakeClient()
+    base = client.r_s4_score
+
+    def s4(user):
+        out = base(user)
+        if '"subject": "Foundry Co"' in user:
+            names = sc_mod.MODEL_METRICS
+            out["score_tiers"] = {m: {"tier": t, "reason": "사유"} for m, t in zip(names, (10, 8, 10, 5))}
+        return out
+    client.overrides["s4_score"] = s4
+    return client
+
+
+def test_review2_lists_near_miss_and_k_promotes_it(tmp_path):
+    """게재 하한 바로 아래 사건이 검토 ②의 'K 실을지 확인할 후보'에 보이고, K1=단신이면 편성을 바꿔 원고를 다시 쓴다."""
+    pipe, client, io, pkg = make_pipeline(tmp_path, client=_near_miss_client(), inputs=["1", "K1=단신", "승인", "1"])
+    assert pipe.start(pkg) == 0
+    assert "[K 실을지 확인할 후보]" in io.text and "게재 하한 50점 아래 43점" in io.text
+    assert "K1=단신" in io.text and "원고를 다시 씁니다" in io.text
+    assert io.text.count("검토 요청 ②") >= 2                                           # 원고를 다시 쓴 뒤 검토 ②가 다시 뜬다
+    d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
+    state = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    foundry = next(e for e in state["events"] if e["subject"] == "Foundry Co")
+    assert foundry["slot"] == "brief" and any(a["event_id"] == foundry["event_id"] for a in d["articles"])
+    edits = [json.loads(x) for x in (tmp_path / "log" / "selection-edits.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert any(e.get("action") == "promote" and e["event_id"] == foundry["event_id"] for e in edits)
+
+
+def test_review2_k_must_be_alone_and_in_range():
+    with pytest.raises(rv.ReviewError, match="다른 항목과 함께"):
+        rv.parse_review2("A1 B1 K1=단신")
+    assert rv.parse_review2("K2=핵심 K1=단신")["K"] == {2: "core", 1: "brief"}
+
+
+def test_missing_list_merges_same_title_and_orders_by_kind():
+    from internal import trace
+    miss = [{"kind": "경쟁사 자료 제외", "ref": f"EVT-{i}", "doc_id": f"d{i}", "title": "[Tech Note] Powering real-time decisions", "reason": "1단계: 제외"}
+            for i in range(8)]
+    miss.append({"kind": "경계 아래", "ref": "EVT-99", "doc_id": "d99", "title": "Foundry tests yield model", "reason": "편성: 한도"})
+    lines = trace.render_lines(miss)
+    assert lines[1].startswith("  M1 [경계 아래]") and "×8건" in lines[2] and len(lines) == 4
+    assert "같은 글을 합쳐 2줄" in lines[0]
+
+
+def test_company_tag_finds_own_competitor_and_equipment():
+    cfg = settings_mod.load().internal
+    assert sel.company_tag(cfg, {"title": "삼성전자, AI 네트워크 활용해 피지컬 AI 실증"}) == ("당사", "own")
+    assert sel.company_tag(cfg, {"title": "키옥시아, 비전 AI 연구"})[1] == "competitor"
+    assert sel.company_tag(cfg, {"title": "東京エレクトロン社長、AI・ロボ活用"})[1] == "equipment"
+    assert sel.company_tag(cfg, {"title": "시높시스, 삼성SDI와 배터리 제조 시뮬레이션 협력"})[1] != "own"     # 계열사는 당사가 아니다

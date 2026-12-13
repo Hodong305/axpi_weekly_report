@@ -117,14 +117,35 @@ def write_csv(path, rows):
     return path
 
 
+KIND_ORDER = ["경계 아래(더 볼 거리)", "경계 아래", "중복 판정 제외", "자동 판정 실패", "수집 실패", "경쟁사 자료 제외"]
+
+
+def merge_missing(missing):
+    """같은 제목(같은 글이 여러 언어·주소로 들어온 경우)을 한 줄로 합치고 중요한 종류부터 늘어놓는다(2026-12-13).
+    W51: 'M 누락 점검' 앞쪽 12줄이 SK하이닉스 Tech Note 같은 글의 반복으로 채워져 정작 볼 후보가 묻혔다. 반환 항목에 count가 붙는다."""
+    import re
+    groups = {}
+    for m in missing:
+        key = (m["kind"], re.sub(r"\W+", "", (m.get("title") or m.get("ref") or "").lower())[:40])
+        if key in groups:
+            groups[key]["count"] += 1
+        else:
+            groups[key] = dict(m, count=1)
+    rank = {k: i for i, k in enumerate(KIND_ORDER)}
+    return sorted(groups.values(), key=lambda m: (rank.get(m["kind"], len(KIND_ORDER)), -m["count"], m["ref"] or ""))
+
+
 def render_lines(missing, limit=12):
-    """검토 ②의 'M 누락 점검' 줄. 묻지 않는 정보이며, 싣기로 하면 처음부터 다시 편성하거나 다음 호에 반영한다."""
+    """검토 ②의 'M 누락 점검' 줄. 묻지 않는 정보이며, 싣기로 하면 처음부터 다시 편성하거나 다음 호에 반영한다.
+    같은 글은 한 줄로 합치고(×N건) 중요한 종류부터 보인다."""
     if not missing:
         return ["[M 누락 점검]   (없음)"]
-    L = [f"[M 누락 점검]   중요 후보 {len(missing)}건이 실리지 않았습니다(전체 추적: review/…-trace.csv)"]
-    for n, m in enumerate(missing[:limit], 1):
-        L.append(f"  M{n} [{m['kind']}] {(m['title'] or '')[:50]} — {m['reason'][:90]} ({m['ref'][:24]})")
-    if len(missing) > limit:
-        L.append(f"  … 외 {len(missing) - limit}건")
-    L.append("  (싣기로 하면 응답 대신 '처음부터'로 편성부터 다시 하거나 다음 호에 반영합니다)")
+    merged = merge_missing(missing)
+    L = [f"[M 누락 점검]   중요 후보 {len(missing)}건이 실리지 않았습니다(같은 글을 합쳐 {len(merged)}줄, 전체 추적: review/…-trace.csv)"]
+    for n, m in enumerate(merged[:limit], 1):
+        times = f" ×{m['count']}건" if m["count"] > 1 else ""
+        L.append(f"  M{n} [{m['kind']}] {(m['title'] or '')[:50]}{times} — {m['reason'][:90]} ({(m['ref'] or '')[:24]})")
+    if len(merged) > limit:
+        L.append(f"  … 외 {len(merged) - limit}줄")
+    L.append("  (싣기로 하면 응답 대신 '처음부터'로 편성부터 다시 하거나 다음 호에 반영합니다. 'K 실을지 확인할 후보'에 있으면 K로 올립니다)")
     return L

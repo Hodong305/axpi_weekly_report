@@ -419,7 +419,20 @@ def _punch_line(i, p):
     return f"C{i} {p['big']} · {p['text']} / {p['twist']}" + (" (권장)" if i == 1 else "")
 
 
-def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None, waiting=None):
+def render_candidates(cands):
+    """검토 ②의 'K 실을지 확인할 후보' 줄(2026-12-13). 답하지 않으면 그대로 두고, 올리면 편성을 바꿔 원고를 다시 쓴다."""
+    if not cands:
+        return []
+    L = ["[K 실을지 확인할 후보]   게재 하한 바로 아래 사건, 당사·경쟁사 보류 소식, 여러 매체가 실은 보류 소식"
+         " · 기사로 올리려면 이 응답만 단독으로 K1=단신 또는 K1=핵심(원고를 다시 쓴 뒤 검토 ②를 다시 띄웁니다)"]
+    for k, c in enumerate(cands, 1):
+        tag = f" [{c['who']}]" if c.get("who") else ""
+        where = f" (지금 더 볼 거리 {c['more']})" if c.get("more") else ""
+        L.append(f"  K{k}{tag} {(c['title'] or '')[:56]} — {c['why']}{where}")
+    return L
+
+
+def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None, waiting=None, candidates=None):
     cfg = cfg or {}
     from .draft import POINT_LABELS, TOPIC_LABEL
     lines = [f"{BAR} 검토 요청 ② 머리부·제목 · {issue_week} {BAR}",
@@ -447,6 +460,7 @@ def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None
         for x, it in enumerate(waiting, 1):
             tag = f" [{it['company']}]" if it.get("company") else ""
             lines.append(f"  X{x} {TOPIC_LABEL.get(it['topic'], it['topic'] or '기타')}{tag} · {it['title'][:70]}")
+    lines += render_candidates(candidates)
     items = image_items(draft, img)
     lines.append("[I 대표 이미지]   " + (" / ".join(_image_entry(n, lab, draft["articles"][i], c) for n, i, lab, c in items) or "(없음)"))
     lines.append("[G 새 용어 풀이]")
@@ -478,6 +492,7 @@ def render_review2(issue_week, draft, warnings, cfg=None, img=None, missing=None
               " - E: 경고마다 수정 또는 유지. 생략하면 수정안 적용. 수정안이 없으면 직접 고친 문구로: E5:\"고친 문구\"",
               " - F: 뺄 항목이나 바꿀 항목만. 예: F3=빼기, F4=X1(대기 후보로 교체). 생략하면 모두 싣는다",
               " - I: 바꿀 이미지만. 예: I1=빼기, I2=M3. 생략하면 모델 선택 유지",
+              " - K: 실을지 확인할 후보를 기사로 올릴 때만, 이 응답만 단독으로. 예: K1=단신 K2=핵심(원고를 다시 쓰고 검토 ②를 다시 띄운다)",
               " - 전부 권장안이면: 승인",
               "응답:"]
     return "\n".join(lines)
@@ -497,6 +512,7 @@ _TOK = [
     ("E", re.compile(r"E(\d+)\s*=\s*(수정|유지)")),
     ("F", re.compile(r"F(\d+)\s*=\s*빼기")),
     ("F_SWAP", re.compile(r"F(\d+)\s*=\s*X(\d+)")),
+    ("K", re.compile(r"K(\d+)\s*=\s*(핵심|단신)")),
     ("I_NONE", re.compile(r"I(\d+)\s*=\s*빼기")),
     ("I_SWAP", re.compile(r"I(\d+)\s*=\s*M(\d+)")),
     ("D", re.compile(r"D(?=[\s,]|$)")),
@@ -513,7 +529,7 @@ def parse_review2(text):
     s = (text or "").strip()
     if not s:
         raise ReviewError("응답이 비어 있습니다. 예: A2 B1 C1, 또는 승인")
-    res = {"A": None, "B": None, "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {}, "E_TXT": {}, "FX": {}}
+    res = {"A": None, "B": None, "C": None, "D": {}, "E": {}, "F": [], "G": {}, "I": {}, "E_TXT": {}, "FX": {}, "K": {}}
     approve_all = False
     pos, in_d = 0, False
     while pos < len(s):
@@ -562,6 +578,8 @@ def parse_review2(text):
             res["E_TXT"][f"E{int(tm.group(1))}"] = tm.group(2)
         elif name == "F_SWAP":
             res["FX"][int(tm.group(1))] = int(tm.group(2))
+        elif name == "K":
+            res["K"][int(tm.group(1))] = KO_SLOT[tm.group(2)]
         elif name == "F":
             n = int(tm.group(1))
             if n not in res["F"]:
@@ -570,6 +588,12 @@ def parse_review2(text):
             in_d = True
         else:
             approve_all = True
+    if res["K"]:
+        # K(실을지 확인할 후보를 기사로 올리기, 2026-12-13): 편성을 바꿔 원고를 다시 쓰므로 다른 항목과 함께 쓰지 않는다
+        others = approve_all or any(res[k] for k in ("A", "B", "C", "D", "E", "F", "G", "I", "E_TXT", "FX"))
+        if others:
+            raise ReviewError("K는 원고를 다시 쓰므로 다른 항목과 함께 쓸 수 없습니다. 예: K1=단신 K2=핵심 (A·B 등은 다시 뜨는 검토 ②에서 고릅니다)")
+        return res
     if approve_all:
         res["A"] = res["A"] or ("pick", 1)
         res["B"] = res["B"] or ("pick", 1)

@@ -956,15 +956,23 @@ class Pipeline:
         waiting = [] if self.state["issue_type"] == "현황호" else sel.more_waiting(
             self.state["events"], self.state["fit"], self.records, self.cfg, self.judge,
             [m["ref"] for m in d.get("more") or []], self.cfg.get("more_waiting_max", 12))
+        # 실을지 확인할 후보(K, 2026-12-13): 게재 하한 바로 아래·당사·경쟁사·여러 매체 보류 소식. 검토 ①을 묻지 않는 사외에서도 한 번은 보인다
+        cands = [] if self.state["issue_type"] == "현황호" else sel.review2_candidates(
+            self.state["events"], self.state["fit"], self.records, self.cfg, self.judge, [m["ref"] for m in d.get("more") or []])
 
         def render_fn():
-            text = rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing, waiting)
+            text = rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing, waiting, cands)
             if radar:   # 레이더 초안 요약(9.8): 검토 ②에서 머리부·제목과 함께 본다. 고칠 칸은 radar.yaml에서 고친다
                 text += "\n" + self.radar_summary(radar, closing="이상한 칸이 있으면 위 파일에서 고칩니다(고치지 않으면 AI 초안대로 실립니다).")
             return text
 
         def handle(text):
             res = rv.parse_review2(text)
+            if res["K"]:
+                bad = [k for k in res["K"] if not 1 <= k <= len(cands)]
+                if bad:
+                    raise rv.ReviewError(f"K{bad[0]}: 실을지 확인할 후보가 없습니다." + (f" K1~K{len(cands)} 중에서 고르세요." if cands else ""))
+                return res, text
             rv.validate_review2(res, d, warns, self.cfg, self.image_map(d), waiting)
             return res, text
 
@@ -973,6 +981,9 @@ class Pipeline:
             text, stats, instruction, b_rev = pend["text"], pend["stats"], pend["instruction"], pend["c_rev"]
         else:
             res, text = self.loop_review("R2", render_fn, handle)
+            if res["K"]:
+                self.promote_candidates(res["K"], cands, text)
+                return
             stats = rv.apply_review2(d, res, warns, self.image_map(d))
             self.fix_swapped_images(d, stats.pop("image_swaps"))
             self.swap_more(d, stats.pop("more_swaps"), waiting)
@@ -1021,6 +1032,43 @@ class Pipeline:
         self.io.write(f" 이번 주 한 방: {d['punch']['big'] if d.get('punch') else '없음'} / 새 용어 풀이 {len(rv.new_terms(d))}건 / 제목 변경 {stats['d_changed']}건 / "
                       f"경고 수정 {stats['e_fix']}건 · 유지 {stats['e_keep']}건")
         self.goto("R3")
+
+    def promote_candidates(self, picks, cands, text):
+        """검토 ②의 K(2026-12-13): 실을지 확인할 후보를 핵심·단신으로 올리고 원고 단계(S6)부터 다시 한다.
+        보류 묶음이면 묶음의 자료를 한 사건으로 합친다(같은 소식이 더 볼 거리에 다시 나오지 않게). 편성 규칙은 검토 ①과 같다
+        (apply_review1, 핵심으로 올리면 게재 상한을 넘겨도 편집자 판단으로 본다). 바꾼 내용은 수정 이력에 남는다."""
+        evs = copy.deepcopy(self.state["events"])
+        ops, absorbed, names = [], [], []
+        for k, slot in sorted(picks.items()):
+            c = cands[k - 1]
+            e = next(x for x in evs if x["event_id"] == c["event_id"])
+            if e["kind"] == "hold_doc" and len(c["doc_ids"]) > 1:
+                others = [x for x in evs if x is not e and x["kind"] == "hold_doc" and set(x["doc_ids"]) <= set(c["doc_ids"])]
+                absorbed += [x["event_id"] for x in others]
+                evs = [x for x in evs if x not in others]
+                e["doc_ids"] = sorted(set(e["doc_ids"]) | set(c["doc_ids"]))
+            ops.append((e["event_id"], {"core": "핵심", "brief": "단신"}[slot]))
+            names.append(f"K{k}={'핵심' if slot == 'core' else '단신'} {c['title'][:30]}")
+        rows, holds, outs = rv.display_lists(evs)
+        ref = {e["event_id"]: str(i) for i, e in enumerate(rows, 1)}
+        ref.update({e["event_id"]: f"H{i}" for i, e in enumerate(holds, 1)})
+        ref.update({e["event_id"]: f"X{i}" for i, e in enumerate(outs, 1)})
+        new, _viol, stats = rv.apply_review1(evs, [("set", ref[eid], v) for eid, v in ops],
+                                             {eid: "override" for eid, v in ops if v == "핵심"})
+        for eid, v in ops:
+            self.edit_log({"review": "R2", "action": "promote", "event_id": eid, "slot": v, "response": text.strip(),
+                           "reason": rv.split_reason(text)[1], "absorbed": absorbed})
+        self.state["events"] = new
+        self.state["counts"] = self.counts()
+        self.state["issue_type"] = sel.issue_type(new, self.cfg)
+        sel.write_csv(self.s.selection_path(self.week), new, self.records, self.cfg)
+        self.state["review_log"].append({"review": "②", "at": self.clock(), "response": text.strip(),
+                                         "applied": f"실을지 확인할 후보 올림 {len(ops)}건 → 원고를 다시 씀"})
+        self.log.write(kind="applied", review="R2", stats={"promoted": len(ops), "absorbed": len(absorbed)})
+        self.state["pending_review"] = None
+        self.io.write("[적용 결과] " + ", ".join(names) + " — 편성을 바꿔 원고를 다시 씁니다(검토 ②가 다시 뜹니다)")
+        self.io.write(rv.render_table(new))
+        self.goto("S6")
 
     # 발송 확인 -------------------------------------------------------------------------
 

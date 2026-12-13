@@ -354,7 +354,9 @@ def _group_held(judge, out, records, title_max):
 def more_candidates(events, fit, records, cfg, judge=None):
     """'더 볼 거리' 후보(9.6): 편성되지 않은 PASS 사건(점수 무관)과, 본문 재분류에서 한 분야 이상 1을 받았거나 WATCH_TRANSFER인 보류 자료.
     제외(EXCLUDE) 자료는 넣지 않는다. 보류 자료는 judge가 있으면 같은 사건끼리 한 항목으로 묶는다(같은 소식이 여러 줄로 나오지 않게).
-    순서: 분야(T1→T4, 그다음 B 경로 전이 사례) 안에서 점수 높은 순, 점수가 없으면 발행일 최신 순.
+    순서: 분야(T1→T4, 그다음 B 경로 전이 사례) 안에서 점수 높은 순. 점수가 없는 항목은 당사·경쟁사 소식 먼저,
+    그다음 같은 소식을 실은 자료가 많은 묶음 먼저(여러 매체가 다룬 소식), 그다음 발행일 최신 순(2026-12-13, W51: 언론 13곳이 실은
+    당사 피지컬 AI 실증이 논문 한 편짜리 항목들에 밀려 더 볼 거리에서 빠졌다).
     반환: (항목 목록, more_max를 넘어 빠진 건수). 항목: {ref, topic, doc_id, doc_ids, title, event_id, score}"""
     out = []
     for e in events:
@@ -372,11 +374,13 @@ def more_candidates(events, fit, records, cfg, judge=None):
     out = _group_held(judge, out, records, cfg.get("article_title_max", 50))
 
     def key(t):
-        e, rec, topic, transfer, score, _docs = t
+        e, rec, topic, transfer, score, docs = t
         grp = TOPIC_ORDER.index("B") if transfer else (TOPIC_ORDER.index(topic) if topic in TOPIC_ORDER else len(TOPIC_ORDER))
         date = rec.get("published_date") or ""
-        # 점수가 있는 항목이 먼저(높은 순), 없으면 발행일 최신 순
-        return (grp, 0 if score is not None else 1, -(score or 0), "".join(chr(255 - ord(c)) for c in date), e["event_id"])
+        watched = 0 if company_tag(cfg, rec)[1] in ("own", "competitor") else 1
+        # 점수가 있는 항목이 먼저(높은 순). 없으면 당사·경쟁사 → 자료 수 많은 묶음 → 발행일 최신 순
+        return (grp, 0 if score is not None else 1, -(score or 0), watched if score is None else 0, -len(docs),
+                "".join(chr(255 - ord(c)) for c in date), e["event_id"])
     out.sort(key=key)
     overflow = max(0, len(out) - cfg["more_max"])
     items = []
@@ -388,6 +392,59 @@ def more_candidates(events, fit, records, cfg, judge=None):
                       # 사건 항목의 입력은 S4의 대표 주장과 근거 블록이다(대표 자료 첫 문단이 사건과 무관할 수 있다)
                       "claim": sc["claim"] if sc else None, "evidence_ids": [x["id"] for x in sc["evidence"]] if sc else []})
     return items, overflow
+
+
+# 당사 별칭('삼성', 'Samsung')이 계열사 이름에도 들어 있어 당사로 잘못 잡히지 않게 뺀다(W51: '시높시스, 삼성SDI와 …').
+_AFFILIATE = __import__("re").compile(r"삼성\s?(SDI|SDS|물산|바이오|중공업|디스플레이|전기|생명|화재|증권|카드|E&A|엔지니어링)"
+                                      r"|Samsung\s(SDI|SDS|Biologics|Heavy|Display|Electro|C&T|Life|Fire|Securities|Card|E&A)", 2)
+
+
+def company_tag(cfg, rec):
+    """자료의 회사 표시(2026-12-13): ("당사"|경쟁사 이름|설비사 이름|"", "own"|"competitor"|"equipment"|""). 제목·발행처로 찾는다."""
+    texts = (rec.get("title"), rec.get("publisher"))
+    own = cfg.get("own_company")
+    if own and any(t and find_company([own], _AFFILIATE.sub(" ", t)) for t in texts):
+        return "당사", "own"
+    for key, kind in (("competitors", "competitor"), ("equipment_makers", "equipment")):
+        name = find_company(cfg.get(key) or [], *texts)
+        if name:
+            return name, kind
+    return "", ""
+
+
+def review2_candidates(events, fit, records, cfg, judge=None, placed_more=()):
+    """검토 요청 ②의 'K 실을지 확인할 후보'(설계서 9.2, 2026-12-13). 사외 전체 진행처럼 검토 ①을 묻지 않아도 사람이 한 번은 보게 한다.
+    - 게재 하한 바로 아래 사건: 점수가 brief_min_score - review2_near_margin 이상이고 실리지 않은 사건
+    - 당사·경쟁사 소식인 보류 묶음, 같은 소식을 실은 자료가 review2_wide_docs건 이상인 보류 묶음
+    더 볼 거리와 같은 후보·같은 묶음(저장된 응답)을 쓴다. 순서: 당사 → 경쟁사 → 설비사 → 그 밖, 같으면 점수·자료 수 순.
+    항목: {event_id, doc_ids, title, score, who, kind, why, more}. more는 더 볼 거리에 실린 번호(F1…) 또는 빈 문자열."""
+    lo = cfg.get("brief_min_score", 50) - cfg.get("review2_near_margin", 10)
+    wide = cfg.get("review2_wide_docs", 5)
+    items, _ = more_candidates(events, fit, records, {**cfg, "more_max": 10 ** 6}, judge)
+    by_id = {e["event_id"]: e for e in events}
+    placed = {r: n for n, r in enumerate(placed_more or (), 1)}
+    out = []
+    for it in items:
+        ev, rec = by_id.get(it["event_id"]) or {}, records[it["doc_id"]]
+        who, kind = company_tag(cfg, rec)
+        if not who and ev.get("subject"):
+            who, kind = company_tag(cfg, {"title": ev["subject"]})
+        n = len(it["doc_ids"])
+        why = []
+        if it["score"] is not None and it["score"] >= lo:
+            why.append(f"게재 하한 {cfg.get('brief_min_score', 50)}점 아래 {it['score']}점")
+        if it["score"] is None and (kind in ("own", "competitor") or n >= wide):
+            why.append(ev.get("note") or "보류")
+        if not why:
+            continue
+        if n > 1:
+            why.append(f"자료 {n}건")
+        out.append({"event_id": it["event_id"], "doc_ids": list(it["doc_ids"]), "title": rec.get("title") or it["title"],
+                    "score": it["score"], "who": who, "kind": kind, "why": " · ".join(why),
+                    "more": f"F{placed[it['ref']]}" if it["ref"] in placed else ""})
+    rank = {"own": 0, "competitor": 1, "equipment": 2}
+    out.sort(key=lambda x: (rank.get(x["kind"], 3), -(x["score"] or 0), -len(x["doc_ids"]), x["event_id"]))
+    return out[:cfg.get("review2_candidates_max", 8)]
 
 
 def more_waiting(events, fit, records, cfg, judge=None, placed_refs=(), limit=12):
