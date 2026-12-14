@@ -399,7 +399,7 @@ def test_s6_is_default_and_cumulative_radar_stacks_stage_columns():
     h = out["html_preview"]
     radar = h[h.index('name="radar"'):h.index("숫자로 보는 이번 주")]
     assert "지난 4주간 누적 · 중복 제거한 소식 5건" in radar               # W45~W48, W47 중복 1건은 빼고 이번 주 2건 포함
-    assert radar.index("계획") < radar.index("이번 주 더해진 소식") < radar.index("회사</td>")   # 범례는 표 위
+    assert radar.index("계획") < radar.index("이번 주 소식 (번호") < radar.index("회사</td>")   # 범례는 표 위
     assert radar.index("당사(삼성전자)") < radar.index("SK하이닉스")         # 당사 맨 위
     assert len(re.findall(r'<a href="#art-\d{2}"', radar)) >= 2 and "border:2px solid #e0201b" in radar
     assert "TSMC" not in radar.split("전체 보기")[0].split("경쟁사 합계")[0]   # 이번 주 소식 없는 경쟁사는 본문 행이 아니다
@@ -678,7 +678,7 @@ def test_cumulative_radar_total_matches_shown_rows_and_is_email_safe():
     only_tsmc = render.radar_table_html(cum, th, [tsmc])
     assert render.radar_bars(tsmc["cells"]["process"]["counts"], small=True) in only_tsmc      # 합계 = 보이는 TSMC 행 그대로
     legend = render.radar_legend_html()
-    assert 'display:inline-block' not in legend and legend.count('bgcolor=') >= 6               # 색 상자는 표 칸
+    assert 'display:inline-block' not in legend and legend.count('bgcolor=') >= 5               # 색 상자는 표 칸
     bars = render.radar_bars([1, 2, 0, 1], {"pilot": ["03"]})
     assert "<div" not in bars and "<span" not in bars and bars.count('height="1" bgcolor="#111111"') == 4   # x축은 단계마다 1px 선 4개(이어진 한 줄이 아님, 2026-12-07)
     assert bars.count(f'<td width="{render.RADAR_GAP}" height="1"') == 3               # 단계 사이 틈은 비어 있다
@@ -774,25 +774,22 @@ def test_s6_without_glossary_section_keeps_tooltips_and_spaces_more_items():
         assert any(p["rule"] == "더 볼 거리 간격" for p in render.layout_check(arts, c, bad))
 
 
-def test_radar_fixed_group_order_shows_all_companies_in_full_view():
-    """누적 레이더 고정 순서(9.8, 2026-12-14): 본문은 당사와 이번 주 소식이 있는 회사만 정한 순서로, 전체 보기는 누적이 없는 회사까지 모두."""
-    groups = CFG["radar_groups"]
-    names = [c["name"] for c in CFG["competitors"]]
-    assert sorted(k for g in groups for k in g) == sorted(names + ["당사"])          # 빠진 회사·오타 없음
-    d, c = _cum_ctx(HIST)
-    c["radar_groups"] = groups
+def test_radar_fixed_rows_are_always_shown_with_type_colors():
+    """누적 레이더 고정 행(9.8, 2026-12-14): 정한 8곳을 그 순서로 항상 모두 보이고 '전체 보기'는 없다.
+    회사 이름 칸만 메모리·파운드리 색으로 칠하고, 범례 윗줄에 구분을 둔다. 목록 밖 회사(TSMC 외 이력)는 세지 않는다."""
+    fixed = CFG["radar_rows"]
+    names = [c["name"] for c in CFG["competitors"]] + ["당사"]
+    keys = render.radar_row_keys(fixed)
+    assert len(keys) == 8 and not set(keys) - set(names)                                # 오타 없음
+    d, c = _cum_ctx(HIST + [dict(HIST[1], event_key="EVT-X", row="UMC", company="UMC", stage="deployed")])
+    c["radar_rows"] = fixed
     h = render.build_all(d, c)["html_eml"]
-    main = h[h.index('name="radar"'):h.index("전체 보기 ▼")]
-    full = h[h.index('name="radar-all"'):]
-    full = full[:full.index("▲ 경쟁사 레이더로")]
-    assert "Micron" not in main and "TSMC" not in main and main.index("당사(삼성전자)") < main.index("SK하이닉스")
-    at = [full.index(x) for x in ["당사(삼성전자)", "SK하이닉스", "Micron", "Kioxia", "CXMT", "TSMC", "Intel (Foundry)", "YMTC", "SanDisk",
-                                  "Nanya", "Winbond", "SMIC", "UMC", "GlobalFoundries", "PSMC", "Rapidus"]]
-    assert at == sorted(at) and "이번 주 소식 없는 경쟁사" not in full and "border-top:3px solid" not in full
-
-
-def test_radar_fixed_order_keeps_own_row_and_appends_unlisted_company():
-    cum = render.radar_cumulate([dict(HIST[1], row="Tesla", company="Tesla")], [], "2026-W48")
-    main, full = render.radar_ordered_rows(cum, [["당사", "TSMC"]], "당사(삼성전자)")
-    assert [r["name"] for r in main] == ["당사(삼성전자)"]                              # 당사는 소식이 없어도 보인다
-    assert [r["name"] for r in full] == ["당사(삼성전자)", "TSMC", "Tesla"]             # 목록에 없는 누적 회사는 맨 아래
+    radar = h[h.index('name="radar"'):h.index("숫자로 보는 이번 주")]
+    assert "전체 보기" not in radar and 'name="radar-all"' not in h and "UMC" not in radar
+    assert "지난 4주간 누적 · 중복 제거한 소식 5건" in radar                                # UMC 이력은 세지 않는다
+    at = [radar.index(f">{x}</td>") for x in ["당사(삼성전자)", "SK하이닉스", "Micron", "Kioxia", "TSMC", "Intel (Foundry)", "GlobalFoundries", "Rapidus"]]
+    assert at == sorted(at)
+    mem, fnd = render.RADAR_TYPES["memory"][0], render.RADAR_TYPES["foundry"][0]
+    assert f'bgcolor="{mem}" style' in radar and f'bgcolor="{fnd}" style' in radar
+    assert radar.index("메모리</td>") < radar.index("파운드리</td>") < radar.index("계획</td>") < radar.index("회사</td>")
+    assert render.radar_legend_html().count("메모리") == 0                              # 구분이 없으면 윗줄도 없다

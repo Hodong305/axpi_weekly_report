@@ -1296,7 +1296,7 @@ def test_fingerprint_change_warning(tmp_path):
     rows = {r["issue_week"]: r for r in csv.DictReader(open(tmp_path / "log" / "pilot.csv", encoding="utf-8"))}
     fp = rows[WEEK]
     assert re.fullmatch(r"[0-9a-f]{64}", fp["fp_operator_sha256"]) and fp["fp_design_version"] == "v4.7" and fp["fp_internal_version"]
-    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "29"
+    assert fp["fp_collector_version"] == "0.2.0" and fp["config_version"] == "30"
 
 
 def test_no_fingerprint_warning_when_same_or_first_issue(tmp_path):
@@ -1331,6 +1331,7 @@ def test_event_key_numbering_by_representative_date_then_doc_id(tmp_path):
 def test_s6_radar_input_file_written_in_s7_and_applied(tmp_path):
     """S6(레이더 테마): 원고 단계(S7 끝)에서 review/{week}-radar.yaml 틀을 만들고(2026-12-06), 편집자가 채운 영역·단계가 발송본 레이더에 반영된다."""
     pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1", "승인"])
+    pipe.cfg["radar_rows"] = None                                             # 견본 회사는 고정 레이더 8곳에 없다
     assert pipe.start(pkg) in (2, 4)                                         # 발송 확인에서 멈춤(답 대기·중단)
     radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
     assert radar.exists() and "경쟁사 레이더 초안(AI)" in io.text and "(칩메이커 기사 없음)" in io.text   # 견본 사건은 칩메이커가 아니다
@@ -1343,6 +1344,7 @@ def test_s6_radar_input_file_written_in_s7_and_applied(tmp_path):
     radar.write_text(yaml.safe_dump(tpl, allow_unicode=True), encoding="utf-8")
     st = settings_mod.load(data_root=tmp_path)
     p2 = Pipeline(st, Judge(client), FakeIO(["1"]))
+    p2.cfg["radar_rows"] = None
     assert p2.resume(WEEK) == 0
     html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
     assert "경쟁사 레이더" in html and "표시 이름" in html and "background:#ffd60a;border:2px solid #e0201b" in html

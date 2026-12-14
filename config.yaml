@@ -1,5 +1,5 @@
 # MTC AX/PI 위클리 설정값 (설계서 v4.7 10장). 값을 바꾸면 config_version을 올린다.
-config_version: "29"
+config_version: "30"
 
 paths:
   work_dir: work      # 주차별 작업 폴더: candidates/, manual/, prompts/
@@ -107,14 +107,13 @@ internal:
     - {name: "Rapidus", aliases: ["ラピダス", "라피더스"]}
   # 당사(9.8 경쟁사 레이더, 2026-12-03): 사건 주체가 이름·별칭과 일치하면 레이더에 '당사(삼성전자)'로 맨 첫 행에 고정하고 옅은 회색 음영을 넣는다.
   own_company: {name: "Samsung Electronics", display: "당사(삼성전자)", aliases: ["Samsung", "삼성전자", "삼성", "Samsung Semiconductor", "삼성 DS"]}
-  # 누적 레이더 고정 순서(9.8, 2026-12-14 사용자 확정). 묶음 순서: 주요 메모리(점유율) → 주요 파운드리 → 그 밖의 메모리 → 그 밖의 파운드리.
-  # 이름은 위 competitors의 name과 같게 적는다('당사'는 own_company). 본문 표는 당사와 이번 주 소식이 있는 회사만, 전체 보기는 모두 보인다.
-  # 점유율이 바뀌어도 순서는 자동으로 바뀌지 않는다. 사용자가 요청할 때만 고친다.
-  radar_groups:
-    - ["당사", "SK hynix", "Micron", "Kioxia", "CXMT"]
-    - ["TSMC", "Intel (Foundry)"]
-    - ["YMTC", "SanDisk", "Nanya", "Winbond"]
-    - ["SMIC", "UMC", "GlobalFoundries", "PSMC", "Rapidus"]
+  # 누적 레이더 고정 행(9.8, 2026-12-14 사용자 확정). 아래 8곳만 이 순서로 항상 모두 보인다(소식이 없어도 빈 줄, '전체 보기' 별첨 없음).
+  # 이름은 위 competitors의 name과 같게 적는다('당사'는 own_company). 구분(memory·foundry)은 회사 이름 칸의 옅은 색과 범례가 된다.
+  # 여기 없는 경쟁사의 소식은 기사로는 실리지만 레이더에는 안 나온다(대장에는 쌓여, 목록에 다시 넣으면 누적이 살아난다).
+  # 목록은 사용자가 요청할 때만 고친다. competitors(수집·편성 대상)와는 별개다.
+  radar_rows:
+    memory: ["당사", "SK hynix", "Micron", "Kioxia"]
+    foundry: ["TSMC", "Intel (Foundry)", "GlobalFoundries", "Rapidus"]
   own_row_shade: "#efefef"    # 당사 행 음영(빈칸 = 음영 없음)
   # 설비사(반도체 장비 회사, 9.8 분야 카드, 2026-12-03): 사건 주체가 이름·별칭과 일치하고 주 분야가 다른 분야면 설비사 카드를 함께 붙인다.
   equipment_makers:

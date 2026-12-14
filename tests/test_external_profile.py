@@ -232,6 +232,7 @@ def chip_client(radar=None):
 def test_radar_draft_prefills_template_and_ships_without_edits(tmp_path):
     pkg = make_package(tmp_path, sample_records())
     st = settings_mod.load(data_root=tmp_path, profile="internal")
+    st.config["internal"]["radar_rows"] = None                # 견본 회사는 고정 레이더 8곳에 없다
     client = chip_client()
     io = FakeIO(["1", "승인"])
     assert Pipeline(st, Judge(client), io).start(pkg) == 2                      # 발송 확인에서 답이 없어 멈춤
@@ -272,6 +273,7 @@ def test_radar_draft_made_in_s7_and_shown_in_review2(tmp_path):
 def test_radar_editor_feedback_overrides_draft(tmp_path):
     pkg = make_package(tmp_path, sample_records())
     st = settings_mod.load(data_root=tmp_path, profile="internal")
+    st.config["internal"]["radar_rows"] = None                # 견본 회사는 고정 레이더 8곳에 없다
     client = chip_client()
     assert Pipeline(st, Judge(client), FakeIO(["1", "승인"])).start(pkg) == 2
     radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
@@ -360,6 +362,7 @@ def test_stale_radar_file_is_rebuilt_at_send_confirmation(tmp_path):
     """레이더 입력 파일이 이번 원고의 게재 기사를 담고 있지 않으면 발송 확인에서 새로 만든다. 맞는 파일은 그대로 둔다."""
     pkg = make_package(tmp_path, sample_records())
     st = settings_mod.load(data_root=tmp_path, profile="internal")
+    st.config["internal"]["radar_rows"] = None                # 견본 회사는 고정 레이더 8곳에 없다
     client = chip_client()
     assert Pipeline(st, Judge(client), FakeIO(["1"])).start(pkg) == 2
     radar = tmp_path / "review" / f"{WEEK}-radar.yaml"
