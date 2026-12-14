@@ -315,7 +315,7 @@ def test_core_image_selected_validated_and_rendered(tmp_path):
     # 산출물: eml(cid) + 미리 보기 html(data URI) + txt
     out = tmp_path / "out_internal" / WEEK
     eml = email.message_from_bytes((out / "newsletter.eml").read_bytes(), policy=email.policy.default)
-    assert eml["Subject"].startswith("Global FAB 제조 AX Weekly News ") and eml["To"] is None and eml["From"] is None and eml["X-Unsent"] == "1"
+    assert eml["Subject"].startswith("글로벌 FAB 제조 AX Weekly News ") and eml["To"] is None and eml["From"] is None and eml["X-Unsent"] == "1"
     assert eml.get_content_type() == "multipart/mixed"                         # 본문 + 첨부 소식지 HTML(2026-12-07)
     body, att = list(eml.iter_parts())
     assert body.get_content_type() == "multipart/alternative" and att.get_filename() == render.html_file_name(WEEK)
