@@ -405,7 +405,7 @@ def test_s6_is_default_and_cumulative_radar_stacks_stage_columns():
     assert "TSMC" not in radar.split("전체 보기")[0].split("경쟁사 합계")[0]   # 이번 주 소식 없는 경쟁사는 본문 행이 아니다
     assert '<a href="#radar-all"' in radar and "전체 보기 ▼" in radar
     full = h[h.index('name="radar-all"'):h.index("이번 호 용어 사전") if "이번 호 용어 사전" in h else len(h)]
-    assert "이번 주 소식 없는 경쟁사" in full and "TSMC" in full and '<a href="#radar"' in full and "opacity" not in full
+    assert "이번 주 소식 없는 경쟁사" not in full and "TSMC" in full and '<a href="#radar"' in full and "opacity" not in full
     assert h.index('name="radar-all"') > h.index("더 볼 거리") if "더 볼 거리" in h else True
     assert "<style" not in out["html_eml"]
     render.verify_static(out["html_eml"])                                 # 문서 안 링크(#radar·#radar-all)만 더해졌다
@@ -772,3 +772,27 @@ def test_s6_without_glossary_section_keeps_tooltips_and_spaces_more_items():
     if len(gaps) > n_groups:
         arts = render.order_articles(copy.deepcopy(d))
         assert any(p["rule"] == "더 볼 거리 간격" for p in render.layout_check(arts, c, bad))
+
+
+def test_radar_fixed_group_order_shows_all_companies_in_full_view():
+    """누적 레이더 고정 순서(9.8, 2026-12-14): 본문은 당사와 이번 주 소식이 있는 회사만 정한 순서로, 전체 보기는 누적이 없는 회사까지 모두."""
+    groups = CFG["radar_groups"]
+    names = [c["name"] for c in CFG["competitors"]]
+    assert sorted(k for g in groups for k in g) == sorted(names + ["당사"])          # 빠진 회사·오타 없음
+    d, c = _cum_ctx(HIST)
+    c["radar_groups"] = groups
+    h = render.build_all(d, c)["html_eml"]
+    main = h[h.index('name="radar"'):h.index("전체 보기 ▼")]
+    full = h[h.index('name="radar-all"'):]
+    full = full[:full.index("▲ 경쟁사 레이더로")]
+    assert "Micron" not in main and "TSMC" not in main and main.index("당사(삼성전자)") < main.index("SK하이닉스")
+    at = [full.index(x) for x in ["당사(삼성전자)", "SK하이닉스", "Micron", "Kioxia", "CXMT", "TSMC", "Intel (Foundry)", "YMTC", "SanDisk",
+                                  "Nanya", "Winbond", "SMIC", "UMC", "GlobalFoundries", "PSMC", "Rapidus"]]
+    assert at == sorted(at) and "이번 주 소식 없는 경쟁사" not in full and "border-top:3px solid" in full
+
+
+def test_radar_fixed_order_keeps_own_row_and_appends_unlisted_company():
+    cum = render.radar_cumulate([dict(HIST[1], row="Tesla", company="Tesla")], [], "2026-W48")
+    main, full = render.radar_ordered_rows(cum, [["당사", "TSMC"]], "당사(삼성전자)")
+    assert [r["name"] for r in main] == ["당사(삼성전자)"]                              # 당사는 소식이 없어도 보인다
+    assert [r["name"] for r in full] == ["당사(삼성전자)", "TSMC", "Tesla"]             # 목록에 없는 누적 회사는 맨 아래

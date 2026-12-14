@@ -583,37 +583,34 @@ def radar_sub_text(cum):
     return f"지난 {cum['weeks']}주간 누적 · 중복 제거한 소식 {cum['total']}건 · 기둥은 계획·실증·적용·확대 순, 높을수록 그 단계 소식이 많음"
 
 
-def radar_table_html(cum, th, rows, own_shade=""):
+def radar_table_html(cum, th, rows, own_shade="", full=False):
     """누적 레이더 표: 회사 × 영역 칸마다 단계 기둥. 맨 아래 '경쟁사 합계(당사 제외)'는 그 표에 보이는 경쟁사 행의 합
     (본문: 이번 주 소식이 있는 경쟁사, 전체 보기: 모든 경쟁사)."""
     b = th.get("ov_grid", th["card_border"])
     cell = f"border:1px solid {b};vertical-align:middle;word-break:keep-all;"
     cols = cum["areas"]
+    group_line = f"border-top:3px solid {th['ink']};"      # 고정 순서의 묶음 사이 굵은 선(2026-12-14)
     head = "".join(f'<td align="center" height="36" style="{cell}text-align:center;padding:4px 3px;font-size:11.5px;font-weight:bold;line-height:1.3;'
                    f'color:{th["ink"]};background:{th["soft"]};">{html.escape(n)}</td>' for _, n in cols)
 
     def tr(r):
         bg = f"background:{own_shade};" if (own_shade and r["own"]) else ""
-        tds = "".join(f'<td align="center" valign="bottom" height="62" style="{cell}{bg}text-align:center;padding:3px 2px 6px 2px;vertical-align:bottom;">'
+        bg += group_line if r.get("_top") else ""
+        h = 62 if r["cells"] else 30                         # 누적 소식이 없는 회사(전체 보기)는 낮은 줄
+        tds = "".join(f'<td align="center" valign="bottom" height="{h}" style="{cell}{bg}text-align:center;padding:3px 2px 6px 2px;vertical-align:bottom;">'
                       + (radar_bars(r["cells"][k]["counts"], r["cells"][k]["hits"]) if k in r["cells"] else "") + "</td>" for k, _ in cols)
         return (f'<tr><td align="left" style="{cell}{bg}text-align:left;padding:4px 10px;font-size:13px;font-weight:800;line-height:1.3;">'
                 f'{html.escape(r["name"])}</td>{tds}</tr>')
 
-    body = "".join(tr(r) for r in rows if r.get("_sep") is None)
-    # 2026-12-07: 표 아래 '제조 AI 소식 없음' 행은 싣지 않는다(이번 주 소식 없는 경쟁사는 '전체 보기' 별첨에만)
-    seps = [r for r in rows if r.get("_sep")]
-    if seps:
-        body += (f'<tr><td colspan="{len(cols) + 1}" style="{cell}padding:4px 10px;font-size:11px;font-weight:bold;color:{th.get("muted", "#777777")};'
-                 f'background:#fafafa;">이번 주 소식 없는 경쟁사</td></tr>' + "".join(tr(r) for r in seps[0]["_sep"]))
-    shown = [r for r in rows if r.get("_sep") is None] + [r for sep in seps for r in sep["_sep"]]
+    body = "".join(tr(r) for r in rows)      # 2026-12-14: '이번 주 소식 없는 경쟁사' 구분 줄은 두지 않는다
     tot = []
     for k, _ in cols:                                    # 합계 = 이 표에 보이는 경쟁사 행의 합(본문은 위 행만, 전체 보기는 모든 경쟁사)
         t = [0, 0, 0, 0]
-        for r in shown:
+        for r in rows:
             if not r["own"] and k in r["cells"]:
                 t = [x + y for x, y in zip(t, r["cells"][k]["counts"])]
         tot.append(t)
-    scope = "당사 제외 · 전체 경쟁사" if seps else "당사 제외 · 위 경쟁사"
+    scope = "당사 제외 · 전체 경쟁사" if full else "당사 제외 · 위 경쟁사"
     foot = (f'<tr><td style="{cell}padding:4px 10px;font-size:11px;font-weight:900;background:{th["soft"]};line-height:1.35;">경쟁사 합계<br>'
             f'<span style="font-weight:600;color:{th.get("muted", "#777777")};font-size:10px;">{scope}</span></td>'
             + "".join(f'<td align="center" valign="bottom" style="{cell}padding:4px 2px 6px 2px;background:{th["soft"]};vertical-align:bottom;">'
@@ -633,19 +630,42 @@ def radar_link_button(text, href):
             f'text-decoration:none;">{html.escape(text)}</a></td></tr></table>')
 
 
-def radar_cumulative(cum, th, own_shade=""):
-    """누적 레이더 본문 표와 별첨 '전체 보기' 표. 본문: 당사(이력이 있으면) + 이번 주 소식이 있는 경쟁사. 별첨: 이번 주 소식 없는 경쟁사까지(그런 회사가 있을 때만).
-    반환: (본문 HTML, 별첨 HTML 또는 '')"""
+def radar_ordered_rows(cum, groups=None, own_label="당사"):
+    """누적 레이더의 행 순서(9.8, 2026-12-14). groups(설정 radar_groups: 회사 이름 묶음의 목록, '당사' 포함)가 있으면 그 고정 순서를 따른다.
+    반환: (본문 행, 전체 보기 행). 본문은 당사(소식이 없어도)와 이번 주 소식이 있는 경쟁사만, 전체 보기는 목록의 모든 회사(누적이 없어도)와
+    목록에 없는 누적 회사(맨 아래). 묶음이 바뀌는 첫 행에는 _top을 표시한다(굵은 선). groups가 없으면 당사 → 이번 주 → 나머지(누적 많은 순)."""
     rows = cum["rows"]
-    own = [r for r in rows if r["own"]]
-    now = [r for r in rows if r["now"] and not r["own"]]
-    quiet = sorted([r for r in rows if not r["now"] and not r["own"]],
-                   key=lambda r: -sum(sum(c["counts"]) for c in r["cells"].values()))
-    main = radar_table_html(cum, th, own + now, own_shade)
-    if not quiet:
+    if not groups:
+        own = [r for r in rows if r["own"]]
+        now = [r for r in rows if r["now"] and not r["own"]]
+        quiet = sorted([r for r in rows if not r["now"] and not r["own"]], key=lambda r: -sum(sum(c["counts"]) for c in r["cells"].values()))
+        return own + now, own + now + quiet
+    by = {r["row"]: r for r in rows}
+    blank = lambda k: {"row": k, "name": own_label if k == "당사" else k, "own": k == "당사", "now": False, "cells": {}}
+    listed = [k for g in groups for k in g]
+    blocks = [[by.get(k) or blank(k) for k in g] for g in groups]
+    blocks.append([r for r in rows if r["row"] not in listed])
+
+    def flat(keep):
+        out = []
+        for block in blocks:
+            part = [r for r in block if keep(r)]
+            if part and out:
+                part[0] = dict(part[0], _top=True)
+            out += part
+        return out
+    return flat(lambda r: r["own"] or r["now"]), flat(lambda r: True)
+
+
+def radar_cumulative(cum, th, own_shade="", groups=None, own_label="당사"):
+    """누적 레이더 본문 표와 별첨 '전체 보기' 표(행 순서는 radar_ordered_rows). 별첨은 본문에 없는 회사가 있을 때만.
+    반환: (본문 HTML, 별첨 HTML 또는 '')"""
+    main_rows, full_rows = radar_ordered_rows(cum, groups, own_label)
+    main = radar_table_html(cum, th, main_rows, own_shade)
+    if len(full_rows) == len(main_rows):
         return main, ""
     main += radar_link_button("전체 보기 ▼", "#radar-all")
-    full = radar_table_html(cum, th, own + now + [{"_sep": quiet}], own_shade) + radar_link_button("▲ 경쟁사 레이더로", "#radar")
+    full = radar_table_html(cum, th, full_rows, own_shade, full=True) + radar_link_button("▲ 경쟁사 레이더로", "#radar")
     return main, full
 
 
@@ -891,7 +911,8 @@ def _build(draft, ctx, imgs, mode, sink=None):
     radar_all, radar_sub = "", ""
     if cumulative:                                     # 누적 레이더(9.8, 2026-12-06): 지난 호 대장 + 이번 주
         cum = radar_cumulate(ctx.get("radar_history") or [], ov_items, ctx["issue_week"])
-        radar, radar_all = radar_cumulative(cum, th, ctx.get("own_row_shade") or "")
+        radar, radar_all = radar_cumulative(cum, th, ctx.get("own_row_shade") or "", ctx.get("radar_groups"),
+                                            (ctx.get("own_company") or {}).get("display") or "당사")
         radar_sub = radar_sub_text(cum)
         if sink is not None:
             sink["radar_entries"] = radar_entries(ov_items, ctx["issue_week"])

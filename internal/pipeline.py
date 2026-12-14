@@ -1262,6 +1262,7 @@ class Pipeline:
         ctx["competitors"] = [c["name"] for c in self.cfg.get("competitors") or []]
         ctx["competitor_list"] = self.cfg.get("competitors") or []      # 누적 레이더 행 이름 맞추기(별칭)
         ctx["own_company"] = self.cfg.get("own_company") or None       # 레이더 당사 행(9.8, 2026-12-03)
+        ctx["radar_groups"] = self.cfg.get("radar_groups") or None   # 누적 레이더 고정 순서(2026-12-14)
         ctx["own_row_shade"] = self.cfg.get("own_row_shade", "")     # 레이더: 이번 주 소식 없는 경쟁사
         d = self.apply_radar(d)                                                          # 레이더 입력(review/{week}-radar.yaml)
         from .radar import load_history, save_history
