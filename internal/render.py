@@ -589,13 +589,11 @@ def radar_table_html(cum, th, rows, own_shade="", full=False):
     b = th.get("ov_grid", th["card_border"])
     cell = f"border:1px solid {b};vertical-align:middle;word-break:keep-all;"
     cols = cum["areas"]
-    group_line = f"border-top:3px solid {th['ink']};"      # 고정 순서의 묶음 사이 굵은 선(2026-12-14)
     head = "".join(f'<td align="center" height="36" style="{cell}text-align:center;padding:4px 3px;font-size:11.5px;font-weight:bold;line-height:1.3;'
                    f'color:{th["ink"]};background:{th["soft"]};">{html.escape(n)}</td>' for _, n in cols)
 
     def tr(r):
         bg = f"background:{own_shade};" if (own_shade and r["own"]) else ""
-        bg += group_line if r.get("_top") else ""
         h = 62 if r["cells"] else 30                         # 누적 소식이 없는 회사(전체 보기)는 낮은 줄
         tds = "".join(f'<td align="center" valign="bottom" height="{h}" style="{cell}{bg}text-align:center;padding:3px 2px 6px 2px;vertical-align:bottom;">'
                       + (radar_bars(r["cells"][k]["counts"], r["cells"][k]["hits"]) if k in r["cells"] else "") + "</td>" for k, _ in cols)
@@ -633,7 +631,7 @@ def radar_link_button(text, href):
 def radar_ordered_rows(cum, groups=None, own_label="당사"):
     """누적 레이더의 행 순서(9.8, 2026-12-14). groups(설정 radar_groups: 회사 이름 묶음의 목록, '당사' 포함)가 있으면 그 고정 순서를 따른다.
     반환: (본문 행, 전체 보기 행). 본문은 당사(소식이 없어도)와 이번 주 소식이 있는 경쟁사만, 전체 보기는 목록의 모든 회사(누적이 없어도)와
-    목록에 없는 누적 회사(맨 아래). 묶음이 바뀌는 첫 행에는 _top을 표시한다(굵은 선). groups가 없으면 당사 → 이번 주 → 나머지(누적 많은 순)."""
+    목록에 없는 누적 회사(맨 아래). 묶음은 순서를 정할 뿐 표에 구분선·이름표를 넣지 않는다. groups가 없으면 당사 → 이번 주 → 나머지(누적 많은 순)."""
     rows = cum["rows"]
     if not groups:
         own = [r for r in rows if r["own"]]
@@ -646,15 +644,8 @@ def radar_ordered_rows(cum, groups=None, own_label="당사"):
     blocks = [[by.get(k) or blank(k) for k in g] for g in groups]
     blocks.append([r for r in rows if r["row"] not in listed])
 
-    def flat(keep):
-        out = []
-        for block in blocks:
-            part = [r for r in block if keep(r)]
-            if part and out:
-                part[0] = dict(part[0], _top=True)
-            out += part
-        return out
-    return flat(lambda r: r["own"] or r["now"]), flat(lambda r: True)
+    full = [r for block in blocks for r in block]
+    return [r for r in full if r["own"] or r["now"]], full
 
 
 def radar_cumulative(cum, th, own_shade="", groups=None, own_label="당사"):

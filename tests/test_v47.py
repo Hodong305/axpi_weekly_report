@@ -788,7 +788,7 @@ def test_radar_fixed_group_order_shows_all_companies_in_full_view():
     assert "Micron" not in main and "TSMC" not in main and main.index("당사(삼성전자)") < main.index("SK하이닉스")
     at = [full.index(x) for x in ["당사(삼성전자)", "SK하이닉스", "Micron", "Kioxia", "CXMT", "TSMC", "Intel (Foundry)", "YMTC", "SanDisk",
                                   "Nanya", "Winbond", "SMIC", "UMC", "GlobalFoundries", "PSMC", "Rapidus"]]
-    assert at == sorted(at) and "이번 주 소식 없는 경쟁사" not in full and "border-top:3px solid" in full
+    assert at == sorted(at) and "이번 주 소식 없는 경쟁사" not in full and "border-top:3px solid" not in full
 
 
 def test_radar_fixed_order_keeps_own_row_and_appends_unlisted_company():
