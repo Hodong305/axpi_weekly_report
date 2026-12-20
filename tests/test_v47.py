@@ -793,3 +793,19 @@ def test_radar_fixed_rows_are_always_shown_with_type_colors():
     assert f'bgcolor="{mem}" style' in radar and f'bgcolor="{fnd}" style' in radar
     assert radar.index("메모리</td>") < radar.index("파운드리</td>") < radar.index("계획</td>") < radar.index("회사</td>")
     assert render.radar_legend_html().count("메모리") == 0                              # 구분이 없으면 윗줄도 없다
+
+
+def test_layout_check_catches_missing_fixed_radar_rows():
+    """고정 행 레이더(2026-12-14)가 구 방식(이번 주 회사만 + 전체 보기)으로 그려지면 레이아웃 점검이 막는다(2026-12-21: 다른 브랜치 코드로 만들어 8행이 빠졌던 일)."""
+    fixed = CFG["radar_rows"]
+    d, c = _cum_ctx(HIST)
+    c["radar_rows"] = fixed
+    out = render.build_all(d, c)
+    assert not [p for p in out["layout"] if p["rule"] == "레이더 고정 행"], out["layout"]
+    h = out["html_preview"]
+    assert "레이더 고정 행" in render.LAYOUT_RULES
+    c_old = dict(c, radar_rows=None)                                   # 고정 행 없이 그린 구 방식
+    old_html = render.build_all(d, c_old)["html_preview"]
+    arts = render.order_articles(copy.deepcopy(d))
+    rules = {p["rule"] for p in render.layout_check(arts, c, old_html)}
+    assert "레이더 고정 행" in rules

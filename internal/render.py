@@ -1123,7 +1123,7 @@ def build_eml(draft, ctx, built):
 
 
 # S6 레이아웃 규칙 점검(9.8, 2026-12-07): 발송 확인·S8이 발송본 HTML로 확인한다 ------------------------------------
-LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목", "용어 사전", "더 볼 거리 간격"]
+LAYOUT_RULES = ["목차 앵커", "RETURN", "출처 링크", "분류 뱃지", "마스트헤드", "메타 바", "기사 순서", "번호 일치", "삭제 항목", "용어 사전", "더 볼 거리 간격", "레이더 고정 행"]
 
 
 def layout_check(draft, ctx, html_doc):
@@ -1235,6 +1235,16 @@ def layout_check(draft, ctx, html_doc):
         items, groups_n = blk.count("■ "), blk.count("background:%s;padding:1px 5px;" % th.get("accent", "#ffd60a"))
         if items > groups_n and blk.count(f"margin-top:{MORE_GAP}px") < items - groups_n:
             bad("더 볼 거리 간격", f"더 볼 거리 항목 {items}건 사이가 한 줄({MORE_GAP}px)씩 떨어져 있지 않음")
+    # 레이더 고정 행(2026-12-14 확정, 2026-12-21 점검 추가): 설정 radar_rows의 회사를 그 순서로 항상 모두 싣고 '전체 보기'는 없어야 한다
+    fixed = ctx.get("radar_rows")
+    if fixed and 'name="radar"' in h:
+        keys = radar_row_keys(fixed)
+        sec = h[h.find('name="radar"'):h.find("숫자로 보는 이번 주") if "숫자로 보는 이번 주" in h else len(h)]
+        names = [n for n in re.findall(r'padding:4px 10px;font-size:13px;font-weight:800;line-height:1\.3;">([^<]*)</td>', sec) if "합계" not in n]
+        if len(names) != len(keys):
+            bad("레이더 고정 행", f"레이더 행이 {len(names)}곳(고정 {len(keys)}곳: {' · '.join(keys)})")
+        if 'name="radar-all"' in h or "전체 보기" in sec:
+            bad("레이더 고정 행", "고정 행 레이더에 '전체 보기' 별첨이 남아 있음")
     # 삭제 항목
     if re.search(r"제\s*\d+\s*호|ISSUE\s*\d", re.sub(r"<[^>]+>", " ", h)):
         bad("삭제 항목", "호수 표기가 남아 있음")
