@@ -79,6 +79,12 @@ terms:
   LER: 패턴 선 가장자리의 들쭉날쭉함
   LWR: 패턴 선폭이 위치마다 달라지는 정도
   LCDU: 인접 패턴 간 치수 편차
+  # 2026-12-21 2026-W52 검토 요청 ②에서 확정
+  CFO: 회사 재무를 총괄하는 최고재무책임자
+  SSD: 플래시 메모리로 만든 저장장치
+  RCA: 문제를 일으킨 근본 원인을 찾는 분석
+  MEMS: 미세가공으로 만든 초소형 기계·센서 기술
+  CCTV: 영상을 특정 장소로만 보내는 감시 카메라
 
 full_names:   # 약어의 원래 이름(영문). 용어 사전 풀이 칸 맨 앞에 붙는다(2026-12-07)
   "ADC": "Automatic Defect Classification"
@@ -144,3 +150,8 @@ full_names:   # 약어의 원래 이름(영문). 용어 사전 풀이 칸 맨 �
   "hold": "Lot Hold"
   "CONNECT": "PDF Solutions CONNECT"
   "ADClaw": "ADClaw"
+  "CFO": "Chief Financial Officer"
+  "SSD": "Solid-State Drive"
+  "RCA": "Root Cause Analysis"
+  "MEMS": "Micro-Electro-Mechanical Systems"
+  "CCTV": "Closed-Circuit Television"
