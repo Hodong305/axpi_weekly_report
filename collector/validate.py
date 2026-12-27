@@ -6,7 +6,7 @@ from pathlib import Path
 
 import jsonschema
 
-from .ref import attribute, body_digest, document_key, lead_ids, weekly_window
+from .ref import attribute, body_digest, document_key, lead_ids, record_window, weekly_window
 from .settings import SCHEMA_PATH
 
 
@@ -91,7 +91,7 @@ def check(doc, lead_min_chars, intake_min=None, media_lookup=None):
         if n != r["body"]["utf8_bytes"] or sha != r["body"]["sha256"]:
             errors.append(f"K6 {tag} 바이트 수·해시 재계산 불일치")
         if r["status"] == "complete":
-            where = attribute(r["published_at"], r["published_date"], start, end)
+            where = attribute(r["published_at"], r["published_date"], *record_window(r, start, end))
             if where != "WINDOW":
                 errors.append(f"K7 {tag} complete인데 귀속이 {where}")
         if [_attempt_key(a) for a in r["attempts"]] != sorted({_attempt_key(a) for a in r["attempts"]}):

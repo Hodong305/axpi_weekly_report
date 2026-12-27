@@ -60,6 +60,20 @@ def weekly_window(issue_week, weeks=1):
     return start, end
 
 
+MISSED_SOURCE = "missed_last_week"      # discovery.source_id: manual/missed.yaml로 넣은 지난주 놓친 소식(설계서 4.6, 2026-12-28)
+MISSED_DAYS = 7                        # 직전 한 주까지만 허용한다
+
+
+def is_missed(record):
+    """운영자가 manual/missed.yaml에 적어 넣은 지난주 놓친 소식인가(발견 경로로 판단한다. 스키마는 그대로)."""
+    return any(d.get("source_id") == MISSED_SOURCE for d in record.get("discovery") or [])
+
+
+def record_window(record, start, end):
+    """레코드의 기간 판정에 쓸 (시작, 끝). 놓친 소식만 시작을 직전 한 주 앞으로 넓힌다."""
+    return (start - timedelta(days=MISSED_DAYS), end) if is_missed(record) else (start, end)
+
+
 def attribute(published_at, published_date, start, end):
     # 반환: WINDOW / FUTURE / OLD / UNKNOWN
     if published_at:
