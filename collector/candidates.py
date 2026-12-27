@@ -326,7 +326,7 @@ def _competitor_block(companies, priority):
 
 
 COVERAGE_KEY = ',\n "coverage":[{"company":"SK hynix","checked":["뉴스룸","검색어 3개","DigiTimes"],"found":2}]'
-COVERAGE_NOTE = ('"coverage"에는 위 목록의 모든 회사를 한 번씩 적는다. company는 목록의 이름, checked는 실제로 확인한 채널·검색어·매체, '
+COVERAGE_NOTE = ('"coverage"에는 위 목록의 모든 회사를 한 번씩 적는다. "company"에는 목록의 이름을 글자 그대로 적고, checked는 실제로 확인한 채널·검색어·매체, '
                  'found는 그 회사에서 찾아 candidates에 넣은 URL 수다. 확인하지 못한 회사도 checked를 빈 배열로 적는다.')
 
 

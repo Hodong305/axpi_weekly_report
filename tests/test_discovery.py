@@ -252,3 +252,16 @@ def test_topup_prompt_narrows_window_and_files_stay_out_of_completion(tmp_path, 
     only = [lg for lg in logs if not lg.get("topup")]
     status = lambda ls: [(t["agent"], t["topic"], t["status"]) for t in discovery.evaluate_tasks(st, WEEK, ls, d)]   # noqa: E731
     assert status(logs) == status(only)                                        # 정규 작업 판정은 정규 파일로만
+
+
+def test_company_name_in_coverage_matches_without_parentheses(tmp_path, site):
+    """목록 이름 'Intel (Foundry)'를 모델이 'Intel Foundry'로 적어도 확인한 것으로 본다(W53에서 GPT가 누락으로 판정됨)."""
+    base, tmp = site
+    st = make_settings(tmp, base)
+    names = [c["name"].replace("(", "").replace(")", "") for c in st.queries["competitors"]]
+    log = {"agent": "gpt", "topic": "T1", "file": "gpt-T1.json", "valid": 1, "invalid": 0, "error": None,
+           "coverage": [{"company": n, "checked": ["newsroom"]} for n in names]}
+    st.queries["competitors"][0]["name"] = "Intel (Foundry)"
+    log["coverage"][0]["company"] = "intel foundry"
+    task = next(t for t in discovery.evaluate_tasks(st, WEEK, [log], tmp_path) if (t["agent"], t["topic"]) == ("gpt", "T1"))
+    assert task["status"] == "complete" and not task["missing_companies"]

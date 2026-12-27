@@ -303,3 +303,19 @@ def test_sample_has_four_core_four_brief_with_naming_and_terms():
     assert "결함 검출 → 유형 분류 → 원인 추정 → 조치 제안 중" in first["points"]["what"]
     assert all(a.get("search_terms") and len(a["search_terms"]) <= CFG["search_terms_max"] for a in d["articles"])
     assert sum("(견본)" in a["credits"][0] for a in d["articles"]) == 8 and "메모리 경쟁사 K" in d["articles"][2]["title"]
+
+
+def test_prompts_tell_models_how_searched_is_checked():
+    """채점(discovery.evaluate_tasks)은 지정 검색어·발행처 이름이 searched에 글자 그대로 있는지 본다. 프롬프트가 그 규칙을 말해야 한다(W53)."""
+    for t in ("T1", "T2", "T3", "T4", "B"):
+        for resurvey in (False, True):
+            p = prompt(t, resurvey=resurvey)
+            assert "글자 그대로 한 항목씩" in p and "접근 실패" in p and "실행하지 않은 검색어" in p
+    assert '"company"에는 목록의 이름을 글자 그대로' in prompt("T1")
+
+
+def test_combine_header_repeats_the_searched_rule():
+    import sys
+    sys.path.insert(0, str(ROOT / "tools"))
+    import combine_prompts as cp
+    assert "글자 그대로 한 항목씩" in cp.HEADER
