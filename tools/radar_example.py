@@ -2,7 +2,7 @@
 
   python tools/radar_example.py [--out out_internal/radar-example]
 
-회사·건수·단계는 가정이다(seed 고정이라 매번 같은 그림). 본문 표와 '전체 보기' 별첨을 나란히 그리고, 좁은 창에서도 칸 밖으로 나가는 기둥이 없는지
+회사·건수·단계는 가정이다(회사별 진척 흐름 SCENARIO + seed 고정이라 매번 같은 그림, 18주 약 130건). 본문 표와 '전체 보기' 별첨을 나란히 그리고, 좁은 창에서도 칸 밖으로 나가는 기둥이 없는지
 (기둥 묶음이 칸 안에 있는지) 확인한 뒤 저장한다. PNG는 chromium(playwright)이 있을 때만 만든다."""
 import argparse
 import random
@@ -18,23 +18,43 @@ WEEK = "2027-W12"
 COMPANIES = [("당사", "당사(삼성전자)", True), ("SK hynix", "SK하이닉스", False), ("TSMC", "TSMC", False), ("Micron", "Micron", False),
              ("Intel (Foundry)", "Intel Foundry", False), ("GlobalFoundries", "GlobalFoundries", False), ("Rapidus", "Rapidus", False),
              ("UMC", "UMC", False), ("Kioxia", "Kioxia", False), ("CXMT", "CXMT", False), ("SMIC", "SMIC", False)]
-AREAS = [k for k, _ in render.AREAS]
 THIS_WEEK = [("TSMC", "process", "scaled"), ("당사", "defect", "scaled"), ("SK hynix", "logistics", "scaled"),
              ("Micron", "metrology", "deployed"), ("Intel (Foundry)", "test", "scaled")]
+# 회사별·영역별 진척 흐름: 계획(L) → 실증(P) → 적용(D) → 확대(S). 글자 하나가 소식 한 건이다(같은 과제가 단계를 올리며 다시 보도된 것으로 본다).
+# 이번 주 칸(THIS_WEEK)의 마지막 단계는 이번 주 기사로 나오므로 이력에서는 뺀다.
+SCENARIO = {
+    "당사": {"defect": "LPPPDDDS", "process": "LLPPPDD", "logistics": "LPPD", "maintenance": "LLPP", "metrology": "PPD", "fabwide": "LLL", "test": "LP"},
+    "SK hynix": {"logistics": "LPPDDS", "defect": "LLPPDD", "process": "LLLPPD", "fabwide": "LLL", "maintenance": "LP"},
+    "TSMC": {"process": "PDDDSSS", "fabwide": "DDDS", "metrology": "PPDD", "defect": "PDD", "logistics": "DS"},
+    "Micron": {"process": "LLPPD", "metrology": "LPPPD", "defect": "LPP", "maintenance": "L"},
+    "Intel (Foundry)": {"defect": "LLLLP", "test": "PDDS", "process": "LLP"},
+    "GlobalFoundries": {"maintenance": "PDDSS", "process": "LL", "logistics": "P"},
+    "UMC": {"defect": "PDD", "process": "LL"},
+    "Rapidus": {"fabwide": "LLLLL", "process": "LP"},
+    "Kioxia": {"metrology": "LPP", "test": "LL"},
+    "SMIC": {"process": "LL"},
+    "CXMT": {"fabwide": "LL", "defect": "L"},
+}
+CODE = {"L": "plan", "P": "pilot", "D": "deployed", "S": "scaled"}
 
 
 def history(seed=7):
+    """지난 18주(2026-W48 ~ 2027-W11)의 가상 이력. SCENARIO의 소식을 주차에 흩뿌리고, 재보도(같은 사건·같은 단계) 몇 건을 더한다."""
     rnd = random.Random(seed)
-    out, n = [], 0
-    weights = {"당사": 9, "SK hynix": 8, "TSMC": 8, "Micron": 5, "Intel (Foundry)": 5, "GlobalFoundries": 3, "Rapidus": 2, "UMC": 2, "Kioxia": 2, "CXMT": 1, "SMIC": 1}
+    weeks = [f"2026-W{w}" for w in range(48, 53)] + [f"2027-W{w:02d}" for w in range(1, 12)]
     names = {r: (c, own) for r, c, own in COMPANIES}
-    for w in range(12 - 18, 12):
-        year, wk = (2026, 52 + w) if w < 0 else (2027, w + 1)
-        for row, wt in weights.items():
-            for _ in range(rnd.choice([0, 0, 1, 1, 2]) if wt > 2 else rnd.choice([0, 0, 0, 1])):
-                n += 1
-                out.append({"issue_week": f"{year}-W{wk:02d}", "event_key": f"EX-{n}", "row": row, "company": names[row][0], "own": names[row][1],
-                            "area": rnd.choice(AREAS), "stage": rnd.choice(list(render.STAGES)), "num": f"{rnd.randint(1, 10):02d}"})
+    now = {(r, a, st) for r, a, st in THIS_WEEK}
+    out = []
+    for row, areas in SCENARIO.items():
+        for area, flow in areas.items():
+            for k, ch in enumerate(flow):
+                stage = CODE[ch]
+                if (row, area, stage) in now and k == len(flow) - 1:
+                    continue
+                out.append({"issue_week": rnd.choice(weeks), "event_key": f"EX-{row[:3]}-{area}-{k}", "row": row, "company": names[row][0],
+                            "own": names[row][1], "area": area, "stage": stage, "num": f"{rnd.randint(1, 9):02d}"})
+    for e in rnd.sample(out, 6):                      # 재보도: 같은 사건·같은 단계는 건수에 들어가지 않는다
+        out.append({**e, "issue_week": rnd.choice(weeks)})
     return out
 
 
@@ -70,7 +90,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "out_internal" / "radar-example"))
     a = ap.parse_args()
-    out = Path(a.out)
+    out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     page = build()
     html_path = out / "경쟁사레이더-누적예시.html"
