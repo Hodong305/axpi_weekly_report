@@ -16,6 +16,7 @@ LLM 후보 탐색은 모델(claude·gpt·gemini) × 주제(T1~T4·B) 작업 15�
 검사 결과(out/{주차}/…-discovery-r{n}.json)는 같은 revision의 package·send가 확인한다(필수 작업 미완료 시 중단)."""
 import hashlib
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -114,6 +115,11 @@ def task_status(log, prompt_entry=None, file_mtime=None):
     return "failed", "후보 0건이고 검색 근거(searched·coverage)가 없음"
 
 
+def _company_key(name):
+    """기업명 비교용: 괄호·공백·대소문자를 무시한다('Intel (Foundry)' = 'Intel Foundry')."""
+    return re.sub(r"[\s()（）]", "", str(name)).casefold()
+
+
 def evaluate_tasks(settings, issue_week, logs, candidates_dir, resurvey=False, topics=None):
     """모델 × 주제 작업별 상태 목록."""
     manifest = load_manifest(settings, issue_week)
@@ -141,9 +147,9 @@ def evaluate_tasks(settings, issue_week, logs, candidates_dir, resurvey=False, t
                     status, reason = "partial", "필수 검색 근거 누락: " + ", ".join(missing_searches)
             missing_companies = []
             if topic == "T1" and lg and status in (*DONE, "partial"):
-                checked = {c["company"] for c in lg.get("coverage", []) if c.get("checked")}
+                checked = {_company_key(c["company"]) for c in lg.get("coverage", []) if c.get("checked")}
                 missing_companies = [c["name"] for c in (settings.queries or {}).get("competitors", [])
-                                     if c["name"] not in checked]
+                                     if _company_key(c["name"]) not in checked]
                 if missing_companies:
                     status, reason = "partial", "기업별 확인 누락: " + ", ".join(missing_companies)
             out.append({"missing_searches": missing_searches, "invalid_positions": (lg or {}).get("invalid_positions", []),
