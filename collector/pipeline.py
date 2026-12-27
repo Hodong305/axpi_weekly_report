@@ -12,11 +12,11 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .build import build_record, doc_key, failed_record, official_type, sort_attempts, sorted_discovery
-from .candidates import SUPPLEMENT_FILE, load_candidate_files, load_manual_urls, load_supplement_links
+from .candidates import SUPPLEMENT_FILE, load_candidate_files, load_manual_urls, load_missed, load_supplement_links
 from . import discovery
 from .extract import normalize_record_links, plausible_date
 from .fetch import Fetched, Fetcher, now_kst
-from .ref import KST, weekly_window
+from .ref import KST, is_missed, weekly_window
 from .registry import crawl_source
 from .search import search_news
 from . import media as media_mod
@@ -199,7 +199,8 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                               "discovery": {"route": "registry", "agent": "script",
                                             "source_id": rejected.get("source", "news_search"),
                                             "query": rejected.get("query")}})
-        cands += llm + load_manual_urls(work / "manual" / "urls.txt") + sup
+        missed = load_missed(work / "manual" / "missed.yaml")          # 지난주 놓친 소식(4.6, 2026-12-28)
+        cands += llm + load_manual_urls(work / "manual" / "urls.txt") + sup + missed
         log(f"  후보 {len(cands)}건 (레지스트리 {len(cands) - len(llm) - len(sup)}, LLM {len(llm)}, 보강 링크 {len(sup)})")
         groups = group_candidates(cands, stats["bad_urls"])
         overrides = load_overrides(work / "manual" / "overrides.yaml")
@@ -223,11 +224,15 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             return pid in media_targets
 
         refresh = revision > 1 and (discovery.load(settings, issue_week, revision - 1) or {}).get("preliminary")
+        missed_ids = {d for d, g in groups.items() if is_missed(g)}
+
         def _newly_official(pid):
             if refresh or (prev[pid]["status"] == "drop" and "OUT_OF_WINDOW" not in prev[pid]["reason_codes"]):
                 return True
             # 이전 revision에서 other였지만 지금 공식 도메인(collection.official_domains)이면 다시 조회해 이미지 후보를 받는다(2026-12-06)
             p = prev[pid]
+            if pid in missed_ids and p["status"] == "drop" and p["reason_codes"] == ["OUT_OF_WINDOW"]:
+                return True        # 기간 밖으로 뺐던 자료를 놓친 소식으로 싣기로 했다(4.6)
             if (pid in media_targets or did_in_targets(pid)) and not p.get("media"):
                 return True        # 핵심 기사 대상 자료인데 이미지를 받은 적이 없으면 다시 조회한다(2026-12-07)
             if p["status"] == "complete" and not p["body"].get("lead_ids"):
@@ -241,6 +246,8 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
             return bool(pid) and prev[pid]["status"] in ("complete", "drop") and not recheck
         todo = [groups[d]["url"] for d in sorted(groups) if not _reuse(d)]
         log(f"  pass1 조회 {len(todo)}건(이전 revision 재사용 {len(groups) - len(todo)}건)")
+        saved = {d: manual_fetched(work / "manual", d, groups[d]["url"]) for d in sorted(missed_ids)}      # 저장해 둔 페이지가 있으면 그것을 읽는다
+        todo = [u for u in todo if u not in {groups[d]["url"] for d, (sf, _) in saved.items() if sf}]
         got = fetcher.prefetch(todo, int(cfg["collection"].get("fetch_workers", 6)), log)
         for did in sorted(groups):
             g = groups[did]
@@ -254,19 +261,24 @@ def run(settings, issue_week, weeks=1, force=False, log=print, skip_registry=Fal
                 rec["discovery"] = sorted_discovery(rec["discovery"] + g["discovery"])
                 _put(records, rec, meta, g)
                 continue
-            f = got[g["url"]] if g["url"] in got else fetcher.get(g["url"])
+            f, mfile = saved.get(did, (None, None))
+            if f is None:
+                f = got[g["url"]] if g["url"] in got else fetcher.get(g["url"])
             if f is None:
                 rec = failed_record(g, 1, "조회 실패(응답 없음)", now_kst())
                 _put(records, rec, meta, g)
                 continue
-            rec, where = build_record(g, f, 1, settings, window, overrides.get(did))
+            rec, where = build_record(g, f, 1, settings, window, overrides.get(did), manual_file=mfile)
             if where == "FUTURE":
                 stats["future"].append(rec["source_url"])
                 continue
             if rec["doc_id"] in overrides and rec["doc_id"] != did:
-                rec, where = build_record(g, f, 1, settings, window, overrides.get(rec["doc_id"]))
+                rec, where = build_record(g, f, 1, settings, window, overrides.get(rec["doc_id"]), manual_file=mfile)
             _put(records, rec, meta, g)
             _media_cands(media_cands, rec, f, cfg, overrides.get(rec["doc_id"]), media_targets)
+        for r in records.values():
+            if is_missed(r) and r["status"] != "complete":
+                log(f"  ⚠ 지난주 놓친 소식을 받지 못했습니다({', '.join(r['reason_codes'])}): {r['source_url']} → 브라우저로 저장해 manual/{r['doc_id']}.html로 두고 다시 실행하세요")
         pass1 = copy.deepcopy(records)
         log(f"  pass1: {summarize(list(pass1.values()))}")
 

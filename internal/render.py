@@ -14,6 +14,8 @@ from pathlib import Path
 import yaml
 from PIL import Image
 
+from collector.ref import is_missed
+
 from .checks import strip_urls
 from .draft import POINT_LABELS, TOPIC_LABEL, fix_credit_publisher
 from .glossary import annotate, gloss_fields
@@ -227,6 +229,23 @@ def _followup(ev):
     if led and led["verdict"] == "SAME_WITH_CHANGE" and led.get("issue"):
         return f"{led['issue']} 보도 후속"
     return ""
+
+
+def missed_docs(records):
+    """지난주 놓친 소식(설계서 4.6·9.8)의 {doc_id: 발행일}. 발송본과 미리보기가 같이 쓴다."""
+    return {k: r.get("published_date") for k, r in records.items() if is_missed(r)}
+
+
+def _missed_note(ev, missed):
+    """제목 아래 작은 주석. 사건의 자료가 모두 놓친 소식일 때만 붙인다(이번 주 자료가 하나라도 있으면 이번 주 소식이다)."""
+    docs = (ev or {}).get("doc_ids") or []
+    if not docs or not missed or any(d not in missed for d in docs):
+        return ""
+    days = sorted(missed[d] for d in docs if missed[d])
+    if not days:
+        return "지난주 놓친 소식"
+    _, m, d = days[0].split("-")
+    return f"지난주 놓친 소식 · {int(m)}월 {int(d)}일 보도"
 
 
 def name_html(name, accent, theme=None):
@@ -877,7 +896,7 @@ def _build(draft, ctx, imgs, mode, sink=None):
                 "fig_rest": [{"value": k["value"], "label": k["label"]} for k in figs[1:]],
                 "marker_html": number_marker(th, code) if b3 else "", "tags_text": " · ".join((a.get("tags") or [])[1:]),
                 "inner_pad": "10px 18px 16px 18px" if i in imgs else "16px 18px",
-                "title": a["title"], "followup": _followup(by_id.get(a["event_id"])), "topic_chip": chip(th, code), "topic_fg": fg, "topic_bg": bg,
+                "title": a["title"], "missed_note": _missed_note(by_id.get(a["event_id"]), ctx.get("missed_docs")), "followup": _followup(by_id.get(a["event_id"])), "topic_chip": chip(th, code), "topic_fg": fg, "topic_bg": bg,
                 "tags": [{"text": t} for t in (a.get("tags") or [])[1:]], "body_html": to_html(segs[("articles", i, "body")], gmode),
                 "watch_html": to_html(segs[("articles", i, "watch")], gmode) if ("articles", i, "watch") in segs else "",
                 "credit": " / ".join(a["credits"]), "credit_html": credit_html(a), "has_figures": bool(figs),
@@ -1038,6 +1057,8 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
     def article(i, a, tc):
         fu = tc["followup"]
         L.append((f"({fu}) " if fu else "") + a["title"])
+        if tc.get("missed_note"):
+            L.append(f"  ※ {tc['missed_note']}")
         if a.get("tags") and t.get("show_footer", True):     # B6·S4는 꼬리표 글을 싣지 않는다(9.8 중언부언 지양)
             L.append("  꼬리표: " + " · ".join(a["tags"]))
         if i in imgs:

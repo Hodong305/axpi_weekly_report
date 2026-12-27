@@ -1272,6 +1272,7 @@ class Pipeline:
         ctx["radar_history"] = load_history(self.s.radar_ledger_path)                   # 누적 레이더(9.8, 2026-12-06): 지난 호까지의 칸
         ctx["source_links"] = bool(self.cfg.get("newsletter_source_links", False))     # 출처 원문 링크(설계서 9.8)
         ctx["doc_urls"] = {k: r.get("source_url") or "" for k, r in self.records.items()}
+        ctx["missed_docs"] = render.missed_docs(self.records)      # 지난주 놓친 소식 주석(9.8, 2026-12-28)
         ctx.update(image_loader=self.load_image, image_max_kb=self.cfg["image_max_kb"], newsletter_from=self.cfg.get("newsletter_from", ""),
                    read_chars_per_min=self.cfg.get("read_chars_per_min", 500))
         return d, ctx

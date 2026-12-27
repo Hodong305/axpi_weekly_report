@@ -63,6 +63,7 @@ def main():
            "own_company": cfg.get("own_company") or None, "own_row_shade": cfg.get("own_row_shade", ""), "radar_rows": cfg.get("radar_rows"),
            "source_links": bool(cfg.get("newsletter_source_links", False)), "doc_urls": {k: r.get("source_url") or "" for k, r in recs.items()},
            "image_loader": load_image, "image_max_kb": cfg["image_max_kb"], "read_chars_per_min": cfg.get("read_chars_per_min", 500)}
+    ctx["missed_docs"] = render.missed_docs(recs)
     from internal.radar import load_history
     from internal import glossary as glossmod
     ctx["glossary_full"] = glossmod.load_full(s.ensure_glossary())

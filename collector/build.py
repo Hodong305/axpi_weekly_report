@@ -2,7 +2,7 @@
 from urllib.parse import urlsplit
 
 from .extract import date_from_url, extract_html, extract_pdf, markdown_links, parse_when, plausible_date
-from .ref import attribute, body_digest, document_key, lead_ids, to_ascii_uri
+from .ref import attribute, body_digest, document_key, lead_ids, record_window, to_ascii_uri
 from .settings import TOPIC_CODES
 
 RECOVERY_ORDER = ["ACCESS_BLOCKED", "FETCH_FAILED", "BODY_MISSING", "BODY_TRUNCATED", "TABLE_MISSING",
@@ -154,7 +154,7 @@ def build_record(group, fetched, pass_no, settings, window, override=None, manua
             codes.append("BODY_MISSING")
             notes.append("필수 메타데이터 결손: " + ", ".join(k for k, v in (("title", title), ("publisher", publisher), ("language", language)) if not v))
 
-    where = attribute(published_at, published_date, start, end)
+    where = attribute(published_at, published_date, *record_window(group, start, end))      # 지난주 놓친 소식은 직전 한 주까지(4.6)
     if fail is None and where == "UNKNOWN":
         codes.append("DATE_UNCERTAIN")
 

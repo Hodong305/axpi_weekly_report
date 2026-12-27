@@ -10,8 +10,10 @@ import re
 import tempfile
 from pathlib import Path
 
+import yaml
+
 from .competitors import complete_counts
-from .ref import document_key, to_ascii_uri
+from .ref import MISSED_SOURCE, document_key, to_ascii_uri
 from .settings import LLM_AGENTS, PROMPT_TOPICS, TOPIC_CODES, TOPIC_SHORT
 
 FILE_RE = re.compile(r"^(?P<agent>claude|gpt|gemini)-(?:(?P<supplement>supplement)|(?P<resurvey>resurvey-)?(?P<topup>topup-)?(?P<topic>T1|T2|T3|T4|B))"
@@ -283,6 +285,27 @@ def load_manual_urls(path):
             out.append({"url": line, "date_hint": None, "at_hint": None,
                         "discovery": {"route": "manual", "agent": "manual", "source_id": None, "query": None},
                         "topic_hints": [], "track": "A", "resurvey": False})
+    return out
+
+
+def load_missed(path):
+    """manual/missed.yaml: 지난주에 놓쳐 이번 호에 싣기로 사용자가 정한 자료(설계서 4.6). [{url, note}] 목록.
+    형식이 틀리면 조용히 넘기지 않고 멈춘다(사용자가 싣기로 한 소식이 빠지면 안 된다)."""
+    path = Path(path)
+    if not path.exists():
+        return []
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    if not isinstance(data, list):
+        raise SystemExit(f"{path}: 목록이어야 합니다(- url: … / note: …)")
+    out = []
+    for n, it in enumerate(data, 1):
+        url = str((it or {}).get("url") or "").strip() if isinstance(it, dict) else ""
+        if not re.match(r"^https?://", url):
+            raise SystemExit(f"{path}: {n}번째 항목에 http(s) url이 없습니다")
+        out.append({"url": url, "date_hint": None, "at_hint": None,
+                    "discovery": {"route": "manual", "agent": "manual", "source_id": MISSED_SOURCE,
+                                  "query": str(it.get("note") or "").strip() or None},
+                    "topic_hints": [], "track": "A", "resurvey": False})
     return out
 
 
