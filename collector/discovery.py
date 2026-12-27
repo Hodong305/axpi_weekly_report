@@ -120,6 +120,13 @@ def _company_key(name):
     return re.sub(r"[\s()（）]", "", str(name)).casefold()
 
 
+def _search_shown(term, proof):
+    """지정 검색어·발행처가 searched에 있는가. 프롬프트는 '괄호 앞까지' 적으라고 하므로 괄호 앞 문구만 있어도 인정한다
+    (2026-12-28: 띄어쓰기 없이 붙은 괄호 'KLA 보도자료(IR)'까지 요구해 제대로 된 답을 미완료로 판정했다)."""
+    head = re.split(r"[(（]", term, maxsplit=1)[0].strip()
+    return (head or term).casefold() in proof
+
+
 def evaluate_tasks(settings, issue_week, logs, candidates_dir, resurvey=False, topics=None):
     """모델 × 주제 작업별 상태 목록."""
     manifest = load_manifest(settings, issue_week)
@@ -142,7 +149,7 @@ def evaluate_tasks(settings, issue_week, logs, candidates_dir, resurvey=False, t
             missing_searches = []
             if status == "searched_zero" and pe:
                 proof = " ".join(lg.get("search_terms", [])).casefold()
-                missing_searches = [term for term in pe.get("required_searches", []) if term.casefold() not in proof]
+                missing_searches = [term for term in pe.get("required_searches", []) if not _search_shown(term, proof)]
                 if missing_searches:
                     status, reason = "partial", "필수 검색 근거 누락: " + ", ".join(missing_searches)
             missing_companies = []
