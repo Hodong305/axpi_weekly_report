@@ -48,7 +48,7 @@
    - 여러 모델을 돌릴수록 후보가 늘어난다. 같은 URL은 자동으로 하나로 합쳐진다.
    - 웹 검색이 꺼진 채로 답하면 후보가 0건으로 온다. Gemini는 웹 검색이 되는 모드로 돌린다(Deep Research 권장, 2026-12 시험 중).
    - 사람이 직접 찾은 URL은 `work/YYYY-Www/manual/urls.txt`에 한 줄씩 적는다.
-   - **지난주 놓친 소식(2026-12-28, 설계서 4.6)**: 지난 호에 빠진 소식을 사용자가 이번 호에 싣기로 정하면 `work/YYYY-Www/manual/missed.yaml`에 `- url: …`과 `note: 이유`를 적고 `run`을 실행한다. 이 자료만 직전 한 주까지 기간을 인정하고, 제목 아래 `※ 지난주 놓친 소식 · 12월 16일 보도` 주석은 코드가 붙인다. 에이전트가 스스로 정해 넣지 않는다. 사이트가 수집기를 막으면 안내된 `manual/{doc_id}.html`로 페이지를 저장하고 다시 실행한다.
+   - **지난주 놓친 소식(2026-12-28, 설계서 4.6)**: 지난 호에 빠진 소식을 사용자가 이번 호에 싣기로 정하면 `work/YYYY-Www/manual/missed.yaml`에 `- url: …`과 `note: 이유`를 적고 `run`을 실행한다. 이 자료만 직전 한 주까지 기간을 인정하고, 출처 줄 아래 `※ 지난주 주요 소식으로 보완 · 12월 16일 보도` 주석은 코드가 붙인다. 에이전트가 스스로 정해 넣지 않는다. 사이트가 수집기를 막으면 안내된 `manual/{doc_id}.html`로 페이지를 저장하고 다시 실행한다.
    - (선택) GPT·Gemini 앱에 한 번씩만 넣고 싶을 때: `python tools/combine_prompts.py combine --issue-week YYYY-Www`
      → `work/YYYY-Www/prompts/ALL.txt`를 그대로 입력한다. 받은 답은 파일로 저장해
      `python tools/combine_prompts.py split --issue-week YYYY-Www 답.txt`로 주제별 파일로 나눈다(모델은 답의 `agent` 표식으로 구분).

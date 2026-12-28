@@ -65,7 +65,7 @@ python -m collector prompt --issue-week 2026-W49             # work/2026-W49/pro
 
 1. 프롬프트 파일을 **수정 없이** Claude·GPT·Gemini(웹 검색 켜기, Gemini는 Deep Research 권장)에 넣고, 답을 그대로 `work/2026-W49/candidates/{claude|gpt|gemini}-{T1|T2|T3|T4|B}.json`에 저장합니다. 모델 앱에 한 번만 넣으려면 `python tools/combine_prompts.py combine --issue-week 2026-W49`로 만든 `ALL.txt`를 쓰고, 답은 `split`으로 나눕니다.
    세 모델 모두 돌리는 것이 기본이며, Claude Code로 수집하면 에이전트가 직접 웹 검색해 `claude-*.json`을 씁니다. 빠진 모델이 있으면 리포트 맨 위에 경고가 나옵니다.
-2. 사람이 찾은 URL은 `work/2026-W49/manual/urls.txt`에 한 줄씩 적습니다. 지난 호에 놓쳐 이번 호에 싣기로 한 소식은 `manual/missed.yaml`에 `- url:`과 `note:`로 적습니다(직전 한 주까지, 제목 아래 '지난주 놓친 소식' 표시).
+2. 사람이 찾은 URL은 `work/2026-W49/manual/urls.txt`에 한 줄씩 적습니다. 지난 호에 놓쳐 이번 호에 싣기로 한 소식은 `manual/missed.yaml`에 `- url:`과 `note:`로 적습니다(직전 한 주까지, 출처 아래 '지난주 주요 소식으로 보완' 표시).
 3. 수집과 발송:
 
 ```bash
