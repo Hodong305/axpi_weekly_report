@@ -141,14 +141,17 @@ def number_marker(theme, code):
             f'{B3_NUM[code]}</span>&nbsp;<span style="font-size:12px;font-weight:bold;color:{fg};">{B3_NAME[code]}</span>')
 
 
+def card_codes(a):
+    """기사에 붙는 분야 카드 코드: 칩메이커(T1)가 있으면 항상 맨 앞, 그다음 주 분야, 보조 분야(T1 → T4 순, 2026-12-28).
+    레이더 입력에서 칩메이커로 확정한 기사(chipmaker: true)에도 칩메이커 카드를 붙인다."""
+    subs = sorted(TOPIC_CODE[t] for t in a.get("sub_topics") or [] if t in TOPIC_CODE)
+    codes = [LABEL_CODE.get((a.get("tags") or [""])[0], "B")] + subs + (["T1"] if a.get("chipmaker") is True else [])
+    return sorted(dict.fromkeys(codes), key=lambda c: c != "T1")
+
+
 def topic_cards(a, accent, ink):
-    """S6 분야 카드(9.8): 주 분야 카드 + 보조 분야 카드(sub_topics). 모두 같은 모양(검정 바탕·강조색 글자)."""
-    subs = sorted((TOPIC_CODE[t] for t in a.get("sub_topics") or [] if t in TOPIC_CODE), key=lambda c: c)   # 고정 순서 T1 → T4
-    codes = [LABEL_CODE.get((a.get("tags") or [""])[0], "B")] + subs
-    seen = []
-    for c in codes:
-        if c not in seen:
-            seen.append(c)
+    """S6 분야 카드(9.8): 주 분야 카드 + 보조 분야 카드. 모두 같은 모양(검정 바탕·강조색 글자)."""
+    seen = card_codes(a)
     return "&nbsp;".join(f'<span style="display:inline-block;background:{ink};color:{accent};font-size:11.5px;font-weight:900;'
                          f'letter-spacing:0.5px;padding:3px 8px;">{B3_NAME[c]}</span>' for c in seen)
 
@@ -760,11 +763,14 @@ def html_file_name(issue_week, pattern=None):
     return name + ".html"
 
 
-def order_articles(draft):
+def order_articles(draft, own=None):
     """기사 순서(9.8, 2026-12-07): 핵심 → 단신, 각 지면 안에서 칩메이커(T1) 기사를 먼저 두고 나머지는 원래(점수) 순서를 지킨다.
+    단신에서는 당사(own_company) 칩메이커 기사가 맨 앞이다(2026-12-28).
     번호는 이 순서로 01부터 매기므로 목차·앵커·레이더 배지·숫자 캡션이 모두 같은 번호를 쓴다. 원고 dict를 그 자리에서 정렬한다."""
     arts = draft.get("articles") or []
-    draft["articles"] = sorted(arts, key=lambda a: (a["slot"] != "core", LABEL_CODE.get((a.get("tags") or [""])[0], "B") != "T1"))
+    draft["articles"] = sorted(arts, key=lambda a: (
+        a["slot"] != "core", not (a["slot"] == "brief" and a.get("chipmaker") is True and own_display(a.get("company"), own)),
+        LABEL_CODE.get((a.get("tags") or [""])[0], "B") != "T1"))
     return draft
 
 
@@ -796,7 +802,7 @@ def build_all(draft, ctx):
     for m in draft.get("more") or []:
         if m.get("credit"):
             m["credit"] = fix_credit_publisher(m["credit"])
-    order_articles(draft)                 # 기사 순서(9.8, 2026-12-07): 지면마다 칩메이커 먼저, 번호는 정렬 뒤 01부터
+    order_articles(draft, ctx.get("own_company"))   # 기사 순서(9.8, 2026-12-07): 지면마다 칩메이커 먼저, 번호는 정렬 뒤 01부터
     from .glossary import apply_term_style, gloss_line
     apply_term_style(draft, ctx.get("term_style"))     # 업계 표기 통일(2026-12-07, 예전 원고 안전망): 서브팹 → Sub Fab, 팹 AI → Fab AI
     full = ctx.get("glossary_full") or {}             # 약어의 원래 이름을 용어 사전 풀이 맨 앞에(2026-12-07)
@@ -841,9 +847,7 @@ def _build(draft, ctx, imgs, mode, sink=None):
     by_id = {e["event_id"]: e for e in ctx["events"]}
     segs = glossed(draft, th.get("gloss_top", False))
     gmode = th.get("gloss_mode", "inline")       # v4.7: B6·S4는 툴팁(용어에 마우스를 올리면 풀이)
-    note = ""
-    if ctx["issue_type"] == "축약호":
-        note = f"축약호: 최종 통과 문서 {ctx['counts']['pass_docs']}건, 게재 사건 {ctx['counts']['published']}건. {ctx['note']}"
+    note = ""        # 축약호의 문서·사건 건수 줄은 싣지 않는다(9.8, 2026-12-28)
     core = [(i, a) for i, a in enumerate(draft["articles"]) if a["slot"] == "core"]
     brief = [(i, a) for i, a in enumerate(draft["articles"]) if a["slot"] == "brief"]
     more = draft.get("more") or []
@@ -1031,7 +1035,7 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
          f"대상 기간 {ctx['period']}", "01 칩메이커 · 02 설비사 · 03 제조 AI 솔루션 · 04 Physical AI" if b3 else
          "칩메이커 · 설비사 · 제조 AI 솔루션 · Physical AI" if ctx.get("theme") not in ("A", "B", "C") else
          "🏭 칩메이커 · ⚙️ 설비사 · 📊 제조 AI 솔루션 · 🤖 Physical AI", "",
-         "[이번 주 헤드라인]", draft["issue_title"], "", "[한 줄 요약]", to_plain(segs[("summary",)]) if ("summary",) in segs else draft["summary"], ""]
+         "[이번 주 헤드라인]", draft["issue_title"], "", "[요약]", to_plain(segs[("summary",)]) if ("summary",) in segs else draft["summary"], ""]
     if t["tldr"]:
         brief_name = "30초 브리핑" if t.get("show_footer", True) else "이번 주 브리핑"   # B6·S4는 HTML과 같은 이름
         L.append(f"[{brief_name}]")      # 읽는 시간 표기 없음(2026-12-07)
@@ -1191,7 +1195,7 @@ def layout_check(draft, ctx, html_doc):
                 bad("출처 링크", f"기사 {n}번 여러 출처가 슬래시로 구분되지 않음")
             if a["slot"] == "brief" and any(nm in re.sub(r"<[^>]+>", "", line) for nm in ("· 칩메이커", "· 설비사", "· 제조 AI 솔루션", "· 제조 솔루션", "· Physical AI", "· 단신")):
                 bad("삭제 항목", f"단신 {n}번 출처 줄에 분류 표기가 있음")
-        want = 1 + len({t for t in a.get("sub_topics") or [] if TOPIC_CODE.get(t) and TOPIC_CODE[t] != LABEL_CODE.get((a.get("tags") or [""])[0])})
+        want = len(card_codes(a))
         got = len(re.findall(r'display:inline-block;background:[^;]+;color:[^;]+;font-size:11\.5px;font-weight:900;letter-spacing:0\.5px', blk[:blk.find("</td>") + 600]))
         if got != want:
             bad("분류 뱃지", f"기사 {n}번 분류 뱃지 {got}개(필요 {want}개)")
@@ -1217,8 +1221,8 @@ def layout_check(draft, ctx, html_doc):
         bad("마스트헤드", "부제가 없음")
     # 기사 순서: 각 지면에서 칩메이커가 먼저
     for slot in ("core", "brief"):
-        codes = [LABEL_CODE.get((a.get("tags") or [""])[0], "B") for a in arts if a["slot"] == slot]
-        if "T1" in codes and codes[0] != "T1":
+        here = [a for a in arts if a["slot"] == slot]
+        if any(LABEL_CODE.get((a.get("tags") or [""])[0], "B") == "T1" for a in here) and "T1" not in card_codes(here[0]):
             bad("기사 순서", f"{'핵심' if slot == 'core' else '단신'} 첫 기사가 칩메이커가 아님")
     # 번호 일치: 레이더 배지·숫자 캡션이 기사 번호 안에 있어야
     for m in re.findall(r'href="#art-(\d{2})"', h):

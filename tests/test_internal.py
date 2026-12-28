@@ -1073,7 +1073,7 @@ def test_full_run_outputs(tmp_path):
     bare = strip_allowed_links(html).lower()                                 # 출처 원문 링크(newsletter_source_links)·기사 이동 링크만 허용
     assert "http" not in bare and "<a " not in bare and "<script" not in html.lower() and "<img" not in html.lower()
     assert 'class="src"' in html and 'href="#art-01"' in html
-    assert "<style" not in html.lower() and 'style="' in html and "이번 주 헤드라인" in html and "한 줄 요약" in html and "출처 · " in html
+    assert "<style" not in html.lower() and 'style="' in html and "이번 주 헤드라인" in html and ">요약<" in html and "출처 · " in html
     assert html.index("이번 주 핵심") < html.index(">단신<") and "이 메일을 받는 이유" not in html          # 기본 S6: 꼬리말 없음
     txt = (tmp_path / "out_internal" / WEEK / "newsletter.txt").read_text(encoding="utf-8")
     assert all(l.startswith("  원문 · ") for l in txt.splitlines() if "http" in l)       # 텍스트본의 URL은 원문 줄에만
@@ -1195,7 +1195,7 @@ def test_abbreviated_issue_when_few_events(tmp_path):
     pipe, client, io, pkg = make_pipeline(tmp_path, inputs=["1", "승인", "1"], records=recs)
     assert pipe.start(pkg) == 0
     html = (tmp_path / "out_internal" / WEEK / render.html_file_name(WEEK)).read_text(encoding="utf-8")
-    assert "축약호: 최종 통과 문서 2건, 게재 사건 1건." in html
+    assert "축약호" not in html      # 건수 줄은 싣지 않는다(9.8, 2026-12-28)
 
 
 def test_ctrl_commands_and_main_status(tmp_path, capsys):
