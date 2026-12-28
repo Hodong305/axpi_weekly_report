@@ -754,11 +754,11 @@ def overview_text(items, competitors=(), with_map=True, enabled=False, cumulativ
     return L + [""]
 
 
-HTML_NAME_DEFAULT = "MTC AX／PI팀 뉴스_{week}"    # 소식지 HTML 파일 이름(2026-11-30). 파일 이름에 쓸 수 없는 '/'는 전각 '／'로 쓴다
+HTML_NAME_DEFAULT = "[{week}] 글로벌 FAB 제조 AX Weekly News"    # 소식지 HTML·메일 첨부 파일 이름(2026-12-28 변경). 파일 이름에 쓸 수 없는 '/'는 전각 '／'로 쓴다
 
 
 def html_file_name(issue_week, pattern=None):
-    """소식지 HTML 파일 이름: 설정 newsletter_file_name(기본 'MTC AX／PI팀 뉴스_{week}', week = W48) + .html.
+    """소식지 HTML 파일 이름: 설정 newsletter_file_name(기본 '[{week}] 글로벌 FAB 제조 AX Weekly News', week = W48) + .html.
     운영체제가 파일 이름에 못 쓰는 글자(/ \\ : * ? " < > |)는 전각으로 바꾼다."""
     from .common import short_week
     name = (pattern or HTML_NAME_DEFAULT).format(week=short_week(issue_week), issue_week=issue_week)

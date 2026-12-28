@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 월요일 오전 · Part 1 | 사외 PC(인터넷 가능) | `python -m collector window → prompt → (LLM 탐색) → run → package --send`. 수집 기간은 직전 주 월요일 0시 ~ 이번 주 월요일 0시(월~일) | 재조사, 수동 보완(사외 전체 진행이면 묻지 않음, 3-1부) |
 | 월요일 · Part 2 편집·검토 | 사내 PC(사내 모델) | `python -m internal run --package DIR`(처음 한 번 '사내 PC' 확인) → `resume --answer …` | 재채점 확인·검토 ① 선정(필요할 때만), 검토 ② 머리부·제목 |
-| 월요일 발송 확인 → 화요일 07시 발행 | 사내 | 발송 확인 → `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 확인(AI 초안, 특이사항만 고침), 최종 발송 |
+| 월요일 발송 확인 → 화요일 07시 발행 | 사내 | 발송 확인 → `out_internal/{주차}/[W00] 글로벌 FAB 제조 AX Weekly News.html`(소식지)·`newsletter.eml`(메일 초안) | 경쟁사 레이더 확인(AI 초안, 특이사항만 고침), 최종 발송 |
 
 - 자료는 사외 → 사내 한 방향으로만 흐른다. 사내의 판단·원고·팀 관점은 사외 설정이나 외부 AI에 넣지 않는다.
 - 기본 브랜치는 `main`이다. 설치: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`, 확인: `python -m pytest -q`.
@@ -140,7 +140,7 @@
    - `[K 실을지 확인할 후보]`(게재 하한 바로 아래 사건, 당사·경쟁사 보류 소식, 여러 매체가 실은 보류 소식, 2026-12-13)는 사외 전체 진행에서도 나온다. 검토 ② 요청과 함께 후보마다 회사·이유를 사용자에게 보여 준다. 사용자가 올리겠다고 하면 그 응답만 단독으로 `K1=단신`·`K2=핵심`을 넘긴다(사용자에게는 기호 없이 보여 준다, 10-1번). 원고를 다시 쓴 뒤 검토 ②가 다시 뜨면 A·B 등을 그때 받는다. 에이전트가 대신 고르지 않는다.
 6. **[발송 확인]**: 분량·출처·경고 요약 앞에 경쟁사 레이더 초안 요약과 `review/{주차}-radar.yaml` 경로가 나온다. 9번 규칙대로 사용자가 지적한 칸만 고친 뒤 사용자가 `1`(발송본 생성) 또는 `2`(검토 ②로)를 고른다.
    - 답은 `python -m internal resume --answer "응답"`으로 넘긴다. 이어지는 질문(상한 확인 등)은 `--answer`를 여러 번 쓴다.
-7. 결과: `out_internal/{주차}/MTC AX／PI팀 뉴스_W00.html`(소식지 HTML, 이름은 설정 `newsletter_file_name`), `newsletter.eml`(메일 본문으로 보낼 때의 초안. 같은 소식지 HTML이 첨부로도 붙어 있다, 2026-12-07), `newsletter.txt`(텍스트본). 사용자가 `.eml`을 열어 받는 사람을 넣고 보낸다. 같은 단계에서 사건 대장(`ledger/events.jsonl`)과 용어 사전(`glossary.yaml`)이 갱신된다.
+7. 결과: `out_internal/{주차}/[W00] 글로벌 FAB 제조 AX Weekly News.html`(소식지 HTML, 이름은 설정 `newsletter_file_name`), `newsletter.eml`(메일 본문으로 보낼 때의 초안. 같은 소식지 HTML이 첨부로도 붙어 있다, 2026-12-07), `newsletter.txt`(텍스트본). 사용자가 `.eml`을 열어 받는 사람을 넣고 보낸다. 같은 단계에서 사건 대장(`ledger/events.jsonl`)과 용어 사전(`glossary.yaml`)이 갱신된다.
 
 ## 원고 문체(사내 모델 프롬프트)
 
