@@ -503,3 +503,21 @@ def test_targeted_press_media_survive_when_target_list_is_rewritten(msite):
     (manual / MEDIA_DOCS_FILE).write_text(json.dumps({"doc_ids": []}), encoding="utf-8")      # 사내가 '이미지 없는 자료만' 다시 적음
     docs3, _ = run(st, tc.WEEK, force=True, log=lambda *a: None, skip_registry=True)
     assert tc.recs(docs3["merged"])["press/story"]["media"] == got               # 이미 받은 이미지는 남는다
+
+
+def test_body_photos_from_press_page_without_article_tag():
+    """<article>·<main>이 없는 언론사 페이지도 본문 칸의 사진과 설명을 후보로 잡는다(4.4, 2026-12-28)."""
+    import yaml
+    from pathlib import Path
+    from collector import media
+    cfg = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.yaml").read_text(encoding="utf-8"))
+    fig = '<figure><img src="/p/amr.jpg"><figcaption>AMR 예시 이미지</figcaption></figure><img src="/i/default-user.png" alt="기자">'
+    side = '<div class="related"><img src="/p/other.jpg" alt="관련 기사"></div>'
+    og = '<meta property="og:image" content="https://n.kr/p/og.jpg">'
+    for box in ('<div id="article-view-content-div">%s</div>', '<div itemprop="articleBody">%s</div>', '<div class="news_body">%s</div>'):
+        got = media.extract_candidates((og + side + box % fig).encode(), "https://n.kr/a", cfg)
+        assert [(m["kind"], m["url"], m["caption"]) for m in got] == [
+            ("og_image", "https://n.kr/p/og.jpg", None), ("figure", "https://n.kr/p/amr.jpg", "AMR 예시 이미지")]
+    # <article>에 사진이 있으면 그것만 쓴다
+    got = media.extract_candidates(f'<article><img src="/p/a.jpg" alt="현장"></article><div class="news_body">{fig}</div>'.encode(), "https://n.kr/a", cfg)
+    assert [m["url"] for m in got] == ["https://n.kr/p/a.jpg"]
