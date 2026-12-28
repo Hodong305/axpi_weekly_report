@@ -239,16 +239,19 @@ def missed_docs(records):
     return {k: r.get("published_date") for k, r in records.items() if is_missed(r)}
 
 
+MISSED_LABEL = "지난주 주요 소식으로 보완"      # 독자에게 보이는 말. 내부 용어(놓친 소식)는 싣지 않는다
+
+
 def _missed_note(ev, missed):
-    """제목 아래 작은 주석. 사건의 자료가 모두 놓친 소식일 때만 붙인다(이번 주 자료가 하나라도 있으면 이번 주 소식이다)."""
+    """출처 줄 바로 아래 작은 주석(표기는 독자용으로 순화, 2026-12-28). 사건의 자료가 모두 놓친 소식일 때만 붙인다(이번 주 자료가 하나라도 있으면 이번 주 소식이다)."""
     docs = (ev or {}).get("doc_ids") or []
     if not docs or not missed or any(d not in missed for d in docs):
         return ""
     days = sorted(missed[d] for d in docs if missed[d])
     if not days:
-        return "지난주 놓친 소식"
+        return MISSED_LABEL
     _, m, d = days[0].split("-")
-    return f"지난주 놓친 소식 · {int(m)}월 {int(d)}일 보도"
+    return f"{MISSED_LABEL} · {int(m)}월 {int(d)}일 보도"
 
 
 def name_html(name, accent, theme=None):
@@ -1061,8 +1064,6 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
     def article(i, a, tc):
         fu = tc["followup"]
         L.append((f"({fu}) " if fu else "") + a["title"])
-        if tc.get("missed_note"):
-            L.append(f"  ※ {tc['missed_note']}")
         if a.get("tags") and t.get("show_footer", True):     # B6·S4는 꼬리표 글을 싣지 않는다(9.8 중언부언 지양)
             L.append("  꼬리표: " + " · ".join(a["tags"]))
         if i in imgs:
@@ -1084,6 +1085,8 @@ def build_text(draft, ctx, t, segs, core, brief, groups, gl, note, imgs=None, b3
         L.append(f"  출처 · {tc['credit']}")
         if tc.get("source_urls"):
             L.append(SRC_MARK + "  원문 · " + " / ".join(tc["source_urls"]))
+        if tc.get("missed_note"):
+            L.append(f"  ※ {tc['missed_note']}")
         if a.get("search_terms"):
             L.append("  검색어 · " + ", ".join(a["search_terms"]))
         L.append("")

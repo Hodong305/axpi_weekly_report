@@ -100,7 +100,8 @@ def test_note_only_when_all_docs_are_missed():
     r["published_date"], r["discovery"] = "2026-11-18", [DISC]
     m = render.missed_docs({r["doc_id"]: r, "x": {"discovery": [], "published_date": "2026-11-25"}})
     assert m == {r["doc_id"]: "2026-11-18"}
-    assert render._missed_note({"doc_ids": [r["doc_id"]]}, m) == "지난주 놓친 소식 · 11월 18일 보도"
+    assert render._missed_note({"doc_ids": [r["doc_id"]]}, m) == "지난주 주요 소식으로 보완 · 11월 18일 보도"
     assert render._missed_note({"doc_ids": [r["doc_id"], "x"]}, m) == "" and render._missed_note(None, m) == "" and render._missed_note({"doc_ids": ["x"]}, None) == ""
     t = (render.Path(render.__file__).parent / "templates" / "newsletter-s6.html").read_text(encoding="utf-8")
     assert t.count("<!--IF missed_note-->") == 2
+    assert all(part.rfind("출처 · ") > part.rfind("{{title}}") for part in t.split("<!--IF missed_note-->")[:2])      # 제목이 아니라 출처 줄 아래(2026-12-28)
