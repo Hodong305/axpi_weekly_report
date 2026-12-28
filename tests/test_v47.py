@@ -484,7 +484,7 @@ def test_s6_masthead_brief_chip_and_return_to_briefing():
     assert 'id="briefing"' in h and '<a name="top" id="top"></a>' in h and h.count('href="#top"') == n and h.count("&#9650; RETURN") == n
     # 단신도 제목 위에 분야 카드(핵심과 같은 검정 바탕·노랑 글자)
     chip = 'background:#111111;color:#ffd60a;font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">'
-    assert h.count(chip) == n
+    assert h.count(chip) == sum(len(render.card_codes(x)) for x in d["articles"])
     assert "· 출처 · " not in h.split(">단신</span>", 1)[1]                       # 단신 출처 줄 앞의 분야 이름은 카드로 옮겼다
     txt = build("S6", d)["text"]
     assert "및 주요 산업 이슈" in txt                                           # 텍스트본은 부제를 한 줄로
@@ -505,7 +505,7 @@ def test_s6_sub_topic_cards_beside_primary():
     render.verify_static(h)
     chip = 'background:#111111;color:#ffd60a;font-size:11.5px;font-weight:900;letter-spacing:0.5px;padding:3px 8px;">'
     n = len([x for x in d["articles"] if x["slot"] in ("core", "brief")])
-    assert h.count(chip) == n + 2
+    assert h.count(chip) == sum(len(render.card_codes(x)) for x in d["articles"])
     seg = h.split('id="art-01"', 1)[1].split("</table>", 1)[0]
     main = render.B3_NAME[render.LABEL_CODE[a["tags"][0]]]
     assert seg.index(chip + main) < seg.index(chip + "설비사") < seg.index(chip + "Physical AI")
@@ -809,3 +809,14 @@ def test_layout_check_catches_missing_fixed_radar_rows():
     arts = render.order_articles(copy.deepcopy(d))
     rules = {p["rule"] for p in render.layout_check(arts, c, old_html)}
     assert "레이더 고정 행" in rules
+
+
+def test_chipmaker_card_first_and_own_brief_first():
+    """칩메이커 카드는 항상 맨 앞, 단신에서는 당사 칩메이커 기사가 맨 앞(9.8, 2026-12-28)."""
+    robot = {"slot": "core", "tags": ["Physical AI"], "sub_topics": ["T1_CHIPMAKER"]}
+    assert render.card_codes(robot)[0] == "T1" and len(render.card_codes(robot)) == 2
+    own = {"slot": "brief", "tags": ["Physical AI"], "chipmaker": True, "company": "삼성전자"}
+    assert render.card_codes(own)[0] == "T1"
+    sol = {"slot": "brief", "tags": ["제조 AI 솔루션"]}
+    d = render.order_articles({"articles": [sol, own, robot]}, {"name": "Samsung Electronics", "aliases": ["삼성전자"]})
+    assert d["articles"] == [robot, own, sol]

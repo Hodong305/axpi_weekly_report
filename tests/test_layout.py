@@ -321,7 +321,7 @@ def test_plain_text_mirrors_sections_and_glossary():
     d = full_draft()
     d["articles"][0]["event_id"], d["articles"][1]["event_id"] = "e1", "e2"
     html_doc, text = render.build(d, render_ctx())
-    for must in ("이번 주 헤드라인", "[한 줄 요약]", "[이번 주 가장 놀라운 숫자]", "99% —", "[이번 주 핵심]", "[단신]", "[더 볼 거리]", "<칩메이커>", "<제조 AI 솔루션>",
+    for must in ("이번 주 헤드라인", "[요약]", "[이번 주 가장 놀라운 숫자]", "99% —", "[이번 주 핵심]", "[단신]", "[더 볼 거리]", "<칩메이커>", "<제조 AI 솔루션>",
                  "수치: 99% 임무 성공률 ≠ 검출률", "MTC AX Insight · 유효 경보로 이어진 비율", "출처 · 발행처, 「원제」", "[이번 호 용어 사전]", "- AMHS: 웨이퍼를 자동으로",
                  "이 밖에 검토했으나 싣지 않은 자료는 10건", "FAB4 위클리"):
         assert must in text, must
