@@ -1,5 +1,5 @@
 """이미지 후보 추출·내려받기(설계서 4.4 '이미지 후보'). 공식 발표 발행처의 complete 레코드만 대상이다.
-후보: og:image/twitter:image 1개 + 본문 영역(article·main)의 <img> 중 figcaption이나 alt가 있는 것. 로고·아이콘·SVG·추적 픽셀·너무 작은 것은 뺀다.
+후보: og:image/twitter:image 1개 + 본문 영역(article·main, 없거나 사진이 없으면 articleBody 등 언론사 본문 칸)의 <img> 중 figcaption이나 alt가 있는 것. 로고·아이콘·SVG·추적 픽셀·너무 작은 것은 뺀다.
 받은 이미지는 긴 변이 media_max_px를 넘으면 줄이고 JPEG(품질 82)로 저장한다(PNG 도식은 PNG 유지)."""
 import hashlib
 import io
@@ -13,7 +13,19 @@ from PIL import Image, UnidentifiedImageError
 
 from .ref import normalize_text
 
-SKIP_WORDS = re.compile(r"logo|icon|avatar|sprite|favicon|spacer|pixel|tracking", re.I)
+SKIP_WORDS = re.compile(r"logo|icon|avatar|sprite|favicon|spacer|pixel|tracking|default[-_]?user", re.I)
+
+
+# <article>·<main>을 쓰지 않는 언론사 페이지의 본문 칸 이름(id·class). 예: articleBody, article-view-content-div, news_body
+BODY_NAME = re.compile(r"^(article|news|view|post|entry)[-_]?(view[-_]?)?(body|content|contents|cont|text|txt)([-_]?(div|area|wrap))?$", re.I)
+
+
+def _body_areas(soup):
+    """본문 영역 후보를 믿을 만한 순서로: article → main → itemprop=articleBody → 이름이 본문 칸인 요소(2026-12-28)."""
+    named = [el for el in soup.find_all(["div", "section"])
+             if any(BODY_NAME.match(n) for n in [el.get("id") or ""] + (el.get("class") or []))]
+    areas = [soup.find("article"), soup.find("main"), soup.find(attrs={"itemprop": "articleBody"})] + named
+    return [a for a in areas if a is not None]
 
 
 def _text(el):
@@ -49,8 +61,15 @@ def extract_candidates(content, base_url, cfg):
         or soup.find("meta", attrs={"property": "twitter:image"})
     if og:
         add("og_image", og.get("content"), None, None)
-    area = soup.find("article") or soup.find("main")
-    for img in (area.find_all("img") if area else []):
+    for area in _body_areas(soup):
+        _add_figures(area, add)
+        if any(m["kind"] == "figure" for m in out):      # 앞 영역에서 사진을 찾았으면 뒤 영역은 보지 않는다(중복·관련 기사 사진 방지)
+            break
+    return out[: c["media_max_per_doc"]]
+
+
+def _add_figures(area, add):
+    for img in area.find_all("img"):
         fig = img.find_parent("figure")
         cap = _text(fig.find("figcaption")) if fig is not None and fig.find("figcaption") else ""
         alt = normalize_text(img.get("alt") or "")
@@ -58,7 +77,6 @@ def extract_candidates(content, base_url, cfg):
             continue
         src = img.get("src") or img.get("data-src") or (img.get("srcset") or "").split(",")[0].split(" ")[0]
         add("figure", src, cap, alt, img)
-    return out[: c["media_max_per_doc"]]
 
 
 # PDF 그림 ---------------------------------------------------------------
