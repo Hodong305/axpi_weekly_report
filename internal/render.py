@@ -1131,9 +1131,10 @@ def _line(x):
 
 
 def build_eml(draft, ctx, built):
-    """newsletter.eml: multipart/related(HTML + 텍스트 대체본, 이미지는 cid로 내장). 제목 = 소식지 이름 + 헤드라인. 수신자는 비운다(편집자가 정한다)."""
+    from .common import short_week
+    """newsletter.eml: multipart/related(HTML + 텍스트 대체본, 이미지는 cid로 내장). 제목 = [W00] 소식지 이름 + 헤드라인. 수신자는 비운다(편집자가 정한다)."""
     msg = EmailMessage()
-    msg["Subject"] = f"{ctx['newsletter_name']} {draft['issue_title']}"
+    msg["Subject"] = f"[{short_week(ctx['issue_week'])}] {ctx['newsletter_name']} {draft['issue_title']}"
     if ctx.get("newsletter_from"):
         msg["From"] = ctx["newsletter_from"]
     msg["X-Unsent"] = "1"       # 메일 프로그램이 보내지 않은 초안으로 연다

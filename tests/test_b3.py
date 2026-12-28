@@ -114,7 +114,7 @@ def test_b3_eml_uses_same_layout_and_structure():
     built = render.build_all(d, ctx)
     msg = render.build_eml(d, ctx, built)
     parsed = email.message_from_bytes(msg.as_bytes(), policy=email.policy.default)
-    assert parsed["Subject"] == f"MTC AX Tech Brief {d['issue_title']}" and parsed["To"] is None and parsed["From"] is None
+    assert parsed["Subject"] == f"[W{ctx['issue_week'][-2:]}] MTC AX Tech Brief {d['issue_title']}" and parsed["To"] is None and parsed["From"] is None
     body, att = list(parsed.iter_parts())                                      # 본문(alternative) + 첨부 HTML(2026-12-07)
     assert att.get_filename().endswith(".html") and "Tech Brief" in att.get_content()
     parts = list(body.iter_parts())
