@@ -16,7 +16,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from internal import checks, metrics, render, settings as settings_mod  # noqa: E402
+from internal import checks, core_images, metrics, render, settings as settings_mod  # noqa: E402
 from internal.draft import load_draft, publisher_name  # noqa: E402
 from internal.intake import load_package  # noqa: E402
 
@@ -49,7 +49,11 @@ def main():
         rec = recs.get(doc_id)
         m = next((x for x in (rec or {}).get("media") or [] if x["id"] == mid), None)
         data = pkg.image_bytes(m["file"]) if m else None
-        return (data, publisher_name(rec["publisher"]) or rec["publisher"]) if data else None   # 발송본(S8)과 같은 발행처 이름
+        if not data:
+            return None
+        pub = publisher_name(rec["publisher"]) or rec["publisher"]                               # 발송본(S8)과 같은 발행처 이름
+        ko = core_images.localized_file(s.data_root, week, media_ref)
+        return (ko.read_bytes(), f"{pub} · {core_images.LOCALIZED_NOTE}") if ko else (data, pub)
 
     pub = len([e for e in state["events"] if e["slot"] in ("core", "brief")])
     ctx = {"issue_week": week, "period": render.period_text(pkg.doc["window_start"], pkg.doc["window_end_exclusive"]),

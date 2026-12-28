@@ -11,7 +11,7 @@ from datetime import datetime
 import yaml
 
 from . import checks, draft as draftmod, fingerprint, glossary as glossmod, events as ev_mod, fit as fit_mod, metrics, render, review as rv, score as sc_mod
-from . import select as sel, trace as trace_mod
+from . import core_images, select as sel, trace as trace_mod
 from .common import add_flag
 from .draft import SUMMARY_SCHEMA, load_draft, publisher_name, save_draft
 from .intake import IntakeError, load_package
@@ -963,6 +963,7 @@ class Pipeline:
         def render_fn():
             text = rv.render_review2(self.week, d, warns, self.cfg, self.image_map(d), missing, waiting, cands)
             if radar:   # 레이더 초안 요약(9.8): 검토 ②에서 머리부·제목과 함께 본다. 고칠 칸은 radar.yaml에서 고친다
+                text += "".join(f"\n[이미지 확인] {x}" for x in self.image_notices(d))
                 text += "\n" + self.radar_summary(radar, closing="이상한 칸이 있으면 위 파일에서 고칩니다(고치지 않으면 AI 초안대로 실립니다).")
             return text
 
@@ -1201,7 +1202,7 @@ class Pipeline:
                 "core": sum(a["slot"] == "core" for a in d["articles"]), "brief": sum(a["slot"] == "brief" for a in d["articles"]),
                 "body_len": checks.body_total(d), "body_max": self.cfg["issue_body_max"], "sources": sources,
                 "warnings": len(self.state["warnings"]), "placeholders": placeholders, "layout": layout,
-                "notices": checks.level_notices(d, self.state["events"], self.cfg)})
+                "notices": checks.level_notices(d, self.state["events"], self.cfg) + self.image_notices(d)})
 
         choice = self.loop_review("R3", render_fn, lambda text: rv.parse_review3(text, placeholders, layout))
         d["review_log"].append({"review": "발송 확인", "at": self.clock(), "response": str(choice),
@@ -1239,7 +1240,14 @@ class Pipeline:
         rec = self.pkg.records.get(doc_id)
         m = next((x for x in (rec or {}).get("media") or [] if x["id"] == mid), None)
         data = self.pkg.image_bytes(m["file"]) if m else None
-        return (data, publisher_name(rec["publisher"]) or rec["publisher"]) if data else None
+        if not data:
+            return None
+        pub = publisher_name(rec["publisher"]) or rec["publisher"]
+        ko = core_images.localized_file(self.s.data_root, self.week, media_ref)      # 그림 속 글자를 한국어로 옮긴 판(9.8, 2026-12-28)
+        return (ko.read_bytes(), f"{pub} · {core_images.LOCALIZED_NOTE}") if ko else (data, pub)
+
+    def image_notices(self, d):
+        return core_images.notices(d, self.state["events"], self.records, self.cfg, self.s.data_root, self.week)
 
     def corrections(self):
         p = self.s.review_path(self.week, "corrections.json")
