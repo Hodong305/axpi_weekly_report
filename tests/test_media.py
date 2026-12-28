@@ -521,3 +521,45 @@ def test_body_photos_from_press_page_without_article_tag():
     # <article>에 사진이 있으면 그것만 쓴다
     got = media.extract_candidates(f'<article><img src="/p/a.jpg" alt="현장"></article><div class="news_body">{fig}</div>'.encode(), "https://n.kr/a", cfg)
     assert [m["url"] for m in got] == ["https://n.kr/p/a.jpg"]
+
+
+# 핵심 기사 이미지 보완(9.8, 2026-12-28) -----------------------------------------------------
+
+def test_localized_image_replaces_original_and_clears_language_notice(tmp_path):
+    from internal import core_images
+    code, client, io_, recs, files = run_internal(tmp_path, ["1", "승인", "1"])
+    assert code == 0
+    st = settings_mod.load(data_root=tmp_path)
+    pipe = Pipeline(st, Judge(FakeClient()), FakeIO([]))
+    pipe.week = WEEK
+    d = yaml.safe_load((tmp_path / "review" / f"{WEEK}-draft.yaml").read_text(encoding="utf-8"))
+    state = json.loads((tmp_path / "review" / f"{WEEK}-state.json").read_text(encoding="utf-8"))
+    records = {r["doc_id"]: dict(r) for r in recs}
+    ref = next(a["image"]["media_ref"] for a in d["articles"] if a.get("image"))
+    doc = ref.split("#")[0]
+    get = lambda: core_images.notices(d, state["events"], records, st.internal, tmp_path, WEEK)
+    records[doc]["language"] = "en-US"
+    assert not any("언어 확인" in x for x in get())
+    records[doc]["language"] = "ja"
+    assert any("일본어 자료" in x and core_images.localized_name(ref) in x for x in get())
+    pipe.pkg = type("Pkg", (), {"records": records, "image_bytes": lambda self, name: b"original"})()
+    assert pipe.load_image(ref)[0] == b"original"
+    p = core_images.images_dir(tmp_path, WEEK) / (core_images.localized_name(ref) + ".png")
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b"korean")
+    data, pub = pipe.load_image(ref)
+    assert data == b"korean" and pub.endswith("한국어로 옮김")
+    assert not any("언어 확인" in x for x in get())
+
+
+def test_core_without_image_is_reported(tmp_path):
+    code, client, io_, recs, files = run_internal(tmp_path, ["1", "승인", "1"])
+    assert code == 0 and "[이미지 확인] 핵심" in io_.text and "대표 이미지 없음" in io_.text
+
+
+def test_example_photo_caption_must_say_so():
+    from internal.draft import example_caption_error
+    cand = {"caption": "작업 현장에서 운용되는 AMR 예시 이미지 (사진=연합)", "alt": None}
+    assert example_caption_error(cand, "팹에서 움직이는 AMR")
+    assert example_caption_error(cand, "참고용 예시 사진: 물류 현장의 AMR") is None
+    assert example_caption_error({"caption": "Atlas in the plant", "alt": None}, "Atlas 작업 장면") is None

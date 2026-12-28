@@ -270,8 +270,12 @@ def gen_article(judge, ev, slot, records, cfg, feedback=None):
             errs += key_figure_errors(obj["key_figures"], obj["evidence_ids"], records)
             img = obj.get("image")
             if img:
-                if find_candidate(image_candidates(ev, records, cfg), img["media_ref"]) is None:
+                cand = find_candidate(image_candidates(ev, records, cfg), img["media_ref"])
+                if cand is None:
                     errs.append(f"이미지 후보에 없는 media_ref: {img['media_ref']}")
+                ex = example_caption_error(cand, img["caption"])
+                if ex:
+                    errs.append(ex)
                 if len(img["caption"].strip()) > cfg["image_caption_chars"]:
                     errs.append(f"이미지 설명이 {len(img['caption'].strip())}자로 한도 {cfg['image_caption_chars']}자를 넘음")
         elif obj.get("figure"):
@@ -553,6 +557,17 @@ def generate_draft(judge, events, records, issue_week, cfg, issue_type, counts, 
 
 # 대표 이미지 설명 다시 쓰기(검토 요청 ②에서 이미지를 바꿨을 때) ----------------------------------------
 
+EXAMPLE_PHOTO = re.compile(r"예시|자료\s*사진|참고\s*사진|이미지\s*사진|stock photo|unsplash|shutterstock|getty|illustrative", re.I)
+EXAMPLE_PREFIX = "참고용 예시 사진"
+
+
+def example_caption_error(cand, caption):
+    """원문이 예시·자료 사진이라고 밝힌 그림은 설명을 '참고용 예시 사진'으로 시작해야 한다(9.8, 2026-12-28). 어기면 오류 문장."""
+    if cand and EXAMPLE_PHOTO.search(f"{cand.get('caption') or ''} {cand.get('alt') or ''}") and not caption.strip().startswith(EXAMPLE_PREFIX):
+        return f"예시·자료 사진인데 이미지 설명이 '{EXAMPLE_PREFIX}'으로 시작하지 않음"
+    return None
+
+
 def gen_image_caption(judge, article, cand, cfg):
     """바꾼 이미지의 설명을 기사 내용과 후보의 원문 캡션·대체 텍스트를 보고 새로 쓴다. 실패하면 None."""
     user = ("[작성 지침]\n" + json.dumps({"설명_글자수_한도": cfg["image_caption_chars"]}, ensure_ascii=False)
@@ -562,7 +577,9 @@ def gen_image_caption(judge, article, cand, cfg):
 
     def validate(obj):
         n = len(obj["caption"].strip())
-        return [f"설명이 {n}자로 한도 {cfg['image_caption_chars']}자를 넘음"] if n > cfg["image_caption_chars"] else []
+        errs = [f"설명이 {n}자로 한도 {cfg['image_caption_chars']}자를 넘음"] if n > cfg["image_caption_chars"] else []
+        ex = example_caption_error(cand, obj["caption"])
+        return errs + ([ex] if ex else [])
     try:
         return judge.ask("s6_image_caption", user, IMAGE_CAPTION_SCHEMA, validate)["caption"].strip()
     except AutoJudgeFailed:
